@@ -1,0 +1,34 @@
+name: LSOB-Studie
+# Eigene, reine Lese-Auswertung (Binance-Archiv). Fasst weder Broker noch Aktien-Radar an.
+on:
+  schedule:
+    - cron: "47 5 * * *"        # täglich: Vorwärts-Simulation; Studie selbst alle 7 Tage
+  workflow_dispatch:
+    inputs:
+      studie:
+        description: "Studie sofort neu rechnen"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: lsob
+  cancel-in-progress: false
+jobs:
+  lauf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install requests pandas numpy
+      - run: python lsob_studie.py ${{ inputs.studie && 'studie' || 'auto' }}
+      - name: Ergebnis speichern
+        run: |
+          git config user.name "radar-bot"; git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher/lsob.json
+          git diff --cached --quiet && exit 0
+          git commit -m "LSOB-Studie $(date -u +'%F')"
+          for i in 1 2 3; do git pull --rebase -X theirs origin main && git push origin HEAD:main && exit 0; sleep 15; done
+          exit 1

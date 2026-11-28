@@ -947,8 +947,58 @@ RENDER.krypto = el => {
   el.innerHTML = `<div class="unterreiter seg" style="margin-bottom:16px"><button data-u="trend" class="${unter === "trend" ? "an" : ""}">Trend · BTC &amp; ETH</button><button data-u="arb" class="${unter === "arb" ? "an" : ""}">Funding-Arbitrage</button><button data-u="chart" class="${unter === "chart" ? "an" : ""}">Chart-Strategien · LSOB, GUSS, Delfin, Wicks, Ausbruch</button></div><div id="kr-inhalt"></div>`;
   el.querySelectorAll("[data-u]").forEach(b => b.onclick = () => { merke("krypto_unter", b.dataset.u); RENDER.krypto(el); });
   const inhalt = $("#kr-inhalt");
-  if (unter === "arb") kryptoArbitrage(inhalt); else if (unter === "trend") kryptoTrend(inhalt); else kryptoChart(inhalt, el);
+  if (unter === "arb") kryptoArbitrage(inhalt); else if (unter === "trend") kryptoTrend(inhalt);
+  else { inhalt.innerHTML = '<div id="kr-lsob"></div><div id="kr-chart"></div>'; kryptoLsob($("#kr-lsob")); kryptoChart($("#kr-chart"), el); }
 };
+
+function kryptoLsob(el) {
+  const L = D.lsob;
+  if (!L || !L.studie) { el.innerHTML = ""; return; }
+  const B = L.studie, RG = B.regeln || {}, Z = RG.zeitraeume || [];
+  const R = x => ok(x) ? (x >= 0 ? "+" : "−") + zahl(Math.abs(x), 2) + " R" : "–";
+  const pf = x => ok(x) ? zahl(x, 2) : "–";
+  const nameP = p => [`${p.TP} R Ziel`, { fest: "festes Ziel", be: "Stopp auf Einstand bei 1 R", teil: "½ bei 1 R raus" }[p.MGMT], `${p.REAKTION} Reaktionskerze${p.REAKTION > 1 ? "n" : ""}`,
+    p.SL === "docht" ? "Stopp am Docht" : "Stopp an der Box", p.WAND ? "mit Wand-Filter" : "ohne Wand-Filter", p.SESSION ? "nur 9–23 Uhr" : "rund um die Uhr",
+    `max. ${zahl(p.INVAL * 100)} % in die Box`, p.KOSTEN === "seine" ? "Gebühren mit Rabatt" : "Gebühren + Schlupf"].join(" · ");
+  const ST = B.sein_test || {}, VA = B.varianten || {};
+  const spalten = ["ETH 3m", "BTC 3m", "Top 5 3m", "ETH 15m", "Top 5 1h"].filter(k => ST[k]);
+  const zelleZ = s => s && s.n ? `<td><b class="${kl(s.avgR)}">${R(s.avgR)}</b><div class="klein mute">${s.n} Trades · PF ${pf(s.pf)}</div></td>` : "<td>–</td>";
+  const VF = L.verfolgt || [];
+  const tradeTab = v => { const tr = ((v.live || {}).trades || []).slice().reverse();
+    return tr.length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Einstieg</th><th class="l">Coin</th><th class="l">Richtung</th><th>Einstieg</th><th>Stopp</th><th>Ausstieg</th><th class="l">Grund</th><th>Ergebnis</th></tr></thead><tbody>
+      ${tr.slice(0, 30).map(x => `<tr><td class="l">${esc(new Date(x.ein).toISOString().slice(0, 16).replace("T", " "))}</td><td class="l"><b>${esc(x.coin)}</b></td><td class="l"><span class="badge ${x.seite > 0 ? "b-kauf" : "b-verk"}">${x.seite > 0 ? "Long" : "Short"}</span></td>
+        <td>${zahl(x.entry, x.entry < 10 ? 4 : 2)}</td><td>${zahl(x.stopp, x.stopp < 10 ? 4 : 2)}</td><td>${zahl(x.exit, x.exit < 10 ? 4 : 2)}</td><td class="l">${esc(x.grund)}</td><td class="${kl(x.R)}"><b>${R(x.R)}</b></td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="leer">Seit ${datKurz(L.start)} noch kein abgeschlossener Trade. Ausgewertet wird jeden Morgen mit den Kursen bis gestern.</div>`; };
+  el.innerHTML = `<div class="grid"><div class="card c12"><div class="ch"><div><h3 class="ct">LSOB · der Test aus dem Video, nachgestellt <span class="badge b-neutral">Simulation</span></h3>
+      <div class="cs">${(RG.coins || []).join(", ")} · ${(RG.tfs || []).join(", ")} · Binance-Archiv ${esc((RG.zeitraum || []).join(" bis "))} · Stand ${esc(L.stand || "")}</div></div></div>
+    <p class="erkl">Im Video wurde LSOB auf ETH im 3-Minuten-Chart von Juni bis September 2026 getestet: Ziel 2 R, Stopp auf Einstand bei 1 R, Ziel mind. 0,5 % entfernt, nur 9–23 Uhr, Gebühren mit Rabatt (0,042 % Taker, 0,014 % Maker) – Ergebnis Profit-Faktor 1,79. Hier dieselben Regeln per Code, dazu ${zahl(Object.values(VA)[0] ? Object.values(VA)[0].anzahl : 576)} Varianten je Coin-Gruppe und Zeitraster und alle Halbjahre seit 2024. Die „Wände“ aus dem Video (Trendlinien, Widerstände) sind Ermessenssache und hier nur als EMA-Filter drin.</p></div></div>
+  <div class="grid"><div class="card c12"><div class="ch"><div><h3 class="ct">Regeln aus dem Video · je Zeitraum</h3><div class="cs">Ø Ergebnis je Trade in R (−1 R = Stopp) · PF = Profit-Faktor</div></div></div>
+    <div class="tw"><table class="tbl"><thead><tr><th class="l">Zeitraum</th>${spalten.map(k => `<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>
+    ${Z.map(z => `<tr class="${z.includes("Video") ? "hl" : ""}"><td class="l">${esc(z)}</td>${spalten.map(k => zelleZ(ST[k][z])).join("")}</tr>`).join("")}
+    <tr><td class="l"><b>Gesamt</b></td>${spalten.map(k => zelleZ(ST[k].gesamt)).join("")}</tr>
+    </tbody></table></div></div></div>
+  <div class="grid"><div class="card c12"><div class="ch"><div><h3 class="ct">Alle Varianten · wie viele schaffen ein Plus?</h3><div class="cs">ganzer Zeitraum · „belegt“ = Plus mit t-Wert ab 2, also kaum Zufall</div></div></div>
+    <div class="tw"><table class="tbl"><thead><tr><th class="l">Coins · Zeitraster</th><th>Varianten</th><th>im Plus</th><th>belegt</th><th>Median</th><th>beste</th></tr></thead><tbody>
+    ${Object.entries(VA).map(([k, v]) => `<tr><td class="l"><b>${esc(k)}</b></td><td>${v.anzahl}</td><td class="${v.positiv_gesamt ? "" : "mute"}">${v.positiv_gesamt}</td><td>${v.belegt_gesamt}</td><td class="${kl(v.median_avgR)}">${R(v.median_avgR)}</td><td class="${kl(v.bestes_gesamt)}">${R(v.bestes_gesamt)}</td></tr>`).join("")}
+    </tbody></table></div></div></div>
+  ${VF.map((v, i) => { const lv = v.live || {}, s = lv.stat || {}, b = v.backtest || {};
+    return `<div class="grid"><div class="card c12"><div class="ch"><div><h3 class="ct">Vorwärts-Test · ${esc(v.name)} <span class="badge b-neutral">${esc(v.gruppe)} ${esc(v.tf)}</span></h3>
+      <div class="cs">${esc(nameP(v.p))}</div></div></div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">Seit ${datKurz(L.start)}</div><div class="v ${kl(s.avgR)}">${s.n ? R(s.avgR) : "–"}</div><div class="n">Ø je Trade · ${s.n || 0} Trades · Kurse bis ${datKurz(lv.daten_bis)}</div></div>
+        <div class="kpi"><div class="k">Summe seit Start</div><div class="v ${kl(s.summeR)}">${s.n ? R(s.summeR) : "–"}</div><div class="n">${s.n ? pct(s.treffer, 0, false) + " Treffer · PF " + pf(s.pf) : "wartet auf erste Trades"}</div></div>
+        <div class="kpi"><div class="k">Backtest 2024–2026</div><div class="v ${kl(b.avgR)}">${R(b.avgR)}</div><div class="n">${b.n} Trades · PF ${pf(b.pf)} · t-Wert ${zahl(b.t, 1)}</div></div>
+        <div class="kpi"><div class="k">Offen</div><div class="v">${(lv.offen || []).length}</div><div class="n">${(lv.offen || []).map(o => esc(o.coin) + (o.seite > 0 ? " Long" : " Short")).join(", ") || "keine Position"}</div></div>
+      </div>
+      <div id="lsob-k-${i}" style="margin-top:14px"></div>
+      <h4 class="ct" style="margin:14px 0 8px;font-size:14px">Trades seit Start</h4>${tradeTab(v)}</div></div>`; }).join("")}
+  <p class="fuss" style="margin:0 0 16px">Die beste Variante wurde einmalig am ${datKurz(L.start)} aus der Studie gewählt und bleibt eingefroren – nur so zeigt der Vorwärts-Test ehrlich, ob sie auch auf neuen Kursen trägt. Konto-Kurve mit 1 % Risiko je Trade. Kein Echtgeld, keine Orders.</p>`;
+  VF.forEach((v, i) => { const lv = v.live || {}, bk = v.kurve || [], vk = lv.kurve || [];
+    const basis = bk.length ? bk[bk.length - 1][1] : 0;
+    multiChart($("#lsob-k-" + i), [{ name: "Backtest", farbe: "--s1", punkte: bk, an: true, breite: 1.8 },
+      { name: "Vorwärts", farbe: "--s3", punkte: vk.length ? [[L.start, basis]].concat(vk.map(p => [p[0], (1 + basis) * (1 + p[1]) - 1])) : [], an: true, breite: 2.6 }], "lsob_k_" + v.id);
+  });
+}
 
 function kryptoChart(el, wurzel) {
   const C = (D.krypto || {}).chart;

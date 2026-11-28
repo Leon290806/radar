@@ -13,6 +13,17 @@ import kennzahlen as kz
 TAGE_DETAIL = 260
 
 
+
+def _lsob():
+    """Ergebnis der LSOB-Studie + Vorwärts-Simulation (eigener Workflow lsob.yml schreibt speicher/lsob.json)."""
+    import json
+    import os
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "speicher", "lsob.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
 def _r(x, n=4):
     if x is None:
         return None
@@ -280,7 +291,7 @@ def dashboard_daten(dep, s, score, par, cfg, C_alle, aktionen, kand, ins, ins_st
         "markt": regime_txt, "dates": dates, "eq": _liste(eq_n), "bench": benches, "kern": _liste(pd.Series(kern) / kern[0] * 100),
         "invest": [k[4] for k in kurve], "dd": _liste(dd, 4), "live_idx": live_idx,
         "trades": trades, "kern_w": kern_w, "aktionen": akt, "stats": stats, "scanner": scanner,
-        "insider": insd, "tdates": tdates, "tick": details, "lernen": L, "forschung": dep.get("forschung"), "broker": dep.get("broker"), "krypto": dep.get("krypto"),
+        "insider": insd, "tdates": tdates, "tick": details, "lernen": L, "forschung": dep.get("forschung"), "broker": dep.get("broker"), "krypto": dep.get("krypto"), "lsob": _lsob(),
         "trend": dep.get("trend"), "kern_name": s.get("kern_name"),
         "investiert_avg": float(np.mean([k[4] for k in kurve if len(k) > 4])) if kurve else None, "par": par_d, "oddlot": oddlot, "hinweise": hinweise,
     })
