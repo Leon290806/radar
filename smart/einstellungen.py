@@ -67,17 +67,32 @@ PM_SLIPPAGE = 0.01               # 1 % schlechterer Preis
 PM_GEBUEHR = 0.015               # Annahme: 1,5 % des Einsatzes (Kurzzeit-Krypto-Märkte haben Taker-Gebühren bis ~3 %)
 
 # ---------- Markt-Scanner Wetter (Papier-Test) ----------
-WX_ALLE_MIN = 30                 # höchstens alle 30 Min. scannen (Open-Meteo-Kontingent)
+WX_ALLE_MIN = 25                 # etwa jeder zweite Lauf (Open-Meteo-Kontingent)
 WX_KAPITAL = 10_000.0
 WX_EINSATZ = 100.0               # fester Papier-Einsatz je Signal
 WX_MIN_VORTEIL = 0.15            # Modell-Wahrscheinlichkeit muss mind. 15 Prozentpunkte vom Preis abweichen
 WX_MIN_LIQ = 500.0
-WX_MAX_OFFEN = 40
+WX_MAX_OFFEN = 60
+WX_MAX_NEU_PRO_SCAN = 8         # höchstens 8 neue Papier-Trades je Scan (die mit dem größten Vorteil)
 WX_SLIPPAGE = 0.02
 WX_GEBUEHR = 0.0                 # Wetter-Märkte sind (anders als Kurzzeit-Krypto) gebührenfrei
 WX_SIGMA_HEUTE = 0.8             # Unsicherheit Station gegen Modell-Gitter (°C), heute …
 WX_SIGMA_MORGEN = 1.2            # … und für morgen
 
+# ---------- Markt-Scanner Finanzen: Polymarket gegen Kalshi (Papier-Test) ----------
+VG_KAPITAL = 10_000.0
+VG_EINSATZ = 100.0
+VG_MIN_ABSTAND = 0.06            # mind. 6 Prozentpunkte Unterschied zwischen den Börsen
+VG_MIN_LIQ = 1_000.0
+VG_SLIPPAGE = 0.01
+
 COMMIT_ALLE_MIN = 120           # Ergebnis höchstens alle 2 Std. ins Repo (außer bei Papier-Trades)
 MAX_PUSH_PRO_LAUF = 3
 ZEITZONE = "Europe/Berlin"
+
+# ---- Markt-Scanner Krypto 15 Min (BTC Up/Down, Papier-Backtest) ----
+K15_TAGE = 30            # so viele Tage zurück auswerten
+K15_ALLE_MIN = 25        # wie oft neue Märkte nachgeladen werden
+K15_BUDGET_S = 100       # Zeitbudget je Lauf fürs Nachladen (Erstbefüllung verteilt sich auf mehrere Läufe)
+K15_MAX_ALTER = 75       # letzter Kurs vor dem Prüfzeitpunkt darf höchstens so alt sein (s)
+K15_AUFSCHLAG = 0.01     # Sofort-Kauf zahlt Kurs + 1 Cent (halber Spread)

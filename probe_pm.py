@@ -1,27 +1,9 @@
-import json, time, requests
-from datetime import datetime, timezone
-S=requests.Session(); S.headers["User-Agent"]="Mozilla/5.0 (privat, Papier-Test)"
-G="https://gamma-api.polymarket.com"; D="https://data-api.polymarket.com"; C="https://clob.polymarket.com"
-iso=lambda t: datetime.fromtimestamp(t,timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-now=int(time.time())
-for q in ({"series_slug":"btc-up-or-down-15m","closed":"true","end_date_min":iso(now-14*86400),"order":"endDate","ascending":"true","limit":100},
-          {"series_slug":"btc-up-or-down-15m","closed":"true","end_date_min":iso(now-14*86400),"order":"endDate","ascending":"true","limit":100,"offset":100}):
-    x=S.get(G+"/events",params=q,timeout=40); ev=x.json() if x.ok else []
-    print("EV",x.status_code,len(ev),[e["endDate"] for e in ev[:2]],[e["endDate"] for e in ev[-2:]], "markets/ev", set(len(e.get("markets",[])) for e in ev))
-    if ev: print("has prices", ev[0]["markets"][0].get("outcomePrices"), ev[0]["markets"][0].get("feeSchedule"))
-# dichte der preise in den letzten 3 min + echte trades
-ev=S.get(G+"/events",params={"series_slug":"btc-up-or-down-15m","closed":"true","order":"endDate","ascending":"false","limit":6},timeout=40).json()
-t0=time.time(); 
-for e in ev[1:6]:
-    m=e["markets"][0]; tok=json.loads(m["clobTokenIds"]); st=int(datetime.fromisoformat(m["eventStartTime"].replace("Z","+00:00")).timestamp())
-    h=S.get(C+"/prices-history",params={"market":tok[0],"startTs":st-60,"endTs":st+960,"fidelity":1},timeout=30).json()["history"]
-    print("\n",e["slug"],m["outcomePrices"],"n",len(h),[(p["t"]-st,p["p"]) for p in h if p["t"]-st>=700])
-    tr=S.get(D+"/v2/trades",params={"condition":m["conditionId"],"limit":500},timeout=30)
-    if tr.ok:
-        t=tr.json(); t=t if isinstance(t,list) else t.get("data",t.get("trades",[]))
-        if t:
-            print("keys",sorted(t[0].keys()))
-            late=[(a["timestamp"]-st,a.get("outcome"),a.get("side"),a.get("price"),round(a.get("size",0))) for a in t if a["timestamp"]-st>=840]
-            print("trades n",len(t),"min off",min(a["timestamp"] for a in t)-st,"late",late[:25])
-    else: print("TR",tr.status_code,tr.text[:200])
-print("dauer 5 maerkte", round(time.time()-t0,1))
+import sys, time; sys.path.insert(0, "smart")
+import krypto15 as K
+KK={"maerkte":[],"cursor":None}; K.laden(KK, 400); K.auswerten(KK); A=KK["auswertung"]
+print("maerkte", A["n_maerkte"], "mit preis 60s", A["mit_preis"], "haupt", A["haupt"])
+for k in A["kalibrierung"]: print("KAL", k)
+for z in A["raster"]:
+    print("R", z["sek"], z["lo"], z["hi"], "taker" if z["taker"] else "maker", z["n"], z["kurs"] and round(z["kurs"],4), z["quote"] and round(z["quote"],4), z["roi"] and round(z["roi"],4), z["roi_a"] and round(z["roi_a"],4), z["roi_b"] and round(z["roi_b"],4))
+alt=[m for m in KK["maerkte"] if m["f"]<0.03]; neu=[m for m in KK["maerkte"] if m["f"]>=0.03]
+print("fee 0.01:", len(alt), "fee 0.05:", len(neu), "wechsel", neu[0]["s"] if neu else None)
