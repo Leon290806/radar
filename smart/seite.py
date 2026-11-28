@@ -43,12 +43,22 @@ def wx_daten(S):
 def pm_daten(S):
     out = []
     for w, T in (S.get("polymarket") or {}).items():
-        out.append({k: T.get(k) for k in ("name", "wallet", "start", "ideal", "real", "er", "ideal_einsatz", "real_einsatz", "er_einsatz", "n",
-                                           "verpasst", "gewonnen_ideal", "gewonnen_real", "fehler", "verlauf")}
-                   | {"offen": len(T.get("offen", [])), "trades": sorted(T.get("trades", []), key=lambda x: -x["ts"])[:150], "kapital": E.PM_KAPITAL,
+        kat = T.get("kat") or {}
+        out.append({k: T.get(k) for k in ("name", "wallet", "quelle", "start", "ideal", "real", "er", "ideal_einsatz", "real_einsatz", "er_einsatz", "n",
+                                           "kaeufe", "verpasst", "gewonnen_ideal", "gewonnen_real", "gewonnen_er", "fehler", "verlauf", "letzter_trade",
+                                           "bestenliste")}
+                   | {"offen": len(T.get("pos") or {}), "fokus": max(kat, key=kat.get) if kat else None, "kat": kat,
+                      "trades": sorted(T.get("trades", []), key=lambda x: -x["ts"])[:120], "kapital": E.PM_KAPITAL,
                       "regeln": {"basis": E.PM_BASIS_EINSATZ, "min": E.PM_MIN_EINSATZ, "max": E.PM_MAX_EINSATZ, "verzug": E.PM_KOPIE_VERZUG_S,
-                                 "slippage": E.PM_SLIPPAGE, "gebuehr": E.PM_GEBUEHR}})
+                                 "slippage": E.PM_SLIPPAGE}})
     return out
+
+
+def pm_meta(S):
+    M = S.get("pm_meta") or {}
+    return {"auswahl_zeit": M.get("auswahl_zeit"), "kandidaten": sorted((M.get("kandidaten") or {}).values(), key=lambda x: -(x.get("pnl_monat") or 0))[:60],
+            "kriterien": {"pnl": E.PM_AUSWAHL_MIN_PNL_MONAT, "min_trades": E.PM_AUSWAHL_MIN_TRADES, "max_trades": E.PM_AUSWAHL_MAX_TRADES,
+                          "einsatz": E.PM_AUSWAHL_MIN_EINSATZ, "max": E.PM_MAX_TRADER}}
 
 
 def daten(S):
@@ -108,7 +118,7 @@ def daten(S):
         "portfolio": {"start": P.get("start"), "wert": round(SG.portfolio_wert(P, preise), 2) if P else E.START_KAPITAL, "start_kapital": E.START_KAPITAL, "cash": round(P.get("cash", 0), 2),
                       "gebuehren": round(P.get("gebuehren", 0), 2), "funding": round(P.get("funding", 0), 2), "pos": pos,
                       "trades": list(reversed(P.get("trades", [])))[:200], "verlauf": P.get("verlauf", []), "btc_start": P.get("btc_start")},
-        "spiegel": spiegel, "polymarket": pm_daten(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
+        "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
         "kopien": alle_kopien[:150], "abgelehnt": [{k: t.get(k) for k in TRADER_FELDER + ("gruende",)} for t in S.get("abgelehnt", [])[:25]],
         "auswahl": S.get("auswahl_info"), "protokoll": (S.get("protokoll") or [])[:40], "laeufe": (S.get("laeufe") or [])[-120:],
         "preise": S.get("preise") or {},

@@ -22,6 +22,8 @@ try { const t = JSON.parse(localStorage.getItem("radar_thema") || "null"); if (t
 
 const P = D.portfolio, R = D.regeln;
 const TR = {}; D.trader.forEach(t => TR[t.adresse] = t);
+const lies = (k, d) => { try { const v = localStorage.getItem("sm_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+const merke = (k, v) => { try { localStorage.setItem("sm_" + k, JSON.stringify(v)); } catch (e) { /* Speicher nicht verfügbar */ } };
 const kurzAdr = a => a ? a.slice(0, 6) + "…" + a.slice(-4) : "–";
 const tName = a => { const t = TR[a]; return t && t.name ? esc(t.name) : kurzAdr(a); };
 const tLink = a => `<span class="tlink" data-trader="${esc(a)}">${tName(a)}</span>`;
@@ -46,7 +48,7 @@ function vergleichsReihen() {
 }
 
 /* ---------- Kopf ---------- */
-const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).reduce((n, t) => n + (t.n || 0), 0) || null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
+const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
   ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Konsens-Trades", zu.length || null], ["methode", "Methode", null]];
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
@@ -336,43 +338,72 @@ const RENDER = {
   },
 
   tracking(el) {
-    const L = D.polymarket || [];
+    const L = D.polymarket || [], M = D.pm_meta || {}, KR = M.kriterien || {};
     if (!L.length) { el.innerHTML = '<div class="leer">Noch kein Trader im Tracking.</div>'; return; }
-    el.innerHTML = L.map((T, i) => {
-      const wR = T.kapital + (T.real || 0), wI = T.kapital + (T.ideal || 0);
-      const tq = n => T.n ? n / T.n : null;
-      const abger = T.n - T.verpasst;
-      return `<div class="box warn" style="margin-bottom:16px">Reiner Papier-Test mit öffentlichen Daten – es wird nichts gewettet. Die Teilnahme an Polymarket ist von Deutschland aus nicht erlaubt.</div>
-      <div class="h-held" style="margin-bottom:16px">
-        <div><div class="h-datum">Polymarket-Tracking seit ${esc(zeit(T.start * 1000))}</div>
-          <h2 class="h-titel"><a href="https://polymarket.com/@${esc(T.name)}" target="_blank" rel="noopener" style="color:inherit">${esc(T.name)} ↗</a></h2>
-          <p class="h-unter">Jeder seiner Käufe wird nach Auflösung des Markts mit ${usd(T.kapital)} Papierkapital nachgerechnet: <b>ideal</b> zu seinem Preis (in der Praxis unmöglich) und <b>realistisch</b> zum Preis ~${T.regeln.verzug} s später plus ${pct(T.regeln.slippage, 0, false)} Slippage. Schließt der Markt vorher, ist der Trade verpasst.</p></div>
-        <div class="h-kpis">
-          <div><span>Kopie realistisch</span><b class="${kl(T.real)}">${pct(T.real / T.kapital, 2)}</b><small>${usd(wR)} · ${usdVz(T.real)}</small></div>
-          <div><span>Kopie ideal</span><b class="${kl(T.ideal)}">${pct(T.ideal / T.kapital, 2)}</b><small>${usd(wI)} · ${usdVz(T.ideal)}</small></div>
-          <div><span>Er selbst</span><b class="${kl(T.er)}">${usdVz(T.er)}</b><small>mit seinen echten Einsätzen (${usd(T.er_einsatz)})</small></div>
-        </div>
+    const roi = (e, s) => s ? e / s : null;
+    const urteil = T => { const n = T.n || 0, vq = T.kaeufe ? T.verpasst / T.kaeufe : 0, r = roi(T.real, T.real_einsatz);
+      if (n < 15) return ["b-neutral", "sammelt Daten"];
+      if (vq > 0.5) return ["b-verk", "zu schnell"];
+      if (r > 0.02) return ["b-kauf", "kopierbar"];
+      if (r > 0) return ["b-warn", "knapp"];
+      return ["b-verk", "kein Vorteil"]; };
+    const sortiert = L.slice().sort((a, b) => { const na = (a.n || 0) >= 15, nb = (b.n || 0) >= 15; if (na !== nb) return nb - na;
+      return (roi(b.real, b.real_einsatz) ?? -9) - (roi(a.real, a.real_einsatz) ?? -9); });
+    let wahl = lies("pm_wahl", sortiert[0].wallet); if (!L.some(t => t.wallet === wahl)) wahl = sortiert[0].wallet;
+    const T = L.find(t => t.wallet === wahl), i = L.indexOf(T);
+    const vor = s => !ok(s) ? "–" : s < 120 ? s + " s" : s < 7200 ? Math.round(s / 60) + " Min." : s < 172800 ? Math.round(s / 3600) + " Std." : Math.round(s / 86400) + " Tage";
+    const profilLink = t => `<a href="https://polymarket.com/profile/${esc(t.wallet)}" target="_blank" rel="noopener" style="color:inherit">${esc(t.name)} ↗</a>`;
+    const wR = T.kapital + (T.real || 0), wI = T.kapital + (T.ideal || 0), u = urteil(T);
+    const kand = (M.kandidaten || []).filter(k => !L.some(t => t.wallet && t.name === k.name));
+    el.innerHTML = `<div class="box warn" style="margin-bottom:16px">Reiner Papier-Test mit öffentlichen Daten – es wird nichts gewettet. Die Teilnahme an Polymarket ist von Deutschland aus nicht erlaubt.</div>
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Rangliste · wen könnte man kopieren?</h3>
+      <div class="cs">${L.length} Konten · sortiert nach Rendite je Einsatz der realistischen Kopie (ab 15 abgerechneten Positionen) · Zeile antippen für Details</div></div></div>
+      <div class="tw"><table class="tbl karten"><thead><tr><th class="l">#</th><th class="l">Konto</th><th class="l">Fokus</th><th>Positionen</th><th>verpasst ${tippI("Anteil seiner Käufe, die eine Kopie ~" + T.regeln.verzug + " s später nicht mehr bekommen hätte (Markt zu oder Preis schon bei 0/1).")}</th>
+        <th>Kopie realistisch</th><th>je Einsatz</th><th>ideal je Einsatz</th><th>er selbst</th><th>Monat laut Bestenliste</th><th class="l">Urteil</th></tr></thead><tbody>
+      ${sortiert.map((t, k) => { const uu = urteil(t);
+        return `<tr class="klick${t.wallet === wahl ? " hl" : ""}" data-pm="${esc(t.wallet)}"><td class="l mute">${k + 1}</td><td class="l"><b>${esc(t.name)}</b><div class="firma">${t.quelle === "fest" ? "von dir eingetragen" : "aus der Bestenliste"} · seit ${esc(datum(t.start * 1000))}</div></td>
+          <td class="l">${esc(t.fokus || "–")}</td><td>${zahl(t.n)}<span class="klein mute"> / ${zahl(t.offen)} offen</span></td><td>${t.kaeufe ? pct(t.verpasst / t.kaeufe, 0, false) : "–"}</td>
+          <td class="${kl(t.real)}">${usdVz(t.real)}</td><td class="${kl(t.real)}"><b>${t.real_einsatz ? pct(roi(t.real, t.real_einsatz), 1) : "–"}</b></td>
+          <td class="${kl(t.ideal)}">${t.ideal_einsatz ? pct(roi(t.ideal, t.ideal_einsatz), 1) : "–"}</td><td class="${kl(t.er)}">${usdVz(t.er)}</td>
+          <td class="${kl((t.bestenliste || {}).pnl_monat)}">${t.bestenliste ? kurz(t.bestenliste.pnl_monat) + `<div class="firma">Rang ${t.bestenliste.rang_monat}</div>` : "–"}</td>
+          <td class="l"><span class="badge ${uu[0]}">${uu[1]}</span></td></tr>`; }).join("")}
+      </tbody></table></div>
+      <p class="fuss" style="margin:10px 0 0">Aufnahme aus der Bestenliste (wöchentlich, max. ${KR.max} Konten): mind. ${kurz(KR.pnl)} Gewinn im letzten Monat und gesamt im Plus, ${KR.min_trades}–${KR.max_trades} Trades in 7 Tagen (mehr = Bot), typischer Einsatz ab ${usd(KR.einsatz)}, überwiegend Käufe, in den letzten 3 Tagen aktiv. Viele Top-Konten fallen raus, weil sie Tausende Mini-Trades am Tag machen – das ist nicht kopierbar.</p></div>
+    <div class="h-held" style="margin-bottom:16px">
+      <div><div class="h-datum">Polymarket-Tracking seit ${esc(zeit(T.start * 1000))} · Fokus ${esc(T.fokus || "–")}</div>
+        <h2 class="h-titel">${profilLink(T)} <span class="badge ${u[0]}" style="vertical-align:middle">${u[1]}</span></h2>
+        <p class="h-unter">Jede Position wird nach Auflösung des Markts mit ${usd(T.kapital)} Papierkapital nachgerechnet: <b>ideal</b> zu seinen Preisen (in der Praxis unmöglich) und <b>realistisch</b> zum Preis ~${T.regeln.verzug} s später plus ${pct(T.regeln.slippage, 0, false)} Slippage und der Polymarket-Gebühr des Markts. Verkauft er einen Teil, verkauft die Kopie denselben Anteil.</p></div>
+      <div class="h-kpis">
+        <div><span>Kopie realistisch</span><b class="${kl(T.real)}">${pct(T.real / T.kapital, 2)}</b><small>${usd(wR)} · ${usdVz(T.real)}</small></div>
+        <div><span>Kopie ideal</span><b class="${kl(T.ideal)}">${pct(T.ideal / T.kapital, 2)}</b><small>${usd(wI)} · ${usdVz(T.ideal)}</small></div>
+        <div><span>Er selbst</span><b class="${kl(T.er)}">${usdVz(T.er)}</b><small>mit seinen echten Einsätzen (${usd(T.er_einsatz)})</small></div>
       </div>
-      ${T.fehler ? `<div class="box fehler" style="margin-bottom:16px">Letzter Abruf fehlgeschlagen: ${esc(T.fehler)}</div>` : ""}
-      <div class="kpis">
-        <div class="kpi"><div class="k">Trades abgerechnet</div><div class="v">${zahl(T.n)}</div><div class="n">${zahl(T.offen)} warten auf Marktende</div></div>
-        <div class="kpi"><div class="k">Verpasst ${tippI("Der Markt war schon zu, bevor die Kopie hätte kaufen können – er kauft oft in den letzten Sekunden.")}</div><div class="v">${T.n ? pct(T.verpasst / T.n, 0, false) : "–"}</div><div class="n">${zahl(T.verpasst)} von ${zahl(T.n)} zu spät</div></div>
-        <div class="kpi"><div class="k">Treffer ideal</div><div class="v">${tq(T.gewonnen_ideal) !== null ? pct(tq(T.gewonnen_ideal), 0, false) : "–"}</div><div class="n">gewonnene Wetten</div></div>
-        <div class="kpi"><div class="k">Rendite je Einsatz (realistisch)</div><div class="v ${kl(T.real)}">${T.real_einsatz ? pct(T.real / T.real_einsatz, 1) : "–"}</div><div class="n">ideal ${T.ideal_einsatz ? pct(T.ideal / T.ideal_einsatz, 1) : "–"} · er ${T.er_einsatz ? pct(T.er / T.er_einsatz, 1) : "–"}</div></div>
-      </div>
-      <div class="grid"><div class="card c12"><div class="ch"><div><h3 class="ct">Papierkapital</h3><div class="cs">Start ${usd(T.kapital)} · Einsatz ${usd(T.regeln.basis)} bei seinem typischen Einsatz (${usd(T.regeln.min)}–${usd(T.regeln.max)}) · Gebühr-Annahme ${pct(T.regeln.gebuehr, 1, false)}</div></div>
-        <div class="legende"><span><i style="background:var(--s7)"></i>realistisch</span><span><i style="background:var(--s1)"></i>ideal</span></div></div>
-        <div class="chart" id="ch-pm-${i}"></div></div></div>
-      <div class="card"><div class="ch"><div><h3 class="ct">Letzte abgerechnete Trades</h3></div></div>
-        ${T.trades.length ? `<div class="tw"><table class="tbl karten"><thead><tr><th class="l">Zeit</th><th class="l">Markt</th><th class="l">Tipp</th><th>vor Ende ${tippI("So viele Sekunden vor Marktschluss hat er gekauft.")}</th><th>sein Preis</th><th>Kopie-Preis</th><th>Einsatz</th><th class="l">Ausgang</th><th>Ergebnis ideal</th><th>Ergebnis realistisch</th></tr></thead><tbody>
-        ${T.trades.map(t => `<tr><td class="l mute">${esc(zeit(t.ts * 1000))}</td><td class="l wrap klein">${esc(t.titel)}</td><td class="l"><span class="rt ${t.outcome === "Up" ? "long" : "short"}">${esc(t.outcome)}</span></td>
-          <td>${t.sekunden_vor_ende < 120 ? t.sekunden_vor_ende + " s" : Math.round(t.sekunden_vor_ende / 60) + " Min."}</td><td>${zahl(t.preis * 100, 1)} ¢</td>
-          <td>${t.verpasst ? '<span class="mute">verpasst</span>' : zahl(t.preis_r * 100, 1) + " ¢"}</td><td>${usd(t.einsatz)}</td>
-          <td class="l">${t.gewonnen ? '<span class="status aktiv">gewonnen</span>' : '<span class="status" style="background:var(--badbg);color:var(--bad)">verloren</span>'}</td>
-          <td class="${kl(t.erg_i)}">${usdVz(t.erg_i, 2)}</td><td class="m-r ${kl(t.erg_r)}">${t.verpasst ? "–" : usdVz(t.erg_r, 2)}</td></tr>`).join("")}
-        </tbody></table></div>` : `<div class="leer">Noch nichts abgerechnet. Seine Märkte laufen 5–15 Minuten; abgerechnet wird nach Marktende beim nächsten Lauf.</div>`}</div>`;
-    }).join('<div style="height:24px"></div>');
-    L.forEach((T, i) => { const V2 = T.verlauf || []; linie($("#ch-pm-" + i, el), V2.map(v => v[0]), [{ name: "realistisch", farbe: "--s7", v: V2.map(v => v[1]), breite: 2.4 }, { name: "ideal", farbe: "--s1", v: V2.map(v => v[2]) }], v => usd(v)); });
+    </div>
+    ${T.fehler ? `<div class="box fehler" style="margin-bottom:16px">Letzter Abruf fehlgeschlagen: ${esc(T.fehler)}</div>` : ""}
+    <div class="kpis">
+      <div class="kpi"><div class="k">Positionen abgerechnet</div><div class="v">${zahl(T.n)}</div><div class="n">${zahl(T.offen)} offen · ${zahl(T.kaeufe)} Käufe seit Start</div></div>
+      <div class="kpi"><div class="k">Verpasst ${tippI("Der Markt war schon zu oder der Preis bei 0/1, bevor die Kopie hätte kaufen können.")}</div><div class="v">${T.kaeufe ? pct(T.verpasst / T.kaeufe, 0, false) : "–"}</div><div class="n">${zahl(T.verpasst)} von ${zahl(T.kaeufe)} Käufen zu spät</div></div>
+      <div class="kpi"><div class="k">Treffer (ideal)</div><div class="v">${T.n ? pct(T.gewonnen_ideal / T.n, 0, false) : "–"}</div><div class="n">Positionen im Plus</div></div>
+      <div class="kpi"><div class="k">Rendite je Einsatz (realistisch)</div><div class="v ${kl(T.real)}">${T.real_einsatz ? pct(T.real / T.real_einsatz, 1) : "–"}</div><div class="n">ideal ${T.ideal_einsatz ? pct(T.ideal / T.ideal_einsatz, 1) : "–"} · er ${T.er_einsatz ? pct(T.er / T.er_einsatz, 1) : "–"}</div></div>
+    </div>
+    <div class="grid"><div class="card c12"><div class="ch"><div><h3 class="ct">Papierkapital</h3><div class="cs">Start ${usd(T.kapital)} · Einsatz ${usd(T.regeln.basis)} bei seinem typischen Einsatz (${usd(T.regeln.min)}–${usd(T.regeln.max)})</div></div>
+      <div class="legende"><span><i style="background:var(--s7)"></i>realistisch</span><span><i style="background:var(--s1)"></i>ideal</span></div></div>
+      <div class="chart" id="ch-pm"></div></div></div>
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Abgerechnete Positionen</h3></div></div>
+      ${T.trades.length ? `<div class="tw"><table class="tbl karten"><thead><tr><th class="l">Einstieg</th><th class="l">Markt</th><th class="l">Tipp</th><th>vor Ende ${tippI("So lange vor Marktschluss hat er zum ersten Mal gekauft.")}</th><th>sein Preis</th><th>Kopie-Preis</th><th>Einsatz</th><th class="l">Ausgang</th><th>ideal</th><th>realistisch</th><th>er selbst</th></tr></thead><tbody>
+      ${T.trades.map(t => `<tr><td class="l mute">${esc(zeit(t.ts * 1000))}</td><td class="l wrap klein">${esc(t.titel)}<div class="firma">${esc(t.kat || "")}${t.kaeufe > 1 ? " · " + t.kaeufe + " Käufe" : ""}</div></td><td class="l"><span class="rt ${/^(up|yes)$/i.test(t.outcome || "") ? "long" : "short"}">${esc(t.outcome)}</span></td>
+        <td>${vor(t.sekunden_vor_ende)}</td><td>${zahl(t.preis * 100, 1)} ¢</td><td>${t.preis_r ? zahl(t.preis_r * 100, 1) + " ¢" : '<span class="mute">verpasst</span>'}</td><td>${usd(t.einsatz)}</td>
+        <td class="l">${!t.aufgeloest ? '<span class="status">verkauft</span>' : t.auszahlung >= 1 ? '<span class="status aktiv">gewonnen</span>' : t.auszahlung > 0 ? '<span class="status">halb</span>' : '<span class="status" style="background:var(--badbg);color:var(--bad)">verloren</span>'}</td>
+        <td class="${kl(t.erg_i)}">${usdVz(t.erg_i, 2)}</td><td class="${kl(t.erg_r)}">${t.erg_r === null ? "–" : usdVz(t.erg_r, 2)}</td><td class="m-r ${kl(t.er_erg)}">${usdVz(t.er_erg, 0)}<div class="firma">Einsatz ${usd(t.er_usdc)}</div></td></tr>`).join("")}
+      </tbody></table></div>` : '<div class="leer">Noch keine Position abgerechnet. Sport- und Politik-Märkte laufen oft Stunden bis Wochen.</div>'}</div>
+    ${kand.length ? `<div class="card"><div class="ch"><div><h3 class="ct">Geprüfte Konten der letzten Suche</h3><div class="cs">${esc(zeit((M.auswahl_zeit || 0) * 1000))} · warum die meisten nicht kopierbar sind</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Konto</th><th>Monat</th><th>gesamt</th><th>Trades 7 T.</th><th>typ. Einsatz</th><th class="l">Fokus</th><th class="l">kopierbar?</th></tr></thead><tbody>
+      ${kand.slice(0, 40).map(k => `<tr><td class="l">${esc((k.name || "").slice(0, 26))}</td><td class="pos">${kurz(k.pnl_monat)}</td><td class="${kl(k.pnl_gesamt)}">${ok(k.pnl_gesamt) ? kurz(k.pnl_gesamt) : "–"}</td><td>${zahl(k.trades)}${k.voll ? "+" : ""}</td><td>${usd(k.median)}</td><td class="l">${esc(k.fokus || "–")}</td>
+        <td class="l">${k.kopierbar ? '<span class="badge b-kauf">ja</span>' : `<span class="mute klein">${k.voll || k.trades > KR.max_trades ? "zu viele Trades (Bot)" : k.trades < KR.min_trades ? "zu wenig aktiv" : k.median < KR.einsatz ? "Mini-Einsätze" : "andere Gründe"}</span>`}</td></tr>`).join("")}
+      </tbody></table></div></div>` : ""}`;
+    const V2 = T.verlauf || [];
+    linie($("#ch-pm", el), V2.map(v => v[0]), [{ name: "realistisch", farbe: "--s7", v: V2.map(v => v[1]), breite: 2.4 }, { name: "ideal", farbe: "--s1", v: V2.map(v => v[2]) }], v => usd(v));
+    $$("[data-pm]", el).forEach(z => z.addEventListener("click", () => { merke("pm_wahl", z.dataset.pm); RENDER.tracking(el); zeichneCharts(); }));
   },
 
   trader(el) {

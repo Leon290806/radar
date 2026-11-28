@@ -64,7 +64,16 @@ PM_MIN_EINSATZ = 5.0
 PM_MAX_EINSATZ = 250.0
 PM_KOPIE_VERZUG_S = 30           # realistische Kopie: Preis ~30 s nach seinem Trade (Minutenwerte, also 30–90 s)
 PM_SLIPPAGE = 0.01               # 1 % schlechterer Preis
-PM_GEBUEHR = 0.015               # Annahme: 1,5 % des Einsatzes (Kurzzeit-Krypto-Märkte haben Taker-Gebühren bis ~3 %)
+PM_GEBUEHR = 0.015               # (alt) – realistische Kopie nutzt jetzt den Gebührensatz des Markts: Satz × p × (1 − p)
+PM_RUECKBLICK_TAGE = 3          # neu aufgenommene Konten: so viele Tage rückwirkend nachrechnen
+PM_MAX_TRADER = 12               # so viele Konten höchstens im Tracking
+PM_AUSWAHL_ALLE_TAGE = 7         # Bestenliste wöchentlich nach neuen kopierbaren Konten durchsuchen
+PM_AUSWAHL_NEU_JE_MAL = 10
+PM_AUSWAHL_MAX_PRUEFEN = 150     # so viele Konten der Monats-Bestenliste werden je Suche angeschaut
+PM_AUSWAHL_MIN_PNL_MONAT = 100_000   # Gewinn im letzten Monat (USD)
+PM_AUSWAHL_MIN_TRADES = 5        # Trades in den letzten 7 Tagen: mind. …
+PM_AUSWAHL_MAX_TRADES = 500      # … höchstens (mehr = Bot/Market-Maker, nicht kopierbar)
+PM_AUSWAHL_MIN_EINSATZ = 50      # typischer Einsatz je Kauf (USD) – echte Überzeugung statt Mini-Orders               # Annahme: 1,5 % des Einsatzes (Kurzzeit-Krypto-Märkte haben Taker-Gebühren bis ~3 %)
 
 # ---------- Markt-Scanner Wetter (Papier-Test) ----------
 WX_ALLE_MIN = 25                 # etwa jeder zweite Lauf (Open-Meteo-Kontingent)
