@@ -98,11 +98,15 @@ def maerkte_holen(cond_ids, cache):
     fehlen = [c for c in cond_ids if c not in cache or not cache[c].get("fertig")]
     for i in range(0, len(fehlen), 20):
         teil = fehlen[i:i + 20]
-        try:
-            liste = _get(GAMMA + "/markets", [("condition_ids", c) for c in teil] + [("limit", 50)])
+        liste = []
+        try:                                               # Gamma liefert geschlossene Märkte nur mit closed=true
+            liste = _get(GAMMA + "/markets", [("condition_ids", c) for c in teil] + [("limit", 50), ("closed", "true")]) or []
+            rest = [c for c in teil if c not in {m.get("conditionId") for m in liste}]
+            if rest:
+                liste += _get(GAMMA + "/markets", [("condition_ids", c) for c in rest] + [("limit", 50)]) or []
         except (requests.RequestException, ValueError):
-            continue
-        for m in liste or []:
+            pass
+        for m in liste:
             c = m.get("conditionId")
             try:
                 tok = json.loads(m.get("clobTokenIds") or "[]")
@@ -156,11 +160,15 @@ def verbuchen(T, trades, maerkte):
             c = x.get("condition_id")
             mk = maerkte.get(c, {})
             ende = _ende_slug(x.get("slug")) or (mk.get("ende") if mk.get("zu") else None)
+            if x.get("side") != "BUY" and token not in T["pos"]:
+                continue                                       # Verkauf einer Position von vor dem Tracking
             P = T["pos"].setdefault(token, {"cond": c, "titel": x.get("title"), "outcome": x.get("outcome"), "slug": x.get("slug"),
                                             "ts": ts, "vor_ende": (ende - ts) if ende else None, "i_sh": 0.0, "i_ein": 0.0, "i_aus": 0.0,
                                             "r_sh": 0.0, "r_ein": 0.0, "r_aus": 0.0, "er_sh": 0.0, "er_ein": 0.0, "er_aus": 0.0,
                                             "kaeufe": 0, "verpasst": 0, "preis": preis, "preis_r": None})
             spaeter = next(((t2, p2) for t2, p2 in pv if t2 >= ts + E.PM_KOPIE_VERZUG_S), None)
+            if spaeter is None and not pv and not (ende and ts + E.PM_KOPIE_VERZUG_S >= ende):
+                spaeter = (ts + E.PM_KOPIE_VERZUG_S, preis)            # kein Kursverlauf (dünner Markt): sein Preis + Slippage
             satz = mk.get("satz", 0.0)
             if x.get("side") == "BUY":
                 T["einsaetze"] = (T["einsaetze"] + [usdc])[-500:]
