@@ -40,6 +40,18 @@ def wx_daten(S):
                        "sigma_morgen": E.WX_SIGMA_MORGEN, "slippage": E.WX_SLIPPAGE, "alle": E.WX_ALLE_MIN}}
 
 
+def _pm_kurve(pkt, kapital, max_punkte=400):
+    """Kapitalverlauf aus den abgerechneten Positionen (nach Einstiegszeit), auf max_punkte ausgedünnt."""
+    r = i = 0.0
+    out = []
+    for ts, er, ei in sorted(pkt or []):
+        r += er
+        i += ei
+        out.append([ts * 1000, round(kapital + r, 2), round(kapital + i, 2)])
+    schritt = max(1, len(out) // max_punkte)
+    return out[::schritt] + ([out[-1]] if out and len(out) % schritt else [])
+
+
 def pm_daten(S):
     out = []
     for w, T in (S.get("polymarket") or {}).items():
@@ -47,7 +59,7 @@ def pm_daten(S):
         out.append({k: T.get(k) for k in ("name", "wallet", "quelle", "start", "ideal", "real", "er", "ideal_einsatz", "real_einsatz", "er_einsatz", "n",
                                            "kaeufe", "verpasst", "gewonnen_ideal", "gewonnen_real", "gewonnen_er", "fehler", "verlauf", "letzter_trade",
                                            "bestenliste")}
-                   | {"offen": len(T.get("pos") or {}), "fokus": max(kat, key=kat.get) if kat else None, "kat": kat,
+                   | {"kurve": _pm_kurve(T.get("pkt"), E.PM_KAPITAL), "offen": len(T.get("pos") or {}), "fokus": max(kat, key=kat.get) if kat else None, "kat": kat,
                       "trades": sorted(T.get("trades", []), key=lambda x: -x["ts"])[:120], "kapital": E.PM_KAPITAL,
                       "regeln": {"basis": E.PM_BASIS_EINSATZ, "min": E.PM_MIN_EINSATZ, "max": E.PM_MAX_EINSATZ, "verzug": E.PM_KOPIE_VERZUG_S,
                                  "slippage": E.PM_SLIPPAGE}})

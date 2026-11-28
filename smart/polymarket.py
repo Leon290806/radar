@@ -29,7 +29,7 @@ API = "https://data-api.polymarket.com/v2"
 GAMMA = "https://gamma-api.polymarket.com"
 _S = requests.Session()
 _S.headers["User-Agent"] = "smart-money-radar (privat, Papier-Test, nur lesend)"
-VERSION = 2
+VERSION = 3   # 3 = Kurve aus abgerechneten Positionen
 
 
 def _get(url, params, versuche=3):
@@ -232,6 +232,7 @@ def abrechnen(T, maerkte):
             T["er_einsatz"] += P["er_ein"]
             T["gewonnen_er"] += erg_er > 0
         if P["i_ein"] > 0:
+            T.setdefault("pkt", []).append([P["ts"], round(erg_r, 2) if P["r_ein"] > 0 else 0.0, round(erg_i, 2)])
             T["trades"].append({"ts": P["ts"], "titel": P["titel"], "outcome": P["outcome"], "kat": kategorie(P["slug"]), "preis": round(P["preis"], 4),
                                 "preis_r": P["preis_r"], "einsatz": round(P["i_ein"], 2), "kaeufe": P["kaeufe"], "verpasst": P["verpasst"],
                                 "gewonnen": erg_i > 0, "aufgeloest": bool(mk.get("fertig")), "auszahlung": a, "sekunden_vor_ende": P["vor_ende"],
@@ -240,6 +241,9 @@ def abrechnen(T, maerkte):
         T["pos"].pop(token)
         fertig += 1
     T["trades"] = T["trades"][-250:]
+    if len(T.get("pkt", [])) > 6000:                     # älteste Punkte paarweise zusammenfassen
+        alt, neu = T["pkt"][:3000], T["pkt"][3000:]
+        T["pkt"] = [[a[0], round(a[1] + b[1], 2), round(a[2] + b[2], 2)] for a, b in zip(alt[::2], alt[1::2])] + neu
     return fertig
 
 
