@@ -46,8 +46,8 @@ function vergleichsReihen() {
 }
 
 /* ---------- Kopf ---------- */
-const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", D.wetter ? (D.wetter.signale || []).filter(x => x.signal).length || null : null], ["tracking", "Tracking", (D.polymarket || []).reduce((n, t) => n + (t.n || 0), 0) || null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
-  ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Papier-Trades", zu.length || null], ["methode", "Methode", null]];
+const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).reduce((n, t) => n + (t.n || 0), 0) || null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
+  ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Konsens-Trades", zu.length || null], ["methode", "Methode", null]];
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
   <div class="zeile1">
@@ -215,13 +215,16 @@ const RENDER = {
   },
 
   scanner(el) {
-    const W = D.wetter;
-    if (!W) { el.innerHTML = '<div class="leer">Der Scanner läuft beim nächsten Durchgang zum ersten Mal.</div>'; return; }
+    const W = D.wetter || { signale: [], offen: [], trades: [], verlauf: [], n: 0, gewonnen: 0, ergebnis: 0, kapital: 10000, brier: {},
+      regeln: { vorteil: 0.15, einsatz: 100, liq: 500, sigma_heute: 0.8, sigma_morgen: 1.2, slippage: 0.02 } };
     const sig = (W.signale || []).filter(x => x.signal), wert = W.kapital + W.ergebnis;
     const b = W.brier || {};
     const pc = x => ok(x) ? zahl(x * 100, 0) + " %" : "–";
     const artTxt = a => a === "highest" ? "Höchst" : "Tiefst";
+    const VGx = D.vergleich || {}, finSig = (VGx.zeilen || []).filter(z => z.signal).length;
     el.innerHTML = `<div class="box warn" style="margin-bottom:16px">Reiner Papier-Test mit öffentlichen Daten – es wird nichts gewettet. Die Teilnahme an Polymarket ist von Deutschland aus nicht erlaubt.</div>
+    <div class="seg unterreiter" id="sc-seg" style="margin-bottom:16px"><button data-s="wetter" class="an">Wetter · ${sig.length}</button><button data-s="fin">Finanzen · ${finSig}</button><button data-s="k15">Krypto 15 Min</button></div>
+    <div id="sc-wetter">
     <div class="h-held" style="margin-bottom:16px">
       <div><div class="h-datum">Wetter-Märkte · letzter Scan ${esc(zeit((W.letzter_scan || 0) * 1000))}</div>
         <h2 class="h-titel">Wo liegt der Markt daneben?</h2>
@@ -251,7 +254,83 @@ const RENDER = {
       ${W.trades.map(t => `<tr><td class="l">${esc(t.stadt)} <span class="mute klein">${artTxt(t.art)} · ${esc(datum(t.datum))}</span></td><td class="l"><span class="rt ${t.seite === "JA" ? "long" : "short"}">${t.seite}</span> ${esc(t.titel)}</td><td>${zahl(t.preis * 100, 1)} ¢</td><td>${pc(t.seite === "JA" ? t.p : 1 - t.p)}</td>
         <td class="l">${t.gewonnen ? '<span class="status aktiv">gewonnen</span>' : '<span class="status" style="background:var(--badbg);color:var(--bad)">verloren</span>'}</td><td class="m-r ${kl(t.erg)}">${usdVz(t.erg, 2)}</td></tr>`).join("")}
       </tbody></table></div>` : '<div class="leer">Noch nichts aufgelöst – Temperatur-Märkte werden am Tag nach dem Messtag abgerechnet.</div>'}</div>
-    <p class="fuss">Methode: Ensemble-Vorhersage von Open-Meteo (ECMWF IFS 0,25° mit 51 und GFS mit 31 Läufen) für die Koordinaten der Auflösungs-Station, Unsicherheit Station ↔ Modell ${zahl(W.regeln.sigma_heute, 1)} °C (heute) bzw. ${zahl(W.regeln.sigma_morgen, 1)} °C (morgen), gemessene Werte aus den METAR-Meldungen (aviationweather.gov). Signale nur bei mind. ${usd(W.regeln.liq)} Liquidität, Einstieg mit ${pct(W.regeln.slippage, 0, false)} Aufschlag. Später kommen Fed- und Politik-Märkte über den Vergleich mit anderen Prognosebörsen dazu.</p>`;
+    <p class="fuss">Methode: Ensemble-Vorhersage von Open-Meteo (ECMWF IFS 0,25° mit 51 und GFS mit 31 Läufen) für die Koordinaten der Auflösungs-Station, Unsicherheit Station ↔ Modell ${zahl(W.regeln.sigma_heute, 1)} °C (heute) bzw. ${zahl(W.regeln.sigma_morgen, 1)} °C (morgen), gemessene Werte aus den METAR-Meldungen (aviationweather.gov). Signale nur bei mind. ${usd(W.regeln.liq)} Liquidität, Einstieg mit ${pct(W.regeln.slippage, 0, false)} Aufschlag.</p></div><div id="sc-fin" style="display:none"></div><div id="sc-k15" style="display:none"></div>`;
+    $$("#sc-seg button", el).forEach(b => b.addEventListener("click", () => {
+      $$("#sc-seg button", el).forEach(x => x.classList.toggle("an", x === b));
+      ["wetter", "fin", "k15"].forEach(k => { $("#sc-" + k, el).style.display = b.dataset.s === k ? "" : "none"; });
+      zeichneCharts();
+    }));
+    const VG = D.vergleich;
+    if (VG) {
+      const zl = VG.zeilen || [], sg = zl.filter(z => z.signal);
+      const gruppen = [...new Set(zl.map(z => z.gruppe || "Fed-Zinsentscheidung"))];
+      const mitte = z => ok(z.pm_bid) && ok(z.pm_ask) ? (z.pm_bid + z.pm_ask) / 2 : z.pm_preis;
+      $("#sc-fin", el).innerHTML = `<div class="h-held" style="margin-bottom:16px">
+        <div><div class="h-datum">Finanz-Märkte · letzter Scan ${esc(zeit((VG.letzter_scan || 0) * 1000))}</div><h2 class="h-titel">Zwei Börsen, eine Frage</h2>
+          <p class="h-unter">Polymarket und Kalshi handeln dieselben Wirtschaftsereignisse: Fed-Zinsentscheidungen, Inflation, Wachstum. Kalshi ist in den USA reguliert und dient als Referenz. Weicht Polymarket um mindestens ${zahl(VG.regeln.abstand * 100)} Punkte ab, kauft der Scanner auf Papier die günstigere Seite (${usd(VG.regeln.einsatz)}).</p></div>
+        <div class="h-kpis">
+          <div><span>Papierkapital</span><b class="${kl(VG.ergebnis)}">${usd(VG.kapital + VG.ergebnis)}</b><small>${usdVz(VG.ergebnis)} seit Start</small></div>
+          <div><span>Signale jetzt</span><b>${zahl(sg.length)}<i> / ${zahl(zl.length)}</i></b><small>Ausgänge verglichen</small></div>
+          <div><span>Trades</span><b>${zahl(VG.n)}<i> / ${zahl(VG.offen.length)} offen</i></b><small>${VG.n ? pct(VG.gewonnen / VG.n, 0, false) + " gewonnen" : "noch nichts aufgelöst"}</small></div>
+        </div></div>
+        ${VG.fehler ? `<div class="box fehler" style="margin-bottom:16px">Letzter Abruf fehlgeschlagen: ${esc(VG.fehler)}</div>` : ""}
+        ${gruppen.map(g => { const zg = zl.filter(z => (z.gruppe || "Fed-Zinsentscheidung") === g), termine = [...new Set(zg.map(z => z.termin))];
+          return `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">${esc(g)}</h3><div class="cs">${zg.filter(z => z.signal).length} Signale · ${termine.length} Termin${termine.length > 1 ? "e" : ""}</div></div></div>
+          <div class="tw"><table class="tbl"><thead><tr><th class="l">Termin</th><th class="l">Ausgang</th><th>Polymarket</th><th>Kalshi</th><th>Abstand</th><th class="l">Empfehlung</th></tr></thead><tbody>
+          ${termine.map(t => zg.filter(z => z.termin === t).map((z, i) => `<tr${z.signal ? ' class="hl"' : ""}><td class="l">${i === 0 ? `<b>${esc(z.datum || z.termin)}</b>` : ""}</td><td class="l">${esc(z.ausgang)}</td>
+            <td>${ok(mitte(z)) ? zahl(mitte(z) * 100, 1) + " %" : "–"}</td><td>${zahl(z.kalshi * 100, 1)} %</td>
+            <td>${ok(mitte(z)) ? (mitte(z) - z.kalshi > 0 ? "+" : "") + zahl((mitte(z) - z.kalshi) * 100, 1) + " Pkt." : "–"}</td>
+            <td class="l">${z.signal ? `<span class="rt ${z.signal.seite === "JA" ? "long" : "short"}">${z.signal.seite}</span> zu ${zahl(z.signal.preis * 100, 1)} ¢ · +${zahl(z.signal.vorteil * 100)} Pkt.` : '<span class="mute klein">beide Börsen einig</span>'}</td></tr>`).join("")).join("")}
+          </tbody></table></div></div>`; }).join("") || '<div class="leer">Noch keine Daten – der Vergleich läuft beim nächsten Scan.</div>'}
+        <div class="grid">
+          <div class="card c6"><div class="ch"><div><h3 class="ct">Offene Papier-Trades</h3></div></div>${VG.offen.length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Termin</th><th class="l">Wette</th><th>Preis</th><th>Kalshi</th></tr></thead><tbody>
+            ${VG.offen.map(t => `<tr><td class="l">${esc(t.termin)}</td><td class="l"><span class="rt ${t.seite === "JA" ? "long" : "short"}">${t.seite}</span> ${esc(t.ausgang)}</td><td>${zahl(t.preis * 100, 1)} ¢</td><td>${zahl(t.kalshi * 100, 1)} %</td></tr>`).join("")}</tbody></table></div>` : '<div class="leer">Keine offenen Trades.</div>'}</div>
+          <div class="card c6"><div class="ch"><div><h3 class="ct">Abgerechnet</h3></div></div>${VG.trades.length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Termin</th><th class="l">Wette</th><th>Preis</th><th>Ergebnis</th></tr></thead><tbody>
+            ${VG.trades.map(t => `<tr><td class="l">${esc(t.termin)}</td><td class="l"><span class="rt ${t.seite === "JA" ? "long" : "short"}">${t.seite}</span> ${esc(t.ausgang)}</td><td>${zahl(t.preis * 100, 1)} ¢</td><td class="${kl(t.erg)}">${usdVz(t.erg, 2)}</td></tr>`).join("")}</tbody></table></div>` : '<div class="leer">Noch nichts aufgelöst.</div>'}</div>
+        </div>`;
+    }
+    const KQ = D.krypto15;
+    if (KQ && KQ.raster) {
+      const H = KQ.haupt || {}, st = KQ.standard || {};
+      const ct = x => ok(x) ? zahl(x * 100, 1) + " ¢" : "–";
+      const roi = x => ok(x) ? `<span class="${kl(x)}">${pct(x, 1)}</span>` : "–";
+      const zeitTxt = s => s >= 60 ? (s / 60).toLocaleString("de-DE") + " Min." : s + " s";
+      const R = KQ.raster.filter(z => z.taker), L = KQ.raster.filter(z => !z.taker);
+      const lim = z => L.find(y => y.sek === z.sek && y.lo === z.lo) || {};
+      const vorteil = H.n ? H.quote - H.kurs : null;
+      $("#sc-k15", el).innerHTML = `<div class="h-held" style="margin-bottom:16px">
+        <div><div class="h-datum">BTC Up/Down 15 Min · ${esc(datum(KQ.von))} bis ${esc(zeit(KQ.bis))}</div><h2 class="h-titel">Kurz vor Schluss den Favoriten kaufen – lohnt sich das?</h2>
+          <p class="h-unter">Backtest über alle ${zahl(KQ.n_maerkte)} abgeschlossenen 15-Minuten-Märkte der letzten ${KQ.regeln.tage} Tage. Hauptregel: <b>${zeitTxt(st.sek)} vor Ende</b> die Seite kaufen, die zwischen <b>${zahl(st.lo * 100)} und ${zahl(st.hi * 100)} Cent</b> kostet. Sie lohnt sich nur, wenn sie öfter gewinnt, als ihr Preis verspricht – nach Gebühr und Spread. Neue Märkte kommen automatisch dazu.</p></div>
+        <div class="h-kpis">
+          <div><span>Trefferquote / Ø Preis</span><b>${H.n ? pct(H.quote, 1, false) : "–"}<i> / ${ct(H.kurs)}</i></b><small>${H.n ? (vorteil >= 0 ? "+" : "") + zahl(vorteil * 100, 1) + " Pkt. vor Kosten" : "noch keine Daten"}</small></div>
+          <div><span>Ergebnis je 100 $ Einsatz</span><b class="${kl(H.je100)}">${ok(H.je100) ? usdVz(H.je100, 2) : "–"}</b><small>Sofort-Kauf inkl. Gebühr und 1 ¢ Spread</small></div>
+          <div><span>Trades der Hauptregel</span><b>${zahl(H.n)}</b><small>Summe bei 100 $ je Trade: ${usdVz(H.summe)}</small></div>
+        </div></div>
+        ${KQ.fehler ? `<div class="box fehler" style="margin-bottom:16px">Letzter Abruf fehlgeschlagen: ${esc(KQ.fehler)}</div>` : ""}
+        <div class="grid">
+          <div class="card c5"><div class="ch"><div><h3 class="ct">Hält der Preis, was er verspricht?</h3><div class="cs">Kurs des Favoriten 1 Minute vor Ende gegen echte Trefferquote</div></div></div>
+            <div class="tw"><table class="tbl"><thead><tr><th class="l">Preis-Band</th><th>Märkte</th><th>Ø Preis</th><th>gewonnen</th><th>Differenz</th></tr></thead><tbody>
+            ${KQ.kalibrierung.map(k => `<tr><td class="l">${zahl(k.lo * 100)}–${zahl(k.hi * 100)} ¢</td><td>${zahl(k.n)}</td><td>${ct(k.kurs)}</td><td>${k.n ? pct(k.quote, 1, false) : "–"}</td>
+              <td class="${k.n ? kl(k.quote - k.kurs) : ""}">${k.n ? (k.quote - k.kurs >= 0 ? "+" : "") + zahl((k.quote - k.kurs) * 100, 1) + " Pkt." : "–"}</td></tr>`).join("")}
+            </tbody></table></div><p class="fuss" style="margin:10px 0 0">Positive Differenz = der Favorit gewinnt öfter, als sein Preis sagt. Erst wenn das mehr ist als Spread und Gebühr, bleibt Gewinn übrig.</p></div>
+          <div class="card c7"><div class="ch"><div><h3 class="ct">Hauptregel über die Zeit</h3><div class="cs">Kumuliertes Ergebnis bei 100 $ je Trade, Sofort-Kauf</div></div></div><div class="chart" id="ch-k15"></div></div>
+        </div>
+        <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Alle getesteten Regeln</h3><div class="cs">Rendite je eingesetztem Dollar · Hälften zeigen, ob das Ergebnis stabil ist oder Zufall</div></div></div>
+          <div class="tw"><table class="tbl"><thead><tr><th class="l">Zeitpunkt</th><th class="l">Favorit kostet</th><th>Trades</th><th>Ø Preis</th><th>gewonnen</th><th>Sofort-Kauf ${tippI("Preis + 1 Cent Spread + Polymarket-Gebühr (Satz × p × (1−p)).")}</th><th>Limit ${tippI("Bester Fall: Kauf genau zum Kurs ohne Gebühr – setzt voraus, dass der Auftrag ausgeführt wird, was gegen die Bots oft nicht klappt.")}</th><th>1. Hälfte</th><th>2. Hälfte</th></tr></thead><tbody>
+          ${R.map(z => `<tr${z.sek === st.sek && z.lo >= st.lo && z.hi <= st.hi ? ' class="hl"' : ""}><td class="l">${zeitTxt(z.sek)} vor Ende</td><td class="l">${zahl(z.lo * 100)}–${zahl(z.hi * 100, z.hi < 0.99 ? 0 : 1)} ¢</td><td>${zahl(z.n)}</td><td>${ct(z.kurs)}</td><td>${z.n ? pct(z.quote, 1, false) : "–"}</td>
+            <td>${roi(z.roi)}</td><td>${roi(lim(z).roi)}</td><td>${roi(z.roi_a)}</td><td>${roi(z.roi_b)}</td></tr>`).join("")}
+          </tbody></table></div></div>
+        <div class="card"><div class="ch"><div><h3 class="ct">Letzte Trades der Hauptregel</h3></div></div>
+          ${(KQ.letzte || []).length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Marktende</th><th class="l">Seite</th><th>Preis</th><th>Gebühr-Satz</th><th class="l">Ausgang</th><th>Ergebnis je 100 $</th></tr></thead><tbody>
+          ${KQ.letzte.map(t => `<tr><td class="l mute">${esc(zeit(t.ende))}</td><td class="l"><span class="rt ${t.seite === "Up" ? "long" : "short"}">${t.seite}</span></td><td>${ct(t.kurs)}</td><td>${zahl(t.gebuehr, 2)}</td>
+            <td class="l">${t.gewonnen ? '<span class="status aktiv">gewonnen</span>' : '<span class="status" style="background:var(--badbg);color:var(--bad)">verloren</span>'}</td><td class="m-r ${kl(t.erg)}">${usdVz(t.erg, 2)}</td></tr>`).join("")}
+          </tbody></table></div>` : '<div class="leer">Noch keine Trades.</div>'}</div>
+        <p class="fuss">Methode: Markt-Liste aus der Gamma-API (Serie btc-up-or-down-15m), Kursverlauf der Up-Seite aus der CLOB-API (Punkte etwa alle 30–90 s). Für jeden Prüfzeitpunkt zählt der letzte Kurs davor, wenn er höchstens ${KQ.regeln.max_alter} s alt ist (${zahl(KQ.mit_preis)} von ${zahl(KQ.n_maerkte)} Märkten haben 1 Minute vor Ende einen Kurs). Aufgelöst wird nach dem Chainlink-BTC-Kurs. Gebühr je Anteil: Satz × p × (1−p), aktuell Satz ${zahl(KQ.gebuehr_jetzt, 2)} (bis Anfang Nov. 0,01). Der Kurs ist ein Mittelwert – echte Käufe in den letzten Sekunden gehen gegen schnelle Bots, deshalb sind die Ergebnisse eher zu optimistisch.</p>`;
+      const VK = KQ.verlauf || [];
+      linie($("#ch-k15", el), VK.map(v => v[0]), [{ name: "Ergebnis", farbe: "--s3", v: VK.map(v => v[1]), breite: 2.2 }], v => usdVz(v));
+    } else {
+      $("#sc-k15", el).innerHTML = '<div class="leer">Der Backtest lädt gerade die Märkte der letzten 30 Tage – die Auswertung erscheint nach dem nächsten Lauf.</div>';
+    }
     const V3 = W.verlauf || [];
     linie($("#ch-wx", el), V3.map(v => v[0]), [{ name: "Papierkapital", farbe: "--s3", v: V3.map(v => v[1]), breite: 2.2 }], v => usd(v));
   },
@@ -336,9 +415,9 @@ const RENDER = {
   },
 
   trades(el) {
-    el.innerHTML = `<div class="card">${zu.length ? `<div class="tw"><table class="tbl karten"><thead><tr><th class="l">Geschlossen</th><th class="l">Coin</th><th class="l">Richtung</th><th>Einstieg</th><th>Ausstieg</th><th>Dauer</th><th>Trader</th><th class="l">Grund</th><th>Ergebnis</th></tr></thead><tbody>
+    el.innerHTML = `<p class="erkl">Abgeschlossene Trades des <b>Konsens-Portfolios</b>: Es kauft nur, wenn mindestens ${R.KONSENS_MIN_TRADER} Top-Trader zu ${pct(R.KONSENS_MIN_ANTEIL, 0, false)} dieselbe Richtung halten, und verkauft, wenn die Einigkeit verschwindet. Offene Positionen siehst du in der Übersicht.</p><div class="card">${zu.length ? `<div class="tw"><table class="tbl karten"><thead><tr><th class="l">Geschlossen</th><th class="l">Coin</th><th class="l">Richtung</th><th>Einstieg</th><th>Ausstieg</th><th>Dauer</th><th>Trader</th><th class="l">Grund</th><th>Ergebnis</th></tr></thead><tbody>
       ${zu.map(t => `<tr><td class="l mute">${esc(zeit(t.zeit_aus))}</td><td class="l tick">${esc(t.coin)}</td><td class="l">${richt(t.r)}</td><td>${preis(t.ein)}</td><td>${preis(t.aus)}</td><td>${dauer(t.zeit_aus - t.zeit_ein)}</td><td>${t.trader_ein || "–"}</td><td class="l mute klein">${esc(t.grund)}</td><td class="m-r ${kl(t.ergebnis)}">${usdVz(t.ergebnis, 2)} <span class="klein">(${pct(t.pct)})</span></td></tr>`).join("")}
-    </tbody></table></div>` : `<div class="leer">Noch kein abgeschlossener Papier-Trade.</div>`}</div>`;
+    </tbody></table></div>` : `<div class="leer">Noch kein abgeschlossener Konsens-Trade – die 3 offenen Positionen stehen in der Übersicht.</div>`}</div>`;
   },
 
   methode(el) {
