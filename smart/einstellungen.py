@@ -89,3 +89,10 @@ VG_SLIPPAGE = 0.01
 COMMIT_ALLE_MIN = 120           # Ergebnis höchstens alle 2 Std. ins Repo (außer bei Papier-Trades)
 MAX_PUSH_PRO_LAUF = 3
 ZEITZONE = "Europe/Berlin"
+
+# ---- Markt-Scanner Krypto 15 Min (BTC Up/Down, Papier-Backtest) ----
+K15_TAGE = 30            # so viele Tage zurück auswerten
+K15_ALLE_MIN = 25        # wie oft neue Märkte nachgeladen werden
+K15_BUDGET_S = 100       # Zeitbudget je Lauf fürs Nachladen (Erstbefüllung verteilt sich auf mehrere Läufe)
+K15_MAX_ALTER = 75       # letzter Kurs vor dem Prüfzeitpunkt darf höchstens so alt sein (s)
+K15_AUFSCHLAG = 0.01     # Sofort-Kauf zahlt Kurs + 1 Cent (halber Spread)
