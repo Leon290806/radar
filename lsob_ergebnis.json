@@ -1,0 +1,1925 @@
+{
+ "sein_test": {
+  "ETH 3m": {
+   "gesamt": {
+    "n": 310,
+    "treffer": 0.226,
+    "avgR": -0.204,
+    "pf": 0.67,
+    "t": -2.97,
+    "summeR": -63.3
+   },
+   "2024 H1": {
+    "n": 48,
+    "treffer": 0.333,
+    "avgR": 0.106,
+    "pf": 1.21,
+    "t": 0.55,
+    "summeR": 5.1
+   },
+   "2024 H2": {
+    "n": 58,
+    "treffer": 0.138,
+    "avgR": -0.563,
+    "pf": 0.31,
+    "t": -4.0,
+    "summeR": -32.6
+   },
+   "2025 H1": {
+    "n": 82,
+    "treffer": 0.195,
+    "avgR": -0.31,
+    "pf": 0.54,
+    "t": -2.39,
+    "summeR": -25.4
+   },
+   "2025 H2": {
+    "n": 66,
+    "treffer": 0.197,
+    "avgR": -0.274,
+    "pf": 0.57,
+    "t": -1.91,
+    "summeR": -18.1
+   },
+   "2026 Jan–Mai": {
+    "n": 30,
+    "treffer": 0.233,
+    "avgR": -0.022,
+    "pf": 0.95,
+    "t": -0.11,
+    "summeR": -0.7
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 18,
+    "treffer": 0.444,
+    "avgR": 0.362,
+    "pf": 1.82,
+    "t": 1.09,
+    "summeR": 6.5
+   },
+   "2026 Okt": {
+    "n": 8,
+    "treffer": 0.25,
+    "avgR": 0.24,
+    "pf": 2.12,
+    "t": 0.64,
+    "summeR": 1.9
+   }
+  },
+  "ETH 5m": {
+   "gesamt": {
+    "n": 387,
+    "treffer": 0.222,
+    "avgR": -0.321,
+    "pf": 0.56,
+    "t": -5.07,
+    "summeR": -124.0
+   },
+   "2024 H1": {
+    "n": 66,
+    "treffer": 0.258,
+    "avgR": -0.262,
+    "pf": 0.64,
+    "t": -1.63,
+    "summeR": -17.3
+   },
+   "2024 H2": {
+    "n": 78,
+    "treffer": 0.179,
+    "avgR": -0.382,
+    "pf": 0.47,
+    "t": -2.89,
+    "summeR": -29.8
+   },
+   "2025 H1": {
+    "n": 78,
+    "treffer": 0.308,
+    "avgR": -0.042,
+    "pf": 0.93,
+    "t": -0.28,
+    "summeR": -3.3
+   },
+   "2025 H2": {
+    "n": 81,
+    "treffer": 0.16,
+    "avgR": -0.439,
+    "pf": 0.4,
+    "t": -3.5,
+    "summeR": -35.6
+   },
+   "2026 Jan–Mai": {
+    "n": 50,
+    "treffer": 0.24,
+    "avgR": -0.419,
+    "pf": 0.51,
+    "t": -2.23,
+    "summeR": -21.0
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 27,
+    "treffer": 0.185,
+    "avgR": -0.466,
+    "pf": 0.42,
+    "t": -2.0,
+    "summeR": -12.6
+   },
+   "2026 Okt": {
+    "n": 7,
+    "treffer": 0.143,
+    "avgR": -0.649,
+    "pf": 0.29,
+    "t": -1.46,
+    "summeR": -4.5
+   }
+  },
+  "ETH 15m": {
+   "gesamt": {
+    "n": 289,
+    "treffer": 0.197,
+    "avgR": -0.293,
+    "pf": 0.56,
+    "t": -4.24,
+    "summeR": -84.7
+   },
+   "2024 H1": {
+    "n": 52,
+    "treffer": 0.135,
+    "avgR": -0.512,
+    "pf": 0.33,
+    "t": -3.46,
+    "summeR": -26.6
+   },
+   "2024 H2": {
+    "n": 70,
+    "treffer": 0.214,
+    "avgR": -0.257,
+    "pf": 0.61,
+    "t": -1.78,
+    "summeR": -18.0
+   },
+   "2025 H1": {
+    "n": 56,
+    "treffer": 0.214,
+    "avgR": -0.272,
+    "pf": 0.6,
+    "t": -1.67,
+    "summeR": -15.2
+   },
+   "2025 H2": {
+    "n": 48,
+    "treffer": 0.292,
+    "avgR": 0.12,
+    "pf": 1.28,
+    "t": 0.68,
+    "summeR": 5.8
+   },
+   "2026 Jan–Mai": {
+    "n": 33,
+    "treffer": 0.182,
+    "avgR": -0.37,
+    "pf": 0.48,
+    "t": -1.82,
+    "summeR": -12.2
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 23,
+    "treffer": 0.043,
+    "avgR": -0.75,
+    "pf": 0.1,
+    "t": -4.6,
+    "summeR": -17.2
+   },
+   "2026 Okt": {
+    "n": 7,
+    "treffer": 0.286,
+    "avgR": -0.174,
+    "pf": 0.75,
+    "t": -0.32,
+    "summeR": -1.2
+   }
+  },
+  "ETH 1h": {
+   "gesamt": {
+    "n": 99,
+    "treffer": 0.283,
+    "avgR": -0.092,
+    "pf": 0.85,
+    "t": -0.69,
+    "summeR": -9.1
+   },
+   "2024 H1": {
+    "n": 16,
+    "treffer": 0.312,
+    "avgR": 0.066,
+    "pf": 1.13,
+    "t": 0.2,
+    "summeR": 1.1
+   },
+   "2024 H2": {
+    "n": 20,
+    "treffer": 0.2,
+    "avgR": -0.31,
+    "pf": 0.55,
+    "t": -1.12,
+    "summeR": -6.2
+   },
+   "2025 H1": {
+    "n": 16,
+    "treffer": 0.438,
+    "avgR": 0.206,
+    "pf": 1.33,
+    "t": 0.53,
+    "summeR": 3.3
+   },
+   "2025 H2": {
+    "n": 18,
+    "treffer": 0.111,
+    "avgR": -0.667,
+    "pf": 0.24,
+    "t": -2.79,
+    "summeR": -12.0
+   },
+   "2026 Jan–Mai": {
+    "n": 12,
+    "treffer": 0.333,
+    "avgR": 0.059,
+    "pf": 1.1,
+    "t": 0.14,
+    "summeR": 0.7
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 16,
+    "treffer": 0.312,
+    "avgR": 0.134,
+    "pf": 1.3,
+    "t": 0.41,
+    "summeR": 2.1
+   },
+   "2026 Okt": {
+    "n": 1,
+    "treffer": 1.0,
+    "avgR": 1.883,
+    "pf": null,
+    "t": null,
+    "summeR": 1.9
+   }
+  },
+  "BTC 3m": {
+   "gesamt": {
+    "n": 171,
+    "treffer": 0.257,
+    "avgR": -0.178,
+    "pf": 0.73,
+    "t": -1.82,
+    "summeR": -30.4
+   },
+   "2024 H1": {
+    "n": 48,
+    "treffer": 0.292,
+    "avgR": -0.143,
+    "pf": 0.79,
+    "t": -0.73,
+    "summeR": -6.8
+   },
+   "2024 H2": {
+    "n": 36,
+    "treffer": 0.306,
+    "avgR": -0.071,
+    "pf": 0.89,
+    "t": -0.31,
+    "summeR": -2.6
+   },
+   "2025 H1": {
+    "n": 34,
+    "treffer": 0.206,
+    "avgR": -0.435,
+    "pf": 0.47,
+    "t": -2.02,
+    "summeR": -14.8
+   },
+   "2025 H2": {
+    "n": 19,
+    "treffer": 0.211,
+    "avgR": -0.178,
+    "pf": 0.69,
+    "t": -0.65,
+    "summeR": -3.4
+   },
+   "2026 Jan–Mai": {
+    "n": 21,
+    "treffer": 0.238,
+    "avgR": -0.135,
+    "pf": 0.76,
+    "t": -0.5,
+    "summeR": -2.8
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 13,
+    "treffer": 0.231,
+    "avgR": 0.001,
+    "pf": 1.0,
+    "t": 0.0,
+    "summeR": 0.0
+   },
+   "2026 Okt": {
+    "n": 0
+   }
+  },
+  "BTC 5m": {
+   "gesamt": {
+    "n": 208,
+    "treffer": 0.236,
+    "avgR": -0.184,
+    "pf": 0.7,
+    "t": -2.15,
+    "summeR": -38.3
+   },
+   "2024 H1": {
+    "n": 49,
+    "treffer": 0.265,
+    "avgR": -0.088,
+    "pf": 0.85,
+    "t": -0.48,
+    "summeR": -4.3
+   },
+   "2024 H2": {
+    "n": 49,
+    "treffer": 0.224,
+    "avgR": -0.274,
+    "pf": 0.6,
+    "t": -1.54,
+    "summeR": -13.4
+   },
+   "2025 H1": {
+    "n": 49,
+    "treffer": 0.306,
+    "avgR": 0.084,
+    "pf": 1.18,
+    "t": 0.46,
+    "summeR": 4.1
+   },
+   "2025 H2": {
+    "n": 16,
+    "treffer": 0.0,
+    "avgR": -0.899,
+    "pf": 0.0,
+    "t": -6.39,
+    "summeR": -14.4
+   },
+   "2026 Jan–Mai": {
+    "n": 33,
+    "treffer": 0.242,
+    "avgR": -0.149,
+    "pf": 0.75,
+    "t": -0.69,
+    "summeR": -4.9
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 12,
+    "treffer": 0.167,
+    "avgR": -0.444,
+    "pf": 0.41,
+    "t": -1.29,
+    "summeR": -5.3
+   },
+   "2026 Okt": {
+    "n": 0
+   }
+  },
+  "BTC 15m": {
+   "gesamt": {
+    "n": 211,
+    "treffer": 0.166,
+    "avgR": -0.397,
+    "pf": 0.44,
+    "t": -5.14,
+    "summeR": -83.8
+   },
+   "2024 H1": {
+    "n": 40,
+    "treffer": 0.175,
+    "avgR": -0.334,
+    "pf": 0.5,
+    "t": -1.83,
+    "summeR": -13.3
+   },
+   "2024 H2": {
+    "n": 49,
+    "treffer": 0.143,
+    "avgR": -0.549,
+    "pf": 0.32,
+    "t": -3.55,
+    "summeR": -26.9
+   },
+   "2025 H1": {
+    "n": 41,
+    "treffer": 0.073,
+    "avgR": -0.477,
+    "pf": 0.22,
+    "t": -3.58,
+    "summeR": -19.6
+   },
+   "2025 H2": {
+    "n": 30,
+    "treffer": 0.2,
+    "avgR": -0.308,
+    "pf": 0.55,
+    "t": -1.39,
+    "summeR": -9.2
+   },
+   "2026 Jan–Mai": {
+    "n": 38,
+    "treffer": 0.211,
+    "avgR": -0.356,
+    "pf": 0.52,
+    "t": -1.77,
+    "summeR": -13.5
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 9,
+    "treffer": 0.111,
+    "avgR": -0.623,
+    "pf": 0.25,
+    "t": -1.74,
+    "summeR": -5.6
+   },
+   "2026 Okt": {
+    "n": 4,
+    "treffer": 0.75,
+    "avgR": 1.079,
+    "pf": 4.33,
+    "t": 1.36,
+    "summeR": 4.3
+   }
+  },
+  "BTC 1h": {
+   "gesamt": {
+    "n": 94,
+    "treffer": 0.213,
+    "avgR": -0.227,
+    "pf": 0.64,
+    "t": -1.84,
+    "summeR": -21.3
+   },
+   "2024 H1": {
+    "n": 26,
+    "treffer": 0.154,
+    "avgR": -0.322,
+    "pf": 0.47,
+    "t": -1.51,
+    "summeR": -8.4
+   },
+   "2024 H2": {
+    "n": 16,
+    "treffer": 0.375,
+    "avgR": 0.193,
+    "pf": 1.37,
+    "t": 0.54,
+    "summeR": 3.1
+   },
+   "2025 H1": {
+    "n": 17,
+    "treffer": 0.294,
+    "avgR": -0.005,
+    "pf": 0.99,
+    "t": -0.01,
+    "summeR": -0.1
+   },
+   "2025 H2": {
+    "n": 11,
+    "treffer": 0.273,
+    "avgR": -0.258,
+    "pf": 0.66,
+    "t": -0.61,
+    "summeR": -2.8
+   },
+   "2026 Jan–Mai": {
+    "n": 9,
+    "treffer": 0.111,
+    "avgR": -0.443,
+    "pf": 0.33,
+    "t": -1.28,
+    "summeR": -4.0
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 10,
+    "treffer": 0.0,
+    "avgR": -0.97,
+    "pf": 0.0,
+    "t": -6.36,
+    "summeR": -9.7
+   },
+   "2026 Okt": {
+    "n": 5,
+    "treffer": 0.2,
+    "avgR": 0.106,
+    "pf": 1.38,
+    "t": 0.21,
+    "summeR": 0.5
+   }
+  },
+  "Top 5 3m": {
+   "gesamt": {
+    "n": 1850,
+    "treffer": 0.237,
+    "avgR": -0.205,
+    "pf": 0.68,
+    "t": -7.1,
+    "summeR": -378.4
+   },
+   "2024 H1": {
+    "n": 382,
+    "treffer": 0.233,
+    "avgR": -0.202,
+    "pf": 0.68,
+    "t": -3.2,
+    "summeR": -77.0
+   },
+   "2024 H2": {
+    "n": 440,
+    "treffer": 0.248,
+    "avgR": -0.185,
+    "pf": 0.71,
+    "t": -3.08,
+    "summeR": -81.4
+   },
+   "2025 H1": {
+    "n": 416,
+    "treffer": 0.255,
+    "avgR": -0.2,
+    "pf": 0.7,
+    "t": -3.18,
+    "summeR": -83.2
+   },
+   "2025 H2": {
+    "n": 288,
+    "treffer": 0.222,
+    "avgR": -0.237,
+    "pf": 0.63,
+    "t": -3.32,
+    "summeR": -68.2
+   },
+   "2026 Jan–Mai": {
+    "n": 178,
+    "treffer": 0.219,
+    "avgR": -0.226,
+    "pf": 0.64,
+    "t": -2.51,
+    "summeR": -40.2
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 123,
+    "treffer": 0.228,
+    "avgR": -0.152,
+    "pf": 0.73,
+    "t": -1.41,
+    "summeR": -18.7
+   },
+   "2026 Okt": {
+    "n": 23,
+    "treffer": 0.174,
+    "avgR": -0.418,
+    "pf": 0.43,
+    "t": -1.71,
+    "summeR": -9.6
+   }
+  },
+  "Top 5 5m": {
+   "gesamt": {
+    "n": 1974,
+    "treffer": 0.239,
+    "avgR": -0.214,
+    "pf": 0.67,
+    "t": -7.61,
+    "summeR": -421.9
+   },
+   "2024 H1": {
+    "n": 401,
+    "treffer": 0.229,
+    "avgR": -0.23,
+    "pf": 0.65,
+    "t": -3.73,
+    "summeR": -92.1
+   },
+   "2024 H2": {
+    "n": 464,
+    "treffer": 0.239,
+    "avgR": -0.198,
+    "pf": 0.69,
+    "t": -3.42,
+    "summeR": -91.9
+   },
+   "2025 H1": {
+    "n": 420,
+    "treffer": 0.274,
+    "avgR": -0.101,
+    "pf": 0.83,
+    "t": -1.61,
+    "summeR": -42.3
+   },
+   "2025 H2": {
+    "n": 331,
+    "treffer": 0.202,
+    "avgR": -0.334,
+    "pf": 0.53,
+    "t": -5.05,
+    "summeR": -110.6
+   },
+   "2026 Jan–Mai": {
+    "n": 203,
+    "treffer": 0.241,
+    "avgR": -0.221,
+    "pf": 0.67,
+    "t": -2.5,
+    "summeR": -44.9
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 133,
+    "treffer": 0.241,
+    "avgR": -0.243,
+    "pf": 0.65,
+    "t": -2.2,
+    "summeR": -32.3
+   },
+   "2026 Okt": {
+    "n": 22,
+    "treffer": 0.227,
+    "avgR": -0.353,
+    "pf": 0.54,
+    "t": -1.29,
+    "summeR": -7.8
+   }
+  },
+  "Top 5 15m": {
+   "gesamt": {
+    "n": 1436,
+    "treffer": 0.214,
+    "avgR": -0.247,
+    "pf": 0.62,
+    "t": -7.78,
+    "summeR": -354.5
+   },
+   "2024 H1": {
+    "n": 276,
+    "treffer": 0.207,
+    "avgR": -0.307,
+    "pf": 0.56,
+    "t": -4.23,
+    "summeR": -84.6
+   },
+   "2024 H2": {
+    "n": 314,
+    "treffer": 0.217,
+    "avgR": -0.247,
+    "pf": 0.62,
+    "t": -3.6,
+    "summeR": -77.5
+   },
+   "2025 H1": {
+    "n": 290,
+    "treffer": 0.193,
+    "avgR": -0.236,
+    "pf": 0.61,
+    "t": -3.5,
+    "summeR": -68.5
+   },
+   "2025 H2": {
+    "n": 223,
+    "treffer": 0.238,
+    "avgR": -0.152,
+    "pf": 0.74,
+    "t": -1.85,
+    "summeR": -33.9
+   },
+   "2026 Jan–Mai": {
+    "n": 182,
+    "treffer": 0.198,
+    "avgR": -0.337,
+    "pf": 0.52,
+    "t": -3.83,
+    "summeR": -61.3
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 116,
+    "treffer": 0.216,
+    "avgR": -0.247,
+    "pf": 0.62,
+    "t": -2.19,
+    "summeR": -28.6
+   },
+   "2026 Okt": {
+    "n": 35,
+    "treffer": 0.343,
+    "avgR": -0.001,
+    "pf": 1.0,
+    "t": -0.0,
+    "summeR": -0.0
+   }
+  },
+  "Top 5 1h": {
+   "gesamt": {
+    "n": 506,
+    "treffer": 0.253,
+    "avgR": -0.134,
+    "pf": 0.78,
+    "t": -2.39,
+    "summeR": -67.9
+   },
+   "2024 H1": {
+    "n": 98,
+    "treffer": 0.214,
+    "avgR": -0.171,
+    "pf": 0.7,
+    "t": -1.43,
+    "summeR": -16.8
+   },
+   "2024 H2": {
+    "n": 95,
+    "treffer": 0.316,
+    "avgR": -0.002,
+    "pf": 1.0,
+    "t": -0.02,
+    "summeR": -0.2
+   },
+   "2025 H1": {
+    "n": 87,
+    "treffer": 0.253,
+    "avgR": -0.104,
+    "pf": 0.82,
+    "t": -0.77,
+    "summeR": -9.0
+   },
+   "2025 H2": {
+    "n": 89,
+    "treffer": 0.258,
+    "avgR": -0.217,
+    "pf": 0.69,
+    "t": -1.57,
+    "summeR": -19.3
+   },
+   "2026 Jan–Mai": {
+    "n": 63,
+    "treffer": 0.254,
+    "avgR": -0.115,
+    "pf": 0.81,
+    "t": -0.72,
+    "summeR": -7.3
+   },
+   "2026 Jun–Sep (Video)": {
+    "n": 62,
+    "treffer": 0.21,
+    "avgR": -0.257,
+    "pf": 0.6,
+    "t": -1.69,
+    "summeR": -15.9
+   },
+   "2026 Okt": {
+    "n": 12,
+    "treffer": 0.25,
+    "avgR": 0.057,
+    "pf": 1.14,
+    "t": 0.16,
+    "summeR": 0.7
+   }
+  }
+ },
+ "varianten": {
+  "ETH 3m": {
+   "anzahl": 576,
+   "positiv_gesamt": 0,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.231,
+   "bestes_gesamt": -0.0
+  },
+  "ETH 5m": {
+   "anzahl": 576,
+   "positiv_gesamt": 0,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.256,
+   "bestes_gesamt": -0.049
+  },
+  "ETH 15m": {
+   "anzahl": 576,
+   "positiv_gesamt": 0,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.254,
+   "bestes_gesamt": -0.027
+  },
+  "ETH 1h": {
+   "anzahl": 498,
+   "positiv_gesamt": 19,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.167,
+   "bestes_gesamt": 0.112
+  },
+  "BTC 3m": {
+   "anzahl": 558,
+   "positiv_gesamt": 47,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.198,
+   "bestes_gesamt": 0.419
+  },
+  "BTC 5m": {
+   "anzahl": 576,
+   "positiv_gesamt": 15,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.216,
+   "bestes_gesamt": 0.138
+  },
+  "BTC 15m": {
+   "anzahl": 576,
+   "positiv_gesamt": 0,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.303,
+   "bestes_gesamt": -0.01
+  },
+  "BTC 1h": {
+   "anzahl": 550,
+   "positiv_gesamt": 14,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.259,
+   "bestes_gesamt": 0.109
+  },
+  "Top 5 3m": {
+   "anzahl": 576,
+   "positiv_gesamt": 0,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.215,
+   "bestes_gesamt": -0.074
+  },
+  "Top 5 5m": {
+   "anzahl": 576,
+   "positiv_gesamt": 0,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.209,
+   "bestes_gesamt": -0.069
+  },
+  "Top 5 15m": {
+   "anzahl": 576,
+   "positiv_gesamt": 1,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.17,
+   "bestes_gesamt": 0.002
+  },
+  "Top 5 1h": {
+   "anzahl": 576,
+   "positiv_gesamt": 82,
+   "belegt_gesamt": 0,
+   "median_avgR": -0.144,
+   "bestes_gesamt": 0.114
+  }
+ },
+ "zeitraeume": {
+  "ETH 3m": {
+   "2024 H1": {
+    "varianten": 528,
+    "positiv": 72,
+    "median": -0.184
+   },
+   "2024 H2": {
+    "varianten": 564,
+    "positiv": 27,
+    "median": -0.304
+   },
+   "2025 H1": {
+    "varianten": 576,
+    "positiv": 73,
+    "median": -0.229
+   },
+   "2025 H2": {
+    "varianten": 552,
+    "positiv": 11,
+    "median": -0.256
+   },
+   "2026 Jan–Mai": {
+    "varianten": 504,
+    "positiv": 23,
+    "median": -0.226
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 462,
+    "positiv": 63,
+    "median": -0.28
+   },
+   "2026 Okt": {
+    "varianten": 242,
+    "positiv": 6,
+    "median": -0.325
+   }
+  },
+  "ETH 5m": {
+   "2024 H1": {
+    "varianten": 570,
+    "positiv": 49,
+    "median": -0.19
+   },
+   "2024 H2": {
+    "varianten": 564,
+    "positiv": 10,
+    "median": -0.301
+   },
+   "2025 H1": {
+    "varianten": 576,
+    "positiv": 41,
+    "median": -0.242
+   },
+   "2025 H2": {
+    "varianten": 576,
+    "positiv": 19,
+    "median": -0.252
+   },
+   "2026 Jan–Mai": {
+    "varianten": 564,
+    "positiv": 5,
+    "median": -0.289
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 516,
+    "positiv": 8,
+    "median": -0.282
+   },
+   "2026 Okt": {
+    "varianten": 240,
+    "positiv": 6,
+    "median": -0.308
+   }
+  },
+  "ETH 15m": {
+   "2024 H1": {
+    "varianten": 540,
+    "positiv": 52,
+    "median": -0.272
+   },
+   "2024 H2": {
+    "varianten": 576,
+    "positiv": 10,
+    "median": -0.334
+   },
+   "2025 H1": {
+    "varianten": 576,
+    "positiv": 7,
+    "median": -0.269
+   },
+   "2025 H2": {
+    "varianten": 570,
+    "positiv": 145,
+    "median": -0.102
+   },
+   "2026 Jan–Mai": {
+    "varianten": 504,
+    "positiv": 43,
+    "median": -0.259
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 398,
+    "positiv": 155,
+    "median": -0.067
+   },
+   "2026 Okt": {
+    "varianten": 166,
+    "positiv": 82,
+    "median": -0.002
+   }
+  },
+  "ETH 1h": {
+   "2024 H1": {
+    "varianten": 276,
+    "positiv": 25,
+    "median": -0.193
+   },
+   "2024 H2": {
+    "varianten": 294,
+    "positiv": 8,
+    "median": -0.215
+   },
+   "2025 H1": {
+    "varianten": 330,
+    "positiv": 110,
+    "median": -0.081
+   },
+   "2025 H2": {
+    "varianten": 318,
+    "positiv": 29,
+    "median": -0.279
+   },
+   "2026 Jan–Mai": {
+    "varianten": 180,
+    "positiv": 66,
+    "median": -0.048
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 186,
+    "positiv": 91,
+    "median": -0.001
+   },
+   "2026 Okt": {
+    "varianten": 0,
+    "positiv": 0,
+    "median": null
+   }
+  },
+  "BTC 3m": {
+   "2024 H1": {
+    "varianten": 528,
+    "positiv": 51,
+    "median": -0.205
+   },
+   "2024 H2": {
+    "varianten": 486,
+    "positiv": 29,
+    "median": -0.332
+   },
+   "2025 H1": {
+    "varianten": 510,
+    "positiv": 43,
+    "median": -0.264
+   },
+   "2025 H2": {
+    "varianten": 432,
+    "positiv": 38,
+    "median": -0.17
+   },
+   "2026 Jan–Mai": {
+    "varianten": 450,
+    "positiv": 51,
+    "median": -0.16
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 414,
+    "positiv": 115,
+    "median": -0.108
+   },
+   "2026 Okt": {
+    "varianten": 126,
+    "positiv": 2,
+    "median": -0.326
+   }
+  },
+  "BTC 5m": {
+   "2024 H1": {
+    "varianten": 528,
+    "positiv": 91,
+    "median": -0.157
+   },
+   "2024 H2": {
+    "varianten": 534,
+    "positiv": 50,
+    "median": -0.198
+   },
+   "2025 H1": {
+    "varianten": 528,
+    "positiv": 92,
+    "median": -0.228
+   },
+   "2025 H2": {
+    "varianten": 438,
+    "positiv": 0,
+    "median": -0.459
+   },
+   "2026 Jan–Mai": {
+    "varianten": 528,
+    "positiv": 53,
+    "median": -0.203
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 408,
+    "positiv": 25,
+    "median": -0.238
+   },
+   "2026 Okt": {
+    "varianten": 102,
+    "positiv": 55,
+    "median": 0.022
+   }
+  },
+  "BTC 15m": {
+   "2024 H1": {
+    "varianten": 522,
+    "positiv": 100,
+    "median": -0.125
+   },
+   "2024 H2": {
+    "varianten": 552,
+    "positiv": 0,
+    "median": -0.488
+   },
+   "2025 H1": {
+    "varianten": 576,
+    "positiv": 3,
+    "median": -0.354
+   },
+   "2025 H2": {
+    "varianten": 390,
+    "positiv": 0,
+    "median": -0.373
+   },
+   "2026 Jan–Mai": {
+    "varianten": 438,
+    "positiv": 119,
+    "median": -0.143
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 330,
+    "positiv": 151,
+    "median": -0.039
+   },
+   "2026 Okt": {
+    "varianten": 45,
+    "positiv": 9,
+    "median": -0.169
+   }
+  },
+  "BTC 1h": {
+   "2024 H1": {
+    "varianten": 432,
+    "positiv": 82,
+    "median": -0.179
+   },
+   "2024 H2": {
+    "varianten": 306,
+    "positiv": 153,
+    "median": 0.0
+   },
+   "2025 H1": {
+    "varianten": 318,
+    "positiv": 4,
+    "median": -0.372
+   },
+   "2025 H2": {
+    "varianten": 264,
+    "positiv": 40,
+    "median": -0.167
+   },
+   "2026 Jan–Mai": {
+    "varianten": 182,
+    "positiv": 15,
+    "median": -0.249
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 150,
+    "positiv": 34,
+    "median": -0.179
+   },
+   "2026 Okt": {
+    "varianten": 0,
+    "positiv": 0,
+    "median": null
+   }
+  },
+  "Top 5 3m": {
+   "2024 H1": {
+    "varianten": 576,
+    "positiv": 32,
+    "median": -0.18
+   },
+   "2024 H2": {
+    "varianten": 576,
+    "positiv": 1,
+    "median": -0.216
+   },
+   "2025 H1": {
+    "varianten": 576,
+    "positiv": 0,
+    "median": -0.229
+   },
+   "2025 H2": {
+    "varianten": 576,
+    "positiv": 0,
+    "median": -0.282
+   },
+   "2026 Jan–Mai": {
+    "varianten": 576,
+    "positiv": 8,
+    "median": -0.258
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 576,
+    "positiv": 76,
+    "median": -0.174
+   },
+   "2026 Okt": {
+    "varianten": 444,
+    "positiv": 5,
+    "median": -0.344
+   }
+  },
+  "Top 5 5m": {
+   "2024 H1": {
+    "varianten": 576,
+    "positiv": 2,
+    "median": -0.214
+   },
+   "2024 H2": {
+    "varianten": 576,
+    "positiv": 1,
+    "median": -0.202
+   },
+   "2025 H1": {
+    "varianten": 576,
+    "positiv": 8,
+    "median": -0.204
+   },
+   "2025 H2": {
+    "varianten": 576,
+    "positiv": 0,
+    "median": -0.26
+   },
+   "2026 Jan–Mai": {
+    "varianten": 576,
+    "positiv": 17,
+    "median": -0.223
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 576,
+    "positiv": 48,
+    "median": -0.175
+   },
+   "2026 Okt": {
+    "varianten": 450,
+    "positiv": 7,
+    "median": -0.218
+   }
+  },
+  "Top 5 15m": {
+   "2024 H1": {
+    "varianten": 576,
+    "positiv": 37,
+    "median": -0.184
+   },
+   "2024 H2": {
+    "varianten": 576,
+    "positiv": 0,
+    "median": -0.233
+   },
+   "2025 H1": {
+    "varianten": 576,
+    "positiv": 1,
+    "median": -0.195
+   },
+   "2025 H2": {
+    "varianten": 576,
+    "positiv": 32,
+    "median": -0.149
+   },
+   "2026 Jan–Mai": {
+    "varianten": 576,
+    "positiv": 40,
+    "median": -0.187
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 576,
+    "positiv": 98,
+    "median": -0.111
+   },
+   "2026 Okt": {
+    "varianten": 528,
+    "positiv": 194,
+    "median": -0.074
+   }
+  },
+  "Top 5 1h": {
+   "2024 H1": {
+    "varianten": 576,
+    "positiv": 160,
+    "median": -0.113
+   },
+   "2024 H2": {
+    "varianten": 576,
+    "positiv": 252,
+    "median": -0.033
+   },
+   "2025 H1": {
+    "varianten": 558,
+    "positiv": 177,
+    "median": -0.084
+   },
+   "2025 H2": {
+    "varianten": 576,
+    "positiv": 51,
+    "median": -0.211
+   },
+   "2026 Jan–Mai": {
+    "varianten": 576,
+    "positiv": 146,
+    "median": -0.197
+   },
+   "2026 Jun–Sep (Video)": {
+    "varianten": 576,
+    "positiv": 118,
+    "median": -0.277
+   },
+   "2026 Okt": {
+    "varianten": 264,
+    "positiv": 4,
+    "median": -0.441
+   }
+  }
+ },
+ "beste": {
+  "ETH 3m": {
+   "p": {
+    "INVAL": 0.1,
+    "KOSTEN": "seine",
+    "MGMT": "teil",
+    "REAKTION": 2,
+    "SESSION": false,
+    "SL": "docht",
+    "TP": 1.5,
+    "WAND": true
+   },
+   "lern": {
+    "n": 64,
+    "treffer": 0.578,
+    "avgR": -0.015,
+    "pf": 0.97,
+    "t": -0.11,
+    "summeR": -1.0
+   },
+   "test": {
+    "n": 12,
+    "treffer": 0.667,
+    "avgR": 0.078,
+    "pf": 1.2,
+    "t": 0.27,
+    "summeR": 0.9
+   },
+   "gesamt": {
+    "n": 76,
+    "treffer": 0.592,
+    "avgR": -0.0,
+    "pf": 1.0,
+    "t": -0.0,
+    "summeR": -0.0
+   }
+  },
+  "ETH 5m": {
+   "p": {
+    "INVAL": 0.2,
+    "KOSTEN": "seine",
+    "MGMT": "fest",
+    "REAKTION": 2,
+    "SESSION": true,
+    "SL": "block",
+    "TP": 3.0,
+    "WAND": true
+   },
+   "lern": {
+    "n": 247,
+    "treffer": 0.3,
+    "avgR": 0.023,
+    "pf": 1.03,
+    "t": 0.2,
+    "summeR": 5.8
+   },
+   "test": {
+    "n": 98,
+    "treffer": 0.255,
+    "avgR": -0.268,
+    "pf": 0.7,
+    "t": -1.59,
+    "summeR": -26.3
+   },
+   "gesamt": {
+    "n": 345,
+    "treffer": 0.287,
+    "avgR": -0.059,
+    "pf": 0.93,
+    "t": -0.62,
+    "summeR": -20.5
+   }
+  },
+  "ETH 15m": {
+   "p": {
+    "INVAL": 0.2,
+    "KOSTEN": "seine",
+    "MGMT": "fest",
+    "REAKTION": 2,
+    "SESSION": false,
+    "SL": "block",
+    "TP": 1.5,
+    "WAND": false
+   },
+   "lern": {
+    "n": 563,
+    "treffer": 0.417,
+    "avgR": -0.044,
+    "pf": 0.93,
+    "t": -0.83,
+    "summeR": -24.5
+   },
+   "test": {
+    "n": 213,
+    "treffer": 0.446,
+    "avgR": 0.018,
+    "pf": 1.03,
+    "t": 0.21,
+    "summeR": 3.9
+   },
+   "gesamt": {
+    "n": 776,
+    "treffer": 0.425,
+    "avgR": -0.027,
+    "pf": 0.96,
+    "t": -0.59,
+    "summeR": -20.6
+   }
+  },
+  "ETH 1h": {
+   "p": {
+    "INVAL": 0.2,
+    "KOSTEN": "seine",
+    "MGMT": "be",
+    "REAKTION": 1,
+    "SESSION": true,
+    "SL": "docht",
+    "TP": 2.0,
+    "WAND": true
+   },
+   "lern": {
+    "n": 34,
+    "treffer": 0.353,
+    "avgR": 0.123,
+    "pf": 1.22,
+    "t": 0.51,
+    "summeR": 4.2
+   },
+   "test": {
+    "n": 18,
+    "treffer": 0.278,
+    "avgR": -0.131,
+    "pf": 0.8,
+    "t": -0.41,
+    "summeR": -2.4
+   },
+   "gesamt": {
+    "n": 52,
+    "treffer": 0.327,
+    "avgR": 0.035,
+    "pf": 1.06,
+    "t": 0.18,
+    "summeR": 1.8
+   }
+  },
+  "BTC 3m": {
+   "p": {
+    "INVAL": 0.2,
+    "KOSTEN": "seine",
+    "MGMT": "fest",
+    "REAKTION": 2,
+    "SESSION": true,
+    "SL": "docht",
+    "TP": 2.0,
+    "WAND": true
+   },
+   "lern": {
+    "n": 54,
+    "treffer": 0.463,
+    "avgR": 0.169,
+    "pf": 1.25,
+    "t": 0.8,
+    "summeR": 9.1
+   },
+   "test": {
+    "n": 13,
+    "treffer": 0.308,
+    "avgR": -0.314,
+    "pf": 0.64,
+    "t": -0.76,
+    "summeR": -4.1
+   },
+   "gesamt": {
+    "n": 67,
+    "treffer": 0.433,
+    "avgR": 0.075,
+    "pf": 1.1,
+    "t": 0.4,
+    "summeR": 5.0
+   }
+  },
+  "BTC 5m": {
+   "p": {
+    "INVAL": 0.2,
+    "KOSTEN": "seine",
+    "MGMT": "fest",
+    "REAKTION": 1,
+    "SESSION": false,
+    "SL": "docht",
+    "TP": 1.5,
+    "WAND": true
+   },
+   "lern": {
+    "n": 37,
+    "treffer": 0.568,
+    "avgR": 0.256,
+    "pf": 1.49,
+    "t": 1.21,
+    "summeR": 9.5
+   },
+   "test": {
+    "n": 18,
+    "treffer": 0.222,
+    "avgR": -0.627,
+    "pf": 0.33,
+    "t": -2.42,
+    "summeR": -11.3
+   },
+   "gesamt": {
+    "n": 55,
+    "treffer": 0.455,
+    "avgR": -0.033,
+    "pf": 0.95,
+    "t": -0.19,
+    "summeR": -1.8
+   }
+  },
+  "BTC 15m": {
+   "p": {
+    "INVAL": 0.1,
+    "KOSTEN": "seine",
+    "MGMT": "be",
+    "REAKTION": 2,
+    "SESSION": false,
+    "SL": "block",
+    "TP": 3.0,
+    "WAND": false
+   },
+   "lern": {
+    "n": 492,
+    "treffer": 0.173,
+    "avgR": -0.147,
+    "pf": 0.77,
+    "t": -2.25,
+    "summeR": -72.4
+   },
+   "test": {
+    "n": 190,
+    "treffer": 0.189,
+    "avgR": -0.043,
+    "pf": 0.92,
+    "t": -0.41,
+    "summeR": -8.2
+   },
+   "gesamt": {
+    "n": 682,
+    "treffer": 0.177,
+    "avgR": -0.118,
+    "pf": 0.81,
+    "t": -2.14,
+    "summeR": -80.6
+   }
+  },
+  "BTC 1h": {
+   "p": {
+    "INVAL": 0.1,
+    "KOSTEN": "seine",
+    "MGMT": "fest",
+    "REAKTION": 1,
+    "SESSION": true,
+    "SL": "block",
+    "TP": 3.0,
+    "WAND": false
+   },
+   "lern": {
+    "n": 78,
+    "treffer": 0.308,
+    "avgR": 0.162,
+    "pf": 1.22,
+    "t": 0.77,
+    "summeR": 12.6
+   },
+   "test": {
+    "n": 27,
+    "treffer": 0.259,
+    "avgR": -0.044,
+    "pf": 0.95,
+    "t": -0.13,
+    "summeR": -1.2
+   },
+   "gesamt": {
+    "n": 105,
+    "treffer": 0.295,
+    "avgR": 0.109,
+    "pf": 1.14,
+    "t": 0.61,
+    "summeR": 11.4
+   }
+  },
+  "Top 5 3m": {
+   "p": {
+    "INVAL": 0.1,
+    "KOSTEN": "seine",
+    "MGMT": "fest",
+    "REAKTION": 1,
+    "SESSION": false,
+    "SL": "block",
+    "TP": 1.5,
+    "WAND": true
+   },
+   "lern": {
+    "n": 1637,
+    "treffer": 0.416,
+    "avgR": -0.094,
+    "pf": 0.86,
+    "t": -3.06,
+    "summeR": -154.5
+   },
+   "test": {
+    "n": 481,
+    "treffer": 0.389,
+    "avgR": -0.176,
+    "pf": 0.75,
+    "t": -3.13,
+    "summeR": -84.7
+   },
+   "gesamt": {
+    "n": 2118,
+    "treffer": 0.41,
+    "avgR": -0.113,
+    "pf": 0.83,
+    "t": -4.17,
+    "summeR": -239.2
+   }
+  },
+  "Top 5 5m": {
+   "p": {
+    "INVAL": 0.1,
+    "KOSTEN": "seine",
+    "MGMT": "fest",
+    "REAKTION": 1,
+    "SESSION": false,
+    "SL": "block",
+    "TP": 1.5,
+    "WAND": true
+   },
+   "lern": {
+    "n": 1246,
+    "treffer": 0.417,
+    "avgR": -0.078,
+    "pf": 0.88,
+    "t": -2.2,
+    "summeR": -97.2
+   },
+   "test": {
+    "n": 424,
+    "treffer": 0.422,
+    "avgR": -0.073,
+    "pf": 0.89,
+    "t": -1.19,
+    "summeR": -30.8
+   },
+   "gesamt": {
+    "n": 1670,
+    "treffer": 0.419,
+    "avgR": -0.077,
+    "pf": 0.88,
+    "t": -2.5,
+    "summeR": -128.0
+   }
+  },
+  "Top 5 15m": {
+   "p": {
+    "INVAL": 0.2,
+    "KOSTEN": "seine",
+    "MGMT": "fest",
+    "REAKTION": 1,
+    "SESSION": false,
+    "SL": "block",
+    "TP": 1.5,
+    "WAND": true
+   },
+   "lern": {
+    "n": 664,
+    "treffer": 0.42,
+    "avgR": -0.044,
+    "pf": 0.93,
+    "t": -0.91,
+    "summeR": -29.4
+   },
+   "test": {
+    "n": 237,
+    "treffer": 0.439,
+    "avgR": -0.0,
+    "pf": 1.0,
+    "t": -0.0,
+    "summeR": -0.0
+   },
+   "gesamt": {
+    "n": 901,
+    "treffer": 0.425,
+    "avgR": -0.033,
+    "pf": 0.95,
+    "t": -0.78,
+    "summeR": -29.4
+   }
+  },
+  "Top 5 1h": {
+   "p": {
+    "INVAL": 0.1,
+    "KOSTEN": "seine",
+    "MGMT": "be",
+    "REAKTION": 1,
+    "SESSION": true,
+    "SL": "block",
+    "TP": 2.0,
+    "WAND": true
+   },
+   "lern": {
+    "n": 92,
+    "treffer": 0.304,
+    "avgR": 0.161,
+    "pf": 1.37,
+    "t": 1.21,
+    "summeR": 14.8
+   },
+   "test": {
+    "n": 48,
+    "treffer": 0.271,
+    "avgR": -0.015,
+    "pf": 0.97,
+    "t": -0.08,
+    "summeR": -0.7
+   },
+   "gesamt": {
+    "n": 140,
+    "treffer": 0.293,
+    "avgR": 0.101,
+    "pf": 1.21,
+    "t": 0.93,
+    "summeR": 14.1
+   }
+  }
+ },
+ "je_coin": {
+  "BTC 3m": {
+   "n": 171,
+   "treffer": 0.257,
+   "avgR": -0.178,
+   "pf": 0.73,
+   "t": -1.82,
+   "summeR": -30.4
+  },
+  "BTC 5m": {
+   "n": 208,
+   "treffer": 0.236,
+   "avgR": -0.184,
+   "pf": 0.7,
+   "t": -2.15,
+   "summeR": -38.3
+  },
+  "BTC 15m": {
+   "n": 211,
+   "treffer": 0.166,
+   "avgR": -0.397,
+   "pf": 0.44,
+   "t": -5.14,
+   "summeR": -83.8
+  },
+  "BTC 1h": {
+   "n": 94,
+   "treffer": 0.213,
+   "avgR": -0.227,
+   "pf": 0.64,
+   "t": -1.84,
+   "summeR": -21.3
+  },
+  "ETH 3m": {
+   "n": 310,
+   "treffer": 0.226,
+   "avgR": -0.204,
+   "pf": 0.67,
+   "t": -2.97,
+   "summeR": -63.3
+  },
+  "ETH 5m": {
+   "n": 387,
+   "treffer": 0.222,
+   "avgR": -0.321,
+   "pf": 0.56,
+   "t": -5.07,
+   "summeR": -124.0
+  },
+  "ETH 15m": {
+   "n": 289,
+   "treffer": 0.197,
+   "avgR": -0.293,
+   "pf": 0.56,
+   "t": -4.24,
+   "summeR": -84.7
+  },
+  "ETH 1h": {
+   "n": 99,
+   "treffer": 0.283,
+   "avgR": -0.092,
+   "pf": 0.85,
+   "t": -0.69,
+   "summeR": -9.1
+  },
+  "SOL 3m": {
+   "n": 663,
+   "treffer": 0.24,
+   "avgR": -0.192,
+   "pf": 0.7,
+   "t": -3.98,
+   "summeR": -127.3
+  },
+  "SOL 5m": {
+   "n": 661,
+   "treffer": 0.259,
+   "avgR": -0.164,
+   "pf": 0.75,
+   "t": -3.3,
+   "summeR": -108.4
+  },
+  "SOL 15m": {
+   "n": 402,
+   "treffer": 0.244,
+   "avgR": -0.137,
+   "pf": 0.77,
+   "t": -2.2,
+   "summeR": -54.9
+  },
+  "SOL 1h": {
+   "n": 101,
+   "treffer": 0.218,
+   "avgR": -0.261,
+   "pf": 0.62,
+   "t": -2.12,
+   "summeR": -26.4
+  },
+  "XRP 3m": {
+   "n": 490,
+   "treffer": 0.249,
+   "avgR": -0.188,
+   "pf": 0.71,
+   "t": -3.29,
+   "summeR": -92.1
+  },
+  "XRP 5m": {
+   "n": 473,
+   "treffer": 0.205,
+   "avgR": -0.276,
+   "pf": 0.58,
+   "t": -5.06,
+   "summeR": -130.6
+  },
+  "XRP 15m": {
+   "n": 307,
+   "treffer": 0.241,
+   "avgR": -0.163,
+   "pf": 0.73,
+   "t": -2.31,
+   "summeR": -50.1
+  },
+  "XRP 1h": {
+   "n": 107,
+   "treffer": 0.28,
+   "avgR": -0.039,
+   "pf": 0.93,
+   "t": -0.31,
+   "summeR": -4.2
+  },
+  "BNB 3m": {
+   "n": 216,
+   "treffer": 0.204,
+   "avgR": -0.302,
+   "pf": 0.55,
+   "t": -3.73,
+   "summeR": -65.2
+  },
+  "BNB 5m": {
+   "n": 245,
+   "treffer": 0.278,
+   "avgR": -0.084,
+   "pf": 0.86,
+   "t": -1.02,
+   "summeR": -20.6
+  },
+  "BNB 15m": {
+   "n": 227,
+   "treffer": 0.189,
+   "avgR": -0.356,
+   "pf": 0.5,
+   "t": -4.57,
+   "summeR": -80.9
+  },
+  "BNB 1h": {
+   "n": 105,
+   "treffer": 0.267,
+   "avgR": -0.065,
+   "pf": 0.89,
+   "t": -0.53,
+   "summeR": -6.9
+  }
+ },
+ "dauer_s": 412,
+ "sein_test_regeln": {
+  "REAKTION": 1,
+  "SL": "docht",
+  "WAND": false,
+  "INVAL": 0.1,
+  "TP": 2.0,
+  "MGMT": "be",
+  "SESSION": true,
+  "KOSTEN": "seine"
+ }
+}
