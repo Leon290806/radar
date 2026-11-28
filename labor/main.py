@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+"""Strategie-Labor: Ideen-Bibliothek → 4 Prüfstufen (wöchentlich) → Papier-Test der Überlebenden (täglich).
+Nur öffentliche Kursdaten, es werden keine Orders gesendet."""
+import json
+import os
+import zlib
+import sys
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+import requests
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HIER)
+sys.path.insert(1, os.path.dirname(HIER))
+
+import einstellungen as E  # noqa: E402
+import daten  # noqa: E402
+import strategien as ST  # noqa: E402
+import pruefung as PR  # noqa: E402
+import seite  # noqa: E402
+import schutz  # noqa: E402
+
+VERSION = 1   # Regeln/Ideen geändert -> Prüfung sofort neu
+
+
+def laden():
+    try:
+        if E.PASSWORT and os.path.exists(E.JOURNAL):
+            return schutz.journal_laden(E.JOURNAL, E.PASSWORT)
+        if not E.PASSWORT and os.path.exists(E.JOURNAL_KLAR):
+            return json.load(open(E.JOURNAL_KLAR, encoding="utf-8"))
+    except Exception as ex:
+        print("Journal nicht lesbar:", type(ex).__name__)
+    return {}
+
+
+def speichern(J):
+    if E.PASSWORT:
+        schutz.journal_speichern(J, E.JOURNAL, E.PASSWORT)
+    else:
+        os.makedirs(os.path.dirname(E.JOURNAL_KLAR), exist_ok=True)
+        json.dump(J, open(E.JOURNAL_KLAR, "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def push(text, titel, dringend=False):
+    if not E.NTFY_THEMA:
+        return
+    try:
+        requests.post(f"https://ntfy.sh/{E.NTFY_THEMA}", data=text.encode("utf-8"), timeout=20,
+                      headers={"Title": titel.encode("utf-8"), "Click": E.DASHBOARD_URL, "Tags": "test_tube",
+                               "Priority": "high" if dringend else "default"})
+    except requests.RequestException:
+        pass
+
+
+def arrays(df, f):
+    return {"o": df["o"].to_numpy(float), "h": df["h"].to_numpy(float), "l": df["l"].to_numpy(float), "c": df["c"].to_numpy(float),
+            "f": np.asarray(f, float), "stunde": df.index.hour.to_numpy(), "t": df.index}
+
+
+def pruefen(DS, prot):
+    t0 = time.time()
+    erg = []
+    for coin, D in DS.items():
+        for iid in ST.IDEEN:
+            X = PR.pruefe(D, iid, seed=zlib.crc32(f"{coin}{iid}".encode()))
+            X["coin"] = coin
+            erg.append(X)
+            print(f"  {coin} {iid:16s} Stufe {X['stufe']} · {X['grund']:38s} S1 PF {X['s1']['pf']:.2f} Plateau {X['s1']['plateau']:.0%}"
+                  + (f" · S2 p {X['s2']['p']:.3f}" if "s2" in X else "") + (f" · S3 PF {X['s3']['pf']:.2f}" if "s3" in X else "")
+                  + (f" · S4 p {X['s4']['p']:.3f}" if "s4" in X else ""), flush=True)
+    print(f"Prüfung fertig in {time.time() - t0:.0f} s")
+    return erg
+
+
+def papier_aktualisieren(J, DS, prot):
+    """Verfolgte Strategien seit Start weiterrechnen – mit derselben Walk-Forward-Regel wie in Stufe 3."""
+    for key, P in J.get("papier", {}).items():
+        D = DS.get(P["coin"])
+        if D is None:
+            continue
+        ks, R, W = ST.matrix(D, P["idee"])
+        start = int(np.searchsorted(D["t"].values, np.datetime64(pd.Timestamp(P["start"], unit="ms"))))
+        if start >= len(D["c"]) - 1:
+            P["live"] = {"stat": {}, "kurve": [], "trades": [], "bars": 0}
+        else:
+            # Walk-Forward ab Start: alle 30 Tage auf den letzten 4 Jahren neu wählen (wie in Stufe 3)
+            oos, wahl = PR.walk_forward(R, W, start, len(D["c"]))
+            pos = np.zeros(len(D["c"]))
+            for i, (t, j) in enumerate(wahl):
+                ende = wahl[i + 1][0] if i + 1 < len(wahl) else len(D["c"])
+                pos[t:ende] = ST.IDEEN[P["idee"]]["fn"](D, ks[j])[t:ende]
+            trades = []
+            for i in range(start, len(D["c"])):
+                vor = pos[i - 1] if i > start else 0.0
+                if pos[i] != vor:
+                    trades.append({"zeit": str(D["t"][i])[:16], "von": int(vor), "nach": int(pos[i]), "kurs": round(float(D["c"][i]), 2)})
+            P["live"] = {"stat": PR.kennzahlen(oos), "kurve": PR._kurve(D, start, oos), "trades": trades[-60:], "bars": int(len(oos)),
+                         "daten_bis": str(D["t"][-1])[:16]}
+            P["param"] = ks[wahl[-1][1]] if wahl else P.get("param")
+        # Signal jetzt: aktuelle Einstellung auf den neuesten Hyperliquid-Kerzen
+        try:
+            hl = daten.hyperliquid(P["coin"])
+            H = arrays(hl, np.zeros(len(hl)))
+            jetzt = int(ST.IDEEN[P["idee"]]["fn"](H, P["param"])[-1])
+            P["kurs_jetzt"] = float(hl["c"].iloc[-1])
+            P["kerze_jetzt"] = str(hl.index[-1])[:16]
+        except Exception as ex:
+            prot.append(f"Hyperliquid {P['coin']}: {type(ex).__name__}")
+            jetzt = P.get("pos_jetzt", 0)
+        alt = P.get("pos_jetzt")
+        P["pos_jetzt"] = jetzt
+        name = ST.IDEEN[P["idee"]]["name"]
+        wort = {1: "LONG", -1: "SHORT", 0: "FLACH (keine Position)"}
+        if alt is not None and alt != jetzt:
+            push(f"{name} auf {P['coin']}: {wort[alt]} → {wort[jetzt]}\nKurs {P.get('kurs_jetzt', 0):,.2f} $ · Papier-Test, keine Order.".replace(",", "."),
+                 f"🧪 Labor: {P['coin']} {wort[jetzt].split()[0]}")
+            prot.append(f"{name} {P['coin']}: {wort[alt]} → {wort[jetzt]}")
+
+
+def befoerdern(J, erg, prot):
+    """Wer alle 4 Stufen schafft, kommt auf Papier. Gibt es niemanden, läuft die beste Idee als Beobachtung mit."""
+    pap = J.setdefault("papier", {})
+    jetzt = int(time.time() * 1000)
+    for X in erg:
+        key = f"{X['idee']}|{X['coin']}"
+        if X["stufe"] == 4 and (key not in pap or pap[key].get("beobachtung")):
+            pap[key] = {"idee": X["idee"], "coin": X["coin"], "start": jetzt, "param": X["s3"]["letzte_wahl"], "beobachtung": False}
+            name = ST.IDEEN[X["idee"]]["name"]
+            prot.append(f"Bestanden: {name} auf {X['coin']} – ab jetzt im Papier-Test")
+            push(f"{name} auf {X['coin']} hat alle 4 Prüfstufen bestanden (Permutation p = {X['s2']['p']:.3f}, Walk-Forward PF {X['s3']['pf']:.2f}, "
+                 f"WF-Permutation p = {X['s4']['p']:.3f}). Ab jetzt Papier-Test – kein Echtgeld.", "🧪 Labor: Strategie bestanden", dringend=True)
+    for key, P in pap.items():                                  # bestandene, die bei der Neuprüfung durchfallen, markieren
+        X = next((x for x in erg if f"{x['idee']}|{x['coin']}" == key), None)
+        P["aktuelle_stufe"] = X["stufe"] if X else None
+    if not pap and erg:
+        X = max(erg, key=lambda x: (x["stufe"], x.get("s3", {}).get("pf", 0), x["s1"]["pf"]))
+        pap[f"{X['idee']}|{X['coin']}"] = {"idee": X["idee"], "coin": X["coin"], "start": jetzt, "beobachtung": True,
+                                           "param": (X.get("s3") or {}).get("letzte_wahl") or X["bester"]}
+        prot.append(f"Keine Idee hat alle Stufen geschafft – {ST.IDEEN[X['idee']]['name']} auf {X['coin']} läuft als Beobachtung mit")
+
+
+def main():
+    t0 = time.time()
+    J = laden()
+    prot = []
+    print("Daten laden …")
+    roh = daten.alles()
+    DS = {c: arrays(v["df"], v["f"]) for c, v in roh.items()}
+    alt = (J.get("pruefung") or {}).get("zeit", 0)
+    faellig = (J.get("version") != VERSION or "--pruefen" in sys.argv or time.time() - alt / 1000 > E.PRUEFUNG_ALLE_TAGE * 86400 - 3600)
+    if faellig:
+        print("Prüfstufen laufen …")
+        erg = pruefen(DS, prot)
+        J["pruefung"] = {"zeit": int(time.time() * 1000), "ergebnisse": erg,
+                         "zeitraum": {c: [str(D["t"][0])[:10], str(D["t"][-1])[:10]] for c, D in DS.items()}}
+        J["version"] = VERSION
+        n4 = sum(1 for x in erg if x["stufe"] == 4)
+        prot.append(f"Prüfung: {len(erg)} Kandidaten, {sum(1 for x in erg if x['stufe'] >= 1)} über Stufe 1, "
+                    f"{sum(1 for x in erg if x['stufe'] >= 2)} über Stufe 2, {sum(1 for x in erg if x['stufe'] >= 3)} über Stufe 3, {n4} bestanden")
+        befoerdern(J, erg, prot)
+    papier_aktualisieren(J, DS, prot)
+    stand = int(time.time() * 1000)
+    J["stand"] = stand
+    J["protokoll"] = ([{"zeit": stand, "text": p} for p in prot] + J.get("protokoll", []))[:80]
+    for p in prot:
+        print(" ", p)
+    speichern(J)
+    D = seite.daten(J, {c: str(DS[c]["t"][-1])[:16] for c in DS})
+    html = seite.erstelle(D)
+    if E.PASSWORT:
+        html = schutz.dashboard_sperren(html, E.PASSWORT)
+    os.makedirs(os.path.dirname(E.SEITE), exist_ok=True)
+    open(E.SEITE, "w", encoding="utf-8").write(html)
+    print(f"Fertig in {time.time() - t0:.0f} s, Seite {len(html) // 1024} KB, Zeit {datetime.now(ZoneInfo(E.ZEITZONE)):%d.%m. %H:%M}")
+
+
+if __name__ == "__main__":
+    main()

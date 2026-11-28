@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+"""
+Ideen-Bibliothek: bekannte Strategie-Familien, jede mit einem Satz, WER auf der anderen Seite verliert
+(kein Verlierer → kein Vorteil). Alles vektorisiert: Position je 4h-Kerze (+1 Long, −1 Short, 0 flach),
+entschieden zum Kerzenschluss, gehalten bis zum nächsten Schluss.
+
+Bar-Rendite:  r_t = pos_t · ln(c_{t+1}/c_t) − Kosten · |pos_t − pos_{t−1}| − pos_t · Funding_{t+1}
+"""
+import itertools
+
+import numpy as np
+import pandas as pd
+
+import einstellungen as E
+
+
+def _sma(c, n):
+    return pd.Series(c).rolling(n, min_periods=n).mean().to_numpy()
+
+
+def _ema(c, n):
+    return pd.Series(c).ewm(span=n, adjust=False, min_periods=n).mean().to_numpy()
+
+
+def _modus(signal, modus):
+    """signal: +1/−1/NaN. 'long' = nur Long (Short → flach)."""
+    pos = np.nan_to_num(signal, nan=0.0)
+    if modus == "long":
+        pos = np.where(pos > 0, 1.0, 0.0)
+    return pos
+
+
+def _halten(an, aus):
+    z = np.full(len(an), np.nan)
+    z[aus] = 0.0
+    z[an] = 1.0                                   # Einstieg hat Vorrang
+    return pd.Series(z).ffill().fillna(0.0).to_numpy()
+
+
+def _zustand(an_long, an_short, aus_long, aus_short):
+    """Long- und Short-Seite getrennt als Zustand (rein bei Einstieg, raus nur beim eigenen Ausstieg)."""
+    return _halten(an_long, aus_long) - _halten(an_short, aus_short)
+
+
+# ---------------------------------------------------------------------------
+# Familien
+# ---------------------------------------------------------------------------
+def sma(D, p):
+    m = _sma(D["c"], p["n"])
+    return _modus(np.where(np.isnan(m), np.nan, np.where(D["c"] > m, 1.0, -1.0)), p["modus"])
+
+
+def ema_kreuz(D, p):
+    f, s = _ema(D["c"], p["schnell"]), _ema(D["c"], p["langsam"])
+    return _modus(np.where(np.isnan(s), np.nan, np.where(f > s, 1.0, -1.0)), p["modus"])
+
+
+def ausbruch(D, p):
+    n = p["n"]
+    hoch = pd.Series(D["h"]).rolling(n, min_periods=n).max().shift(1).to_numpy()
+    tief = pd.Series(D["l"]).rolling(n, min_periods=n).min().shift(1).to_numpy()
+    k = max(2, n // 2)
+    hoch_k = pd.Series(D["h"]).rolling(k, min_periods=k).max().shift(1).to_numpy()
+    tief_k = pd.Series(D["l"]).rolling(k, min_periods=k).min().shift(1).to_numpy()
+    c = D["c"]
+    with np.errstate(invalid="ignore"):
+        z = _zustand(c > hoch, (c < tief) & (p["modus"] == "ls"), c < tief_k, c > hoch_k)
+    return _modus(z, p["modus"])
+
+
+def momentum(D, p):
+    c = D["c"]
+    r = np.full(len(c), np.nan)
+    r[p["n"]:] = c[p["n"]:] / c[:-p["n"]] - 1
+    return _modus(np.where(np.isnan(r), np.nan, np.sign(r)), p["modus"])
+
+
+def rsi_rueck(D, p):
+    d = np.diff(D["c"], prepend=D["c"][0])
+    auf = pd.Series(np.maximum(d, 0)).ewm(alpha=1 / p["n"], adjust=False).mean()
+    ab = pd.Series(np.maximum(-d, 0)).ewm(alpha=1 / p["n"], adjust=False).mean()
+    rsi = (100 - 100 / (1 + auf / ab.replace(0, np.nan))).to_numpy()
+    with np.errstate(invalid="ignore"):
+        return _zustand(rsi < p["unten"], rsi > 100 - p["unten"], rsi > 50, rsi < 50)
+
+
+def bollinger_rueck(D, p):
+    c = pd.Series(D["c"])
+    m, s = c.rolling(p["n"]).mean(), c.rolling(p["n"]).std()
+    z = ((c - m) / s).to_numpy()
+    with np.errstate(invalid="ignore"):
+        return _zustand(z < -p["k"], z > p["k"], z > 0, z < 0)
+
+
+def funding_extrem(D, p):
+    f = pd.Series(D["f"]).rolling(p["n"] * 2, min_periods=p["n"] * 2).sum()        # Funding der letzten n Termine
+    rang = f.rolling(365 * E.BARS_TAG, min_periods=90 * E.BARS_TAG).rank(pct=True).to_numpy()
+    with np.errstate(invalid="ignore"):
+        sig = np.where(rang > p["q"], -1.0, np.where(rang < 1 - p["q"], 1.0, 0.0))
+    return np.where(np.isnan(rang), 0.0, sig)
+
+
+def tageszeit(D, p):
+    slot = D["stunde"] // 4
+    pos = np.where(slot == p["long"], 1.0, 0.0)
+    if p["short"] is not None:
+        pos = np.where(slot == p["short"], -1.0, pos)
+    return pos
+
+
+IDEEN = {
+    "sma": {"name": "Kurs über Durchschnitt (SMA)", "fn": sma,
+            "regel": "Long, solange der Schlusskurs über dem gleitenden Durchschnitt liegt – sonst flach bzw. short.",
+            "verlierer": "Wer Trends zu spät folgt: Anleger, die erst nach großen Bewegungen einsteigen und in Abwärtstrends zu lange halten.",
+            "grid": {"n": [30, 60, 120, 180, 300, 450, 600], "modus": ["long", "ls"]}},
+    "ema_kreuz": {"name": "EMA-Kreuzung", "fn": ema_kreuz,
+                  "regel": "Long, wenn der schnelle EMA über dem langsamen liegt, sonst flach bzw. short.",
+                  "verlierer": "Händler, die gegen laufende Trends wetten oder Gewinne zu früh mitnehmen.",
+                  "grid": {"schnell": [10, 20, 30, 50], "langsam": [50, 100, 150, 200, 300], "modus": ["long", "ls"]}},
+    "ausbruch": {"name": "Ausbruch aus der Spanne (Donchian)", "fn": ausbruch,
+                 "regel": "Long beim Schluss über dem Hoch der letzten n Kerzen, raus beim Bruch des Tiefs der letzten n/2 (Short gespiegelt).",
+                 "verlierer": "Verkäufer mit Stopps über alten Hochs und Leerverkäufer, die in Ausbrüchen eingedeckt werden müssen.",
+                 "grid": {"n": [20, 40, 60, 90, 120, 180], "modus": ["long", "ls"]}},
+    "momentum": {"name": "Zeitreihen-Momentum", "fn": momentum,
+                 "regel": "Long, wenn der Kurs höher steht als vor n Kerzen, sonst flach bzw. short.",
+                 "verlierer": "Anleger, die auf Nachrichten langsam reagieren – Informationen wandern schrittweise in den Kurs.",
+                 "grid": {"n": [30, 60, 90, 180, 360, 540], "modus": ["long", "ls"]}},
+    "rsi_rueck": {"name": "RSI-Rückkehr", "fn": rsi_rueck,
+                  "regel": "Long bei RSI unter der unteren Schwelle bis RSI 50, Short bei RSI über der oberen bis RSI 50.",
+                  "verlierer": "Panikverkäufer und Liquidierte in kurzen Übertreibungen, die zu jedem Preis raus müssen.",
+                  "grid": {"n": [6, 14, 24], "unten": [20, 25, 30]}},
+    "bollinger_rueck": {"name": "Bollinger-Rückkehr", "fn": bollinger_rueck,
+                        "regel": "Long, wenn der Kurs k Standardabweichungen unter dem Mittel liegt, bis er zurück am Mittel ist (Short gespiegelt).",
+                        "verlierer": "Wer in Übertreibungen kauft oder verkauft (FOMO, Zwangsverkäufe).",
+                        "grid": {"n": [20, 50, 100], "k": [1.5, 2.0, 2.5]}},
+    "funding_extrem": {"name": "Funding-Extreme (gegen die Masse)", "fn": funding_extrem,
+                       "regel": "Short, wenn das Funding der letzten n Termine im obersten Bereich des Jahres liegt (alle sind long), Long im untersten.",
+                       "verlierer": "Überhebelte Long- bzw. Short-Positionen der Masse, die hohe Gebühren zahlen und bei Gegenbewegungen liquidiert werden.",
+                       "grid": {"n": [3, 9, 21], "q": [0.8, 0.9, 0.95]}},
+    "tageszeit": {"name": "Tageszeit-Effekt", "fn": tageszeit,
+                  "regel": "Long in einem bestimmten 4-Stunden-Fenster (UTC), optional Short in einem anderen.",
+                  "verlierer": "Liquiditätsmuster: wer zu bestimmten Börsenzeiten regelmäßig kaufen oder verkaufen muss (z. B. Fonds-Zuflüsse zur US-Eröffnung).",
+                  "grid": {"long": [0, 1, 2, 3, 4, 5], "short": [None, 0, 1, 2, 3, 4, 5]}},
+}
+
+
+def kombinationen(iid):
+    g = IDEEN[iid]["grid"]
+    out = []
+    for werte in itertools.product(*g.values()):
+        p = dict(zip(g.keys(), werte))
+        if iid == "ema_kreuz" and p["schnell"] >= p["langsam"]:
+            continue
+        if iid == "tageszeit" and p["short"] == p["long"]:
+            continue
+        out.append(p)
+    return out
+
+
+def bar_renditen(D, pos):
+    """Rendite je Kerze nach Kosten und Funding. Länge n, letzte = 0."""
+    c = D["c"]
+    lr = np.zeros(len(c))
+    lr[:-1] = np.log(c[1:] / c[:-1])
+    wechsel = np.abs(np.diff(pos, prepend=0.0))
+    fund = np.zeros(len(c))
+    fund[:-1] = D["f"][1:]
+    return pos * lr - E.KOSTEN * wechsel - pos * fund, wechsel
+
+
+def matrix(D, iid):
+    """Alle Einstellungen einer Idee: Bar-Renditen (k × n) und Wechsel (k × n)."""
+    ks = kombinationen(iid)
+    R = np.empty((len(ks), len(D["c"])))
+    W = np.empty((len(ks), len(D["c"])))
+    for j, p in enumerate(ks):
+        R[j], W[j] = bar_renditen(D, IDEEN[iid]["fn"](D, p))
+    return ks, R, W
+
+
+def pf(r):
+    g, v = r[r > 0].sum(), -r[r < 0].sum()
+    return float(g / v) if v > 0 else (float("inf") if g > 0 else 0.0)

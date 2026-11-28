@@ -1,0 +1,21 @@
+/* Ergänzungen für das Strategie-Labor (Basis: app.css) */
+.trichter{display:grid;gap:6px;align-content:center}
+.trichter>div{position:relative;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;overflow:hidden;
+  background:var(--card);border:1px solid var(--line2);font-size:13px}
+.trichter>div::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--b);background:color-mix(in srgb,var(--s1) 16%,transparent)}
+.trichter span,.trichter b{position:relative}.trichter b{font-size:16px}
+.stufe.ok{border-left:4px solid var(--good)}.stufe.nein{border-left:4px solid var(--bad)}.stufe.offen{opacity:.7}
+.snr{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--chip);font-size:12px;font-weight:800;margin-right:8px}
+.anz{display:inline-block;font-size:10.5px;font-weight:750;padding:0 6px;border-radius:999px;background:var(--chip);color:var(--ink2);margin-left:3px}
+.rt{display:inline-block;font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.04em;padding:2px 8px;border-radius:999px}
+.rt.long{background:var(--goodbg);color:var(--good)}.rt.short{background:var(--badbg);color:var(--bad)}
+.h-held{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:center;padding:24px 26px;border-radius:18px;
+  background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--s1) 14%,var(--card)) 0%,var(--card) 62%);border:1px solid var(--line)}
+@media (max-width:900px){.h-held{grid-template-columns:1fr;padding:18px}}
+.h-datum{font-size:13px;font-weight:650;color:var(--s1)}.h-titel{font-size:clamp(24px,3.4vw,34px);font-weight:800;letter-spacing:-.03em;margin:4px 0 8px}
+.h-unter{margin:0;color:var(--ink2);font-size:14.5px;max-width:70ch}
+.h-kpis{display:grid;gap:10px}.h-kpis>div{background:var(--card);border:1px solid var(--line2);border-radius:14px;padding:12px 14px;display:grid;gap:2px}
+.h-kpis span{font-size:12px;color:var(--ink3);font-weight:600}.h-kpis b{font-size:19px;font-weight:760}.h-kpis small{font-size:11.5px;color:var(--ink3)}
+.seg.unterreiter{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--chip)}
+.seg.unterreiter button{border:0;background:transparent;padding:7px 12px;border-radius:9px;font:inherit;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.seg.unterreiter button.an{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}

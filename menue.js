@@ -5,7 +5,8 @@ window.radarMenue = function (aktiv, titel) {
     ["aktien", "Aktien-Radar", "Strategie, Portfolio, Insider", vor || "./"],
     ["auftraege", "Auftrags-Radar", "Aufträge finden und bieten", vor + "auftraege/"],
     ["bitcoin", "Bitcoin-Radar", "Langfrist-Bewertung: Power Law, On-Chain, Zyklus", vor + "bitcoin/"],
-    ["smart", "Smart-Money-Radar", "Top-Trader beobachten (Papier-Test)", vor + "smart/"]
+    ["smart", "Smart-Money-Radar", "Top-Trader beobachten (Papier-Test)", vor + "smart/"],
+    ["labor", "Strategie-Labor", "Ideen durch 4 Prüfstufen gegen Zufall", vor + "labor/"]
   ];
   return '<details class="wechsler"><summary title="Radar wechseln"><h1>' + titel + '</h1>' +
     '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></summary>' +

@@ -1,0 +1,84 @@
+name: Strategie-Labor
+
+# Ideen-Bibliothek durch 4 Prüfstufen (wöchentlich) und Papier-Test der Überlebenden (täglich).
+# Reine Analyse mit öffentlichen Kursdaten – es werden keine Orders gesendet.
+on:
+  schedule:
+    - cron: "7 21 * * *"          # täglich ~22:07 Uhr Berlin
+  workflow_dispatch:
+    inputs:
+      pruefen:
+        description: "Prüfstufen sofort neu rechnen"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: labor
+  cancel-in-progress: false
+
+jobs:
+  labor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      geaendert: ${{ steps.speichern.outputs.geaendert }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42" "pandas>=2.1" "numpy>=1.26"
+      - name: Kursarchiv aus dem Cache
+        uses: actions/cache@v4
+        with:
+          path: cache/krypto
+          key: labor-kurse-${{ github.run_id }}
+          restore-keys: labor-kurse-
+      - name: Labor rechnen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+          NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
+          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/labor/
+        run: python labor/main.py ${{ inputs.pruefen && '--pruefen' || '' }}
+      - name: Ergebnis speichern
+        id: speichern
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher/labor.enc docs/labor/index.html
+          git diff --cached --quiet && exit 0
+          git commit -m "Strategie-Labor $(date -u +'%F %H:%M')"
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && echo "geaendert=true" >> "$GITHUB_OUTPUT" && exit 0
+            sleep 15
+          done
+          exit 1
+
+  deploy:
+    needs: labor
+    if: github.ref == 'refs/heads/main' && needs.labor.outputs.geaendert == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy1
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deploy1.outcome == 'failure'
+        run: sleep 45
+      - id: deploy2
+        if: steps.deploy1.outcome == 'failure'
+        uses: actions/deploy-pages@v4
