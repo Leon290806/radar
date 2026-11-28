@@ -959,7 +959,7 @@ function kryptoLsob(el) {
   const pf = x => ok(x) ? zahl(x, 2) : "–";
   const nameP = p => [`${p.TP} R Ziel`, { fest: "festes Ziel", be: "Stopp auf Einstand bei 1 R", teil: "½ bei 1 R raus" }[p.MGMT], `${p.REAKTION} Reaktionskerze${p.REAKTION > 1 ? "n" : ""}`,
     p.SL === "docht" ? "Stopp am Docht" : "Stopp an der Box", p.WAND ? "mit Wand-Filter" : "ohne Wand-Filter", p.SESSION ? "nur 9–23 Uhr" : "rund um die Uhr",
-    `max. ${zahl(p.INVAL * 100)} % in die Box`, p.KOSTEN === "seine" ? "Gebühren mit Rabatt" : "Gebühren + Schlupf"].join(" · ");
+    `max. ${zahl(p.INVAL * 100, 0)} % in die Box`, p.KOSTEN === "seine" ? "Gebühren mit Rabatt" : "Gebühren + Schlupf"].join(" · ");
   const ST = B.sein_test || {}, VA = B.varianten || {};
   const spalten = ["ETH 3m", "BTC 3m", "Top 5 3m", "ETH 15m", "Top 5 1h"].filter(k => ST[k]);
   const zelleZ = s => s && s.n ? `<td><b class="${kl(s.avgR)}">${R(s.avgR)}</b><div class="klein mute">${s.n} Trades · PF ${pf(s.pf)}</div></td>` : "<td>–</td>";
@@ -971,7 +971,7 @@ function kryptoLsob(el) {
       </tbody></table></div>` : `<div class="leer">Seit ${datKurz(L.start)} noch kein abgeschlossener Trade. Ausgewertet wird jeden Morgen mit den Kursen bis gestern.</div>`; };
   el.innerHTML = `<div class="grid"><div class="card c12"><div class="ch"><div><h3 class="ct">LSOB · der Test aus dem Video, nachgestellt <span class="badge b-neutral">Simulation</span></h3>
       <div class="cs">${(RG.coins || []).join(", ")} · ${(RG.tfs || []).join(", ")} · Binance-Archiv ${esc((RG.zeitraum || []).join(" bis "))} · Stand ${esc(L.stand || "")}</div></div></div>
-    <p class="erkl">Im Video wurde LSOB auf ETH im 3-Minuten-Chart von Juni bis September 2026 getestet: Ziel 2 R, Stopp auf Einstand bei 1 R, Ziel mind. 0,5 % entfernt, nur 9–23 Uhr, Gebühren mit Rabatt (0,042 % Taker, 0,014 % Maker) – Ergebnis Profit-Faktor 1,79. Hier dieselben Regeln per Code, dazu ${zahl(Object.values(VA)[0] ? Object.values(VA)[0].anzahl : 576)} Varianten je Coin-Gruppe und Zeitraster und alle Halbjahre seit 2024. Die „Wände“ aus dem Video (Trendlinien, Widerstände) sind Ermessenssache und hier nur als EMA-Filter drin.</p></div></div>
+    <p class="erkl">Im Video wurde LSOB auf ETH im 3-Minuten-Chart von Juni bis September 2026 getestet: Ziel 2 R, Stopp auf Einstand bei 1 R, Ziel mind. 0,5 % entfernt, nur 9–23 Uhr, Gebühren mit Rabatt (0,042 % Taker, 0,014 % Maker) – Ergebnis Profit-Faktor 1,79. Hier dieselben Regeln per Code, dazu ${zahl(Object.values(VA)[0] ? Object.values(VA)[0].anzahl : 576, 0)} Varianten je Coin-Gruppe und Zeitraster und alle Halbjahre seit 2024. Die „Wände“ aus dem Video (Trendlinien, Widerstände) sind Ermessenssache und hier nur als EMA-Filter drin.</p></div></div>
   <div class="grid"><div class="card c12"><div class="ch"><div><h3 class="ct">Regeln aus dem Video · je Zeitraum</h3><div class="cs">Ø Ergebnis je Trade in R (−1 R = Stopp) · PF = Profit-Faktor</div></div></div>
     <div class="tw"><table class="tbl"><thead><tr><th class="l">Zeitraum</th>${spalten.map(k => `<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>
     ${Z.map(z => `<tr class="${z.includes("Video") ? "hl" : ""}"><td class="l">${esc(z)}</td>${spalten.map(k => zelleZ(ST[k][z])).join("")}</tr>`).join("")}
