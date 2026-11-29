@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sys
 import time
 import zlib
@@ -47,8 +48,11 @@ def speichern(daten, pfad):
         json.dump(daten, open(pfad, "w", encoding="utf-8"), ensure_ascii=False)
 
 
+VERSION = 2   # erhöhen, wenn sich die Nachspiel-Logik ändert -> alles wird neu gerechnet (Kursdateien bleiben im Cache)
+
+
 def _schluessel(kanal, mid, obj):
-    return f"{kanal}:{mid}:{zlib.crc32(json.dumps(obj, sort_keys=True).encode()):08x}"
+    return f"v{VERSION}:{kanal}:{mid}:{zlib.crc32(json.dumps(obj, sort_keys=True).encode()):08x}"
 
 
 def _zeit_ok():
@@ -160,6 +164,10 @@ def signale_kanal(J, kanal, K, prot):
 def urteil_signale(z):
     st = z["regeln"]["staffel"]
     n = st.get("n", 0)
+    na = z.get("nicht_ausgeloest", 0)
+    if z.get("signale", 0) >= 20 and na / z["signale"] > 0.4:
+        return {"klasse": "neg", "text": f"Nicht nachmachbar: {na} von {z['signale']} Signalen waren beim Post nicht mehr handelbar"
+                + (f", {z['vorher']} davon waren in den Tagen davor schon gelaufen." if z.get("vorher") else ".")}
     if n < E.MIN_SIGNALE_URTEIL:
         return {"klasse": "neutral", "text": f"Zu wenig nachprüfbare Signale ({n}) – noch kein Urteil."}
     beste = max((v for v in z["regeln"].values() if v.get("n")), key=lambda v: v["mittel"])
@@ -173,6 +181,9 @@ def urteil_signale(z):
 
 
 # ---------- Pump-Netzwerk ----------
+STOPP = {"ANALYZING", "PUMPING", "TODAY", "THE", "COIN", "SIGNAL", "NEXT", "BUY", "HOLD"}
+
+
 def pumps(J, kanaele, prot):
     alle = []
     for k in kanaele:
@@ -181,14 +192,25 @@ def pumps(J, kanaele, prot):
             alle.append((k, m))
     alle.sort(key=lambda x: x[1]["ts"])
     events, aufrufe, ergebnisse = [], [], []
+    boerse_ank, boerse_ts = None, 0
     for k, m in alle:
+        an = re.search(r"Exchange\s*:\s*([A-Za-z]+)", m["x"] or "")
+        if an:
+            boerse_ank, boerse_ts = an.group(1).lower(), m["ts"]
         p = PA.pump(k, m)
-        if p and p["boerse"] in ("kucoin", "binance", None):
-            if not any(e["coin"] == p["coin"] and abs(e["ts"] - m["ts"]) < 15 * 60_000 for e in events):
-                events.append({**p, "ts": m["ts"], "kanal": k, "id": m["id"], "kanaele": [k]})
-            else:
-                e = next(e for e in events if e["coin"] == p["coin"] and abs(e["ts"] - m["ts"]) < 15 * 60_000)
-                e["kanaele"] = sorted(set(e["kanaele"]) | {k})
+        if p and p["coin"] not in STOPP and p["boerse"] in ("kucoin", "binance", None):
+            if not p["boerse"]:
+                p["boerse"] = (boerse_ank if boerse_ank in ("kucoin", "binance") and m["ts"] - boerse_ts < 21 * 86_400_000
+                               else "binance" if m["ts"] < 1_640_995_200_000 else "kucoin")
+            gleich = [e for e in events if abs(e["ts"] - m["ts"]) < 60 * 60_000]
+            if gleich:   # mehrere Coins in einer Stunde: der Pump startet zur vollen Stunde -> Kandidat nahe der vollen Stunde gewinnt
+                e = gleich[0]
+                if e["coin"] == p["coin"]:
+                    e["kanaele"] = sorted(set(e["kanaele"]) | {k})
+                elif (m["ts"] % 3_600_000) < (e["ts"] % 3_600_000):
+                    e.update({**p, "ts": m["ts"], "kanal": k, "id": m["id"], "kanaele": [k]})
+                continue
+            events.append({**p, "ts": m["ts"], "kanal": k, "id": m["id"], "kanaele": [k]})
             continue
         r = PA.pump_ergebnis(m)
         if r:
@@ -199,7 +221,6 @@ def pumps(J, kanaele, prot):
             if not any(x["coin"] == a["coin"] and abs(x["ts"] - m["ts"]) < 3 * 3_600_000 for x in aufrufe):
                 aufrufe.append({**a, "ts": m["ts"], "kanal": k, "id": m["id"], "text": m["x"][:220]})
     for e in events:
-        e.setdefault("boerse", "kucoin" if e["ts"] > 1.6e12 else "binance")
         key = _schluessel("pump", e["id"], {"c": e["coin"], "b": e["boerse"], "p": e.get("paar")})
         erg = _hole(J, key)
         if (not erg or erg.get("status") not in ENDGUELTIG) and _zeit_ok():
@@ -306,6 +327,8 @@ def main():
     J = laden(E.JOURNAL)
     J.setdefault("kanaele", {})
     J.setdefault("erg", {})
+    J["erg"] = {k: v for k, v in J["erg"].items() if k.startswith(f"v{VERSION}:")}
+    J["vorl"] = {k: v for k, v in (J.get("vorl") or {}).items() if k.startswith(f"v{VERSION}:")}
     prot = []
     if os.environ.get("KANAELE_NEU_LESEN") == "1":
         for K in J["kanaele"].values():
@@ -313,7 +336,7 @@ def main():
     TL.lesen(J, prot)
     seite = {"stand": int(time.time() * 1000), "kanaele": [], "regeln": {
         "max_tage": E.MAX_TAGE, "warte_std": E.WARTE_STD, "kosten_krypto": E.KOSTEN_KRYPTO, "pump_slippage": E.PUMP_SLIPPAGE,
-        "pump_gebuehr": E.PUMP_GEBUEHR, "min_urteil": E.MIN_SIGNALE_URTEIL, "vorher_std": E.VORHER_STD}}
+        "pump_gebuehr": E.PUMP_GEBUEHR, "min_urteil": E.MIN_SIGNALE_URTEIL, "vorher_tage": E.VORHER_TAGE}}
     for name, kanal, art in E.KANAELE:
         K = J["kanaele"].get(kanal)
         if not K:

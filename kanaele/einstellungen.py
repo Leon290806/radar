@@ -35,7 +35,7 @@ NACHLESE = 400                  # je Lauf die letzten N Nachrichten erneut lesen
 MAX_TAGE = {"gold": 5, "forex": 7, "krypto": 7}     # danach zum Marktpreis schließen
 WARTE_STD = {"gold": 12, "forex": 24, "krypto": 24} # so lange wartet eine Limit-Order auf die Einstiegszone
 KOSTEN_KRYPTO = 0.0007          # je Seite: 0,05 % Gebühr + 0,02 % Slippage (Futures)
-VORHER_STD = 6                  # "schon vorher gelaufen?": so viele Stunden vor dem Post prüfen
+VORHER_TAGE = 7                 # nicht handelbare Signale: lief der Trade schon in den Tagen vor dem Post?
 MIN_SIGNALE_URTEIL = 30
 ZEIT_BUDGET_S = 95 * 60         # danach Rest im nächsten Lauf
 

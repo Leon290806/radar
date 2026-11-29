@@ -47,8 +47,8 @@ def _art(s):
 
 def _daten(s, ts, bis):
     if s["quelle"] == "duka":
-        return KU.minuten("duka", s["sym"], ts - E.VORHER_STD * STD, bis)
-    return KU.minuten("binance", s["sym"], ts - E.VORHER_STD * STD, bis)
+        return KU.minuten("duka", s["sym"], ts - 5 * MIN, bis)
+    return KU.minuten("binance", s["sym"], ts - 5 * MIN, bis)
 
 
 def simuliere(s, ts):
@@ -72,9 +72,27 @@ def simuliere(s, ts):
             break
     erg.pop("fertig", None)
     out.update(erg)
+    if out.get("status") == "nicht_ausgeloest" or out.get("ziel_schon"):
+        v = veraltet(s, ts)
+        if v is not None:
+            out["vorher"] = v
     if out["status"] == "laeuft":
         out["status"] = "fertig" if jetzt > ende_max + TAG else "offen"
     return out
+
+
+def veraltet(s, ts):
+    """War das Signal beim Post nicht (mehr) handelbar, weil der Trade schon in den Tagen davor gelaufen ist?
+    True = in den VORHER_TAGE vor dem Post lag der Kurs im Einstiegsbereich und erreichte danach – noch vor dem Post – Ziel 1."""
+    R, _ = (KU.minuten("duka" if s["quelle"] == "duka" else "binance", s["sym"], ts - E.VORHER_TAGE * TAG, ts))
+    if R is None or not len(R["t"]):
+        return None
+    seite, tp1 = s["seite"], s["tps"][0]
+    lvl = s.get("preis") or (s["zone"][1] if seite > 0 else s["zone"][0])
+    t = R["t"]
+    rein = np.where((R["al"] <= lvl) if seite > 0 else (R["h"] >= lvl))[0]
+    ziel = np.where((R["h"] >= tp1) if seite > 0 else (R["al"] <= tp1))[0]
+    return bool(len(rein) and len(ziel) and rein[0] < ziel[-1])
 
 
 def _spielen(s, ts, R, art):
@@ -91,14 +109,6 @@ def _spielen(s, ts, R, art):
     aus_h, aus_l = (verk_h, verk_l) if seite > 0 else (kauf_h, kauf_l)   # Ausstieg gegen die eigene Position
     aus_c = verk_c if seite > 0 else R["ac"]
     res = {}
-    # schon vorher gelaufen? (Einstiegsniveau erreicht und danach Ziel 1, alles vor dem Post)
-    vor = t < ts
-    if vor.any():
-        lvl = s.get("preis") or (s["zone"][1] if seite > 0 else s["zone"][0])
-        jj = np.where(vor & ((kauf_l <= lvl) if seite > 0 else (verk_h >= lvl)))[0]
-        if len(jj):
-            nach = np.where(vor & (np.arange(len(t)) > jj[0]) & ((aus_h >= tps[0]) if seite > 0 else (aus_l <= tps[0])))[0]
-            res["vorher"] = bool(len(nach))
     markt = ein_o[i0]
     res["markt"] = _r(markt, 6)
     # Einstieg

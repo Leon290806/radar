@@ -567,7 +567,7 @@ RENDER.kanaele = function (el) {
     </tbody></table></div></div>
   <div class="seg unterreiter" id="kn-wahl" style="margin-bottom:16px;flex-wrap:wrap">${L.filter(k => k.art !== "pumps").map(k => `<button data-kanal="${esc(k.kanal)}">${esc(k.titel || k.name)}</button>`).join("")}${NW ? '<button data-kanal="netzwerk">Pump-Netzwerk</button>' : ""}</div>
   <div id="kn-detail"></div>
-  <p class="fuss">Methode: Kurse von Dukascopy (Gold/Forex, Geld- und Briefkurs, also mit echtem Spread), Binance (USDⓈ-M-Futures, sonst Spot) und KuCoin. Einstieg in der Minute nach dem Post; Zonen-Signale steigen sofort ein, wenn der Kurs schon in der Zone ist, sonst per Limit an der Zonenkante (wartet ${esc((RG.warte_std || {}).gold)} Std. bei Gold, ${esc((RG.warte_std || {}).krypto)} Std. bei Krypto). Trifft eine Minute Ziel und Stop, zählt der Stop. Krypto-Kosten ${pct(RG.kosten_krypto || 0, 2, false)} je Seite. Spätestens nach ${esc((RG.max_tage || {}).gold)} (Gold) bzw. ${esc((RG.max_tage || {}).krypto)} Tagen (Krypto) wird zum Markt geschlossen. „Schon vorher gelaufen“: In den ${esc(RG.vorher_std)} Std. vor dem Post war der Einstieg möglich und Ziel 1 wurde schon erreicht – das Signal wurde also erst danach gepostet.</p>`;
+  <p class="fuss">Methode: Kurse von Dukascopy (Gold/Forex, Geld- und Briefkurs, also mit echtem Spread), Binance (USDⓈ-M-Futures, sonst Spot) und KuCoin. Einstieg in der Minute nach dem Post; Zonen-Signale steigen sofort ein, wenn der Kurs schon in der Zone ist, sonst per Limit an der Zonenkante (wartet ${esc((RG.warte_std || {}).gold)} Std. bei Gold, ${esc((RG.warte_std || {}).krypto)} Std. bei Krypto). Trifft eine Minute Ziel und Stop, zählt der Stop. Krypto-Kosten ${pct(RG.kosten_krypto || 0, 2, false)} je Seite. Spätestens nach ${esc((RG.max_tage || {}).gold)} (Gold) bzw. ${esc((RG.max_tage || {}).krypto)} Tagen (Krypto) wird zum Markt geschlossen. „Schon vorher gelaufen“: Das Signal war beim Post nicht handelbar, und in den ${esc(RG.vorher_tage)} Tagen davor lag der Kurs im Einstiegsbereich und erreichte danach Ziel 1 – der Trade wurde also erst nachträglich gepostet.</p>`;
   const detail = $("#kn-detail", el);
   function zeige(kanal) {
     merke("kanal_wahl", kanal);
@@ -585,7 +585,7 @@ RENDER.kanaele = function (el) {
   function signale(k) {
     const z = k.zus || {}, rg = z.regeln || {}, rows = (k.zeilen || []).slice(0, 150);
     const regelName = { tp1: "Alles an Ziel 1", tp2: "Alles an Ziel 2", tpmax: "Alles am letzten Ziel", staffel: "Gestaffelt, danach Stop auf Einstieg" };
-    const fl = r => [r.vorher ? '<span class="badge b-verk" title="Einstieg und Ziel 1 lagen schon vor dem Post">schon vorher gelaufen</span>' : "", r.schon ? '<span class="badge b-warn" title="Beim Post stand der Kurs schon über Ziel 1">Ziel schon erreicht</span>' : "",
+    const fl = r => [r.vorher ? '<span class="badge b-verk" title="Beim Post nicht mehr handelbar – Einstieg und Ziel 1 lagen schon in den Tagen davor">schon vorher gelaufen</span>' : "", r.schon ? '<span class="badge b-warn" title="Beim Post stand der Kurs schon über Ziel 1">Ziel schon erreicht</span>' : "",
       r.widerspruch ? '<span class="badge b-verk" title="Kanal meldet Gewinn, laut Kurs kam zuerst der Stop">Meldung falsch</span>' : "", r.bearbeitet ? '<span class="badge b-neutral">bearbeitet</span>' : "", r.geloescht ? '<span class="badge b-verk">gelöscht</span>' : ""].join(" ");
     const st = r => ({ fertig: "", offen: "läuft noch", wartet: "wartet", nicht_ausgeloest: "nicht ausgelöst", keine_kurse: "keine Kurse", netzfehler: "Kurse fehlen" }[r.status] ?? r.status);
     return `<div class="h-held" style="margin-bottom:16px">
@@ -606,7 +606,8 @@ RENDER.kanaele = function (el) {
     </div>
     <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Ehrlichkeit des Kanals</h3></div></div>
       <div class="tw"><table class="tbl"><tbody>
-        <tr><td class="l">Signale, bei denen Einstieg und Ziel 1 schon <b>vor</b> dem Post lagen</td><td><b>${zahl(z.vorher)}</b></td></tr>
+        <tr><td class="l">Beim Post nicht mehr handelbar (Kurs weit weg von der Einstiegszone oder schon hinter dem Stop)</td><td><b>${zahl(z.nicht_ausgeloest)}</b> <span class="mute klein">von ${zahl(z.signale)}</span></td></tr>
+        <tr><td class="l">… davon war der Trade in den ${esc(RG.vorher_tage)} Tagen <b>vor</b> dem Post schon gelaufen (Einstieg und Ziel 1)</td><td><b>${zahl(z.vorher)}</b></td></tr>
         <tr><td class="l">Signale, bei denen der Kurs beim Post schon hinter Ziel 1 stand</td><td><b>${zahl(z.schon)}</b></td></tr>
         <tr><td class="l">Gewinnmeldung, obwohl laut Kurs zuerst der Stop kam</td><td><b class="${z.widerspruch ? "neg" : ""}">${zahl(z.widerspruch)}</b></td></tr>
         <tr><td class="l">Verlust-Signale (Stop vor Ziel 1) ohne jede Meldung im Kanal</td><td><b>${zahl(z.verlust_ohne_meldung)}</b></td></tr>
