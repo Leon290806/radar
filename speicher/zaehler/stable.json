@@ -1,1 +1,1 @@
-{"tage":{"2026-11-29":{"laeufe":1,"sek":1.0,"hosts":{"api.coingecko.com":[1,455,23],"api.kraken.com":[7,3023,218]}}},"letzter_lauf":{"ts":1795989268648,"sek":1.0,"anfragen":8,"bytes":3478,"werte":241,"hosts":2}}
+{"tage":{"2026-11-29":{"laeufe":2,"sek":2.5,"hosts":{"api.coingecko.com":[2,916,46],"api.kraken.com":[14,6501,484]},"analysiert":0}},"letzter_lauf":{"ts":1795991191594,"sek":1.5,"anfragen":8,"bytes":3939,"werte":289,"hosts":2,"analysiert":0}}
