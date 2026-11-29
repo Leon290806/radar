@@ -214,6 +214,22 @@ def main():
     try:   # aktuelle Modell-Heatmap je Coin (für die Anzeige im Smart-Money-Radar, Reiter Liquidationen)
         import heatmap as HM
         J["heatmap"] = {c: HM.karte(D, 240) for c, D in DS.get("1h", {}).items() if "oi" in D}
+        # Spur aus dem Rückblick: "Cluster als Ziel" mit 6 % Abstand und 5x Übergewicht war seit 09/2024 auf allen drei Coins im Plus
+        # (im Entwicklungszeitraum davor nicht) -> fest eingestellt ab heute auf Papier weiterverfolgen, ohne Nachoptimieren.
+        LF = J.setdefault("liq_forward", {"start": int(time.time() * 1000), "varianten": [{"hw": 72, "abstand": 0.06, "verh": 5}, {"hw": 240, "abstand": 0.06, "verh": 5}]})
+        LF["ergebnis"] = {}
+        for c, D in DS.get("1h", {}).items():
+            if "oi" not in D:
+                continue
+            for v in LF["varianten"]:
+                tr = ST.liq_ziel(dict(D), v)
+                ts = D["t"].values.astype("datetime64[ms]").astype(np.int64)
+                seit = [(int(ts[i]), round(float(r), 5)) for i, r in tr if ts[i] >= LF["start"]]
+                rueck = [r for i, r in tr if ts[i] >= np.datetime64("2024-09-01").astype("datetime64[ms]").astype(np.int64)]
+                LF["ergebnis"][f"{c}|{v['hw']}"] = {"coin": c, "v": v, "n": len(seit), "summe": round(sum(r for _, r in seit), 5),
+                                                     "treffer": sum(1 for _, r in seit if r > 0), "trades": seit[-20:],
+                                                     "rueck_n": len(rueck), "rueck_summe": round(float(sum(rueck)), 4),
+                                                     "rueck_pf": round(ST.pf(np.array(rueck)), 3) if rueck else None, "bis": str(D["t"][-1])[:16]}
     except Exception as ex:
         prot.append(f"Heatmap-Karte: {type(ex).__name__}")
     stand = int(time.time() * 1000)

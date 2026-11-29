@@ -130,7 +130,7 @@ def liq_daten():
             "liq_okx": K.get("liq_okx"), "papier": papier, "konten": K.get("konten_n"), "abgefragt": K.get("abgefragt"), "konten_gesamt": K.get("konten_gesamt"),
             "ziel": {c: {"offen": Z.get("offen"), "summe": Z.get("summe"), "start": Z.get("start"), "trades": (Z.get("trades") or [])[-30:], "n": len(Z.get("trades") or [])}
                      for c, Z in (K.get("ziel") or {}).items()},
-            "modell": L.get("heatmap"), "pruefung": pruef, "pruefung_zeit": (L.get("pruefung") or {}).get("zeit")}
+            "modell": L.get("heatmap"), "pruefung": pruef, "liq_forward": L.get("liq_forward"), "pruefung_zeit": (L.get("pruefung") or {}).get("zeit")}
 
 
 def daten(S):
