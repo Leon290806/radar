@@ -200,7 +200,7 @@ def kanaele(J):
 
 def meme(J):
     z = []
-    for s, name in (("ohne_whale", "3 Filter"), ("schwarm", "4 Filter"), ("kontrolle", "ohne Filter")):
+    for s, name in (("ohne_whale", "3 Filter"), ("desk", "Night Desk"), ("schwarm", "4 Filter"), ("kontrolle", "ohne Filter")):
         st = ((J.get("strategien") or {}).get(s) or {}).get("stat") or {}
         if st.get("n"):
             z.append([name, f"{st['n']} Trades · {st['pnl']:+.2f} $"])

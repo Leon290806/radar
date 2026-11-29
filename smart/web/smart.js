@@ -733,7 +733,7 @@ RENDER.meme = function (el) {
   const M = D.meme;
   if (!M || !M.zaehler) { el.innerHTML = '<div class="leer">Der Memecoin-Test ist gerade gestartet. Die ersten Ergebnisse erscheinen nach der ersten Stunde.</div>'; return; }
   const Z = M.zaehler, ST = M.strategien || {}, RG = M.regeln || {};
-  const namen = { ohne_whale: "3 Filter (ohne Smart-Wallets)", schwarm: "4 Filter (wie Anleitung)", kontrolle: "Kontrolle: ohne jeden Filter" };
+  const namen = { ohne_whale: "3 Filter (ohne Smart-Wallets)", desk: "Night Desk (andere Ausstiege)", schwarm: "4 Filter (wie Anleitung)", kontrolle: "Kontrolle: ohne jeden Filter" };
   const usd = x => ok(x) ? (x > 0 ? "+" : "") + zahl(x, 2) + " $" : "–";
   const tage = M.start ? Math.max(0, (M.stand || Date.now()) - M.start) / 864e5 : 0;
   const kills = M.kills || {}, killSumme = Object.values(kills).reduce((a, b) => a + b, 0);
@@ -762,7 +762,7 @@ RENDER.meme = function (el) {
   <div class="grid">
     <div class="card c6"><div class="ch"><div><h3 class="ct">Papier-Depots</h3><div class="cs">abgeschlossene Trades, nach Kosten</div></div></div>
       <div class="tw"><table class="tbl"><thead><tr><th class="l">Depot</th><th>Trades</th><th>Gewinner</th><th>Ergebnis</th><th>je Trade</th><th>offen</th></tr></thead><tbody>
-      ${["ohne_whale", "schwarm", "kontrolle"].map(s => { const x = (ST[s] || {}).stat || {}; return `<tr><td class="l"><b>${namen[s]}</b>${s === "schwarm" && !M.wallets ? '<div class="firma">kauft nichts: keine Wallet-Liste</div>' : ""}</td><td>${zahl(x.n || 0)}</td><td>${x.n ? pct(x.quote, 0, false) : "–"}</td><td class="${kl(x.pnl)}"><b>${x.n ? usd(x.pnl) : "–"}</b></td><td class="${kl(x.roi)}">${x.n ? pct(x.roi, 1) : "–"}</td><td>${zahl(((ST[s] || {}).offen || []).length)}</td></tr>`; }).join("")}
+      ${["ohne_whale", "desk", "schwarm", "kontrolle"].map(s => { const x = (ST[s] || {}).stat || {}; return `<tr><td class="l"><b>${namen[s]}</b>${s === "schwarm" && !M.wallets ? '<div class="firma">kauft nichts: keine Wallet-Liste</div>' : ""}</td><td>${zahl(x.n || 0)}</td><td>${x.n ? pct(x.quote, 0, false) : "–"}</td><td class="${kl(x.pnl)}"><b>${x.n ? usd(x.pnl) : "–"}</b></td><td class="${kl(x.roi)}">${x.n ? pct(x.roi, 1) : "–"}</td><td>${zahl(((ST[s] || {}).offen || []).length)}</td></tr>`; }).join("")}
       </tbody></table></div></div>
     <div class="card c6"><div class="ch"><div><h3 class="ct">Ergebnis kumuliert</h3><div class="cs">in $ bei ${zahl(RG.ticket)} $ je Trade</div></div></div><div class="chart" id="meme-kurve">${zeitpunkte.length < 2 ? '<div class="leer">Noch zu wenige Trades.</div>' : ""}</div></div>
   </div>
@@ -785,8 +785,9 @@ RENDER.meme = function (el) {
       ${T.map(t => `<tr><td class="l">${namen[t.s]}</td><td class="l"><b>${esc(t.sym)}</b></td><td>${esc(zeit(t.ein))}</td><td>${dauer(t.aus - t.ein)}</td><td>${pct(t.hoch, 0)}</td><td class="${kl(t.pnl)}"><b>${usd(t.pnl)}</b> <span class="mute klein">${pct(t.pct, 0)}</span></td><td class="l">${esc(t.grund)}</td></tr>`).join("")}</tbody></table></div>` : '<div class="leer">Noch keine abgeschlossenen Trades.</div>'; })()}</div>
   <div class="card"><div class="ch"><div><h3 class="ct">Protokoll</h3><div class="cs">wie der SWARM-Chat der Anleitung, neueste zuerst</div></div></div>
     <pre style="font-size:12px;line-height:1.5;max-height:420px;overflow:auto;white-space:pre-wrap;margin:0">${(M.log || []).map(esc).join("\n")}</pre></div>
+  <p class="fuss"><b>Night Desk</b> (zweiter Artikel): gleiche Coins und Filter wie „3 Filter“, aber dessen Ausstiege – Stop −5 %, je ein Drittel bei +25 / +60 / +120 %, nach dem ersten Drittel Stop auf Einstieg, danach 15 % Trailing; raus bei Liquidität −2 %, −10 % in 60 Sek., sobald der Pool nicht mehr lesbar ist oder der Entwickler verkauft; höchstens 3 offen, nach 3 Verlusten 30 Min. Pause. Feste 25 $ statt 35 % des Kapitals, damit die Depots vergleichbar bleiben. Die Herkunft der Entwickler-Gelder, das Wallet-Alter und der simulierte Verkauf aus dem Artikel sind nicht eingebaut; geprüft wird alle 15 Sek. statt jede Sekunde.</p>
   <p class="fuss">Abweichungen von der Anleitung: Die X-Suche des „BRAIN“ fehlt (keine freie Schnittstelle). Filter 3 (WHALE) braucht eine Liste guter Wallets – ${M.wallets ? `${zahl(M.wallets)} Wallets hinterlegt` : "noch keine hinterlegt, deshalb läuft das Depot „3 Filter“ als Hauptversion"}. Coins auf der pump.fun-Startkurve haben noch keine messbare Liquidität und fallen deshalb, wie in der Anleitung („liq unter 20k: skip“), erst nach dem Wechsel auf eine echte Börse in den Test. Entwickler- und Wal-Verkäufe werden alle 2 Min. über Rugcheck geprüft, Preis und Liquidität alle 15 Sek. über DexScreener; zwischen zwei Läufen werden Minutenkerzen nachgespielt. Papier-Kurse sind immer besser als echte Ausführungen – das Ergebnis ist eine Obergrenze.</p>`;
-  if (zeitpunkte.length >= 2) linie($("#meme-kurve", el), zeitpunkte, [{ name: namen.ohne_whale, farbe: "--acc", v: serie("ohne_whale") }, { name: "ohne Filter", farbe: "--ink3", strich: true, v: serie("kontrolle") }].concat(M.wallets ? [{ name: "4 Filter", farbe: "--pos", v: serie("schwarm") }] : []), v => usd(v));
+  if (zeitpunkte.length >= 2) linie($("#meme-kurve", el), zeitpunkte, [{ name: namen.ohne_whale, farbe: "--acc", v: serie("ohne_whale") }, { name: "Night Desk", farbe: "--warn", v: serie("desk") }, { name: "ohne Filter", farbe: "--ink3", strich: true, v: serie("kontrolle") }].concat(M.wallets ? [{ name: "4 Filter", farbe: "--pos", v: serie("schwarm") }] : []), v => usd(v));
 };
 
 const start = (location.hash || "").slice(1);

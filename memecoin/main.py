@@ -33,7 +33,17 @@ import einstellungen as E  # noqa: E402
 UTC = timezone.utc
 S = requests.Session()
 S.headers.update({"User-Agent": "Mozilla/5.0 (privater Papier-Test, kein Handel)", "Accept": "application/json"})
-STRATEGIEN = {"schwarm": ("GUARD", "BUNDLE", "WHALE", "HEAT"), "ohne_whale": ("GUARD", "BUNDLE", "HEAT"), "kontrolle": ()}
+STRATEGIEN = {"schwarm": ("GUARD", "BUNDLE", "WHALE", "HEAT"), "ohne_whale": ("GUARD", "BUNDLE", "HEAT"), "kontrolle": (),
+              "desk": ("GUARD", "BUNDLE", "HEAT")}
+# Ausstiegsregeln je Depot: "standard" = 7-Agenten-Anleitung, "desk" = Night-Desk-Artikel
+STANDARD = {"stop": E.ABBRUCH_PREIS, "stufen": [E.STUFE1, E.STUFE2], "einstand_nach": None, "trail": E.TRAIL, "trail_ab": 2,
+            "liq_abbruch": E.ABBRUCH_LIQ, "sturz_60s": None, "blind_ticks": 8, "max_offen": E.MAX_OFFEN, "panik": True,
+            "zeitstopp": True, "pause_nach_verlusten": None}
+DESK = {**STANDARD, **E.DESK, "trail_ab": 2, "panik": False, "zeitstopp": False}
+
+
+def regeln(strat):
+    return DESK if strat == "desk" else STANDARD
 GATES = ("GUARD", "BUNDLE", "WHALE", "HEAT")
 T0 = time.time()
 _letzt = {"gt": 0.0, "rc": 0.0}
@@ -276,20 +286,22 @@ def schliessen(J, strat, pos, grund):
 def preis_regeln(J, strat, pos, o, hoch, tief, schluss, liq=None, kerze=False):
     """Preisregeln für eine Minutenkerze (kerze=True) oder einen Moment (o=hoch=tief=schluss).
     Vorsichtig: erst Verlustregeln, dann Gewinne. Bei Kerzen wird zum Regelkurs gefüllt, bei Kurslücken zur Eröffnung."""
+    RG = regeln(strat)
     p0 = pos["p_ein"]
-    stop = p0 * (1 + E.ABBRUCH_PREIS)
+    stop = p0 * (1 + RG["stop"])
+    if RG["einstand_nach"] is not None and pos["stufe"] >= RG["einstand_nach"]:
+        stop = max(stop, p0)                                   # nach Stufe 1: Stop auf Einstieg
+    if pos["stufe"] >= RG["trail_ab"]:
+        stop = max(stop, pos["hoch"] * (1 - RG["trail"]))      # danach nachziehen
     if tief <= stop:
-        verkaufen(J, strat, pos, 1.0, min(o, stop) if kerze else schluss, "stop", liq)
-        return
-    trail = pos["hoch"] * (1 - E.TRAIL)
-    if pos["stufe"] >= 2 and tief <= trail:
-        verkaufen(J, strat, pos, 1.0, min(o, trail) if kerze else schluss, "trail", liq)
+        grund = "trail" if pos["stufe"] >= RG["trail_ab"] else ("break-even" if stop >= p0 else "stop")
+        verkaufen(J, strat, pos, 1.0, min(o, stop) if kerze else schluss, grund, liq)
         return
     pos["hoch"] = max(pos["hoch"], hoch)
-    for stufe, (ziel, anteil), name in ((0, E.STUFE1, "stage 1"), (1, E.STUFE2, "stage 2")):
+    for stufe, (ziel, anteil) in enumerate(RG["stufen"]):
         lvl = p0 * (1 + ziel)
         if pos["rest"] > 0 and pos["stufe"] == stufe and hoch >= lvl:
-            verkaufen(J, strat, pos, anteil, max(o, lvl) if kerze else schluss, name, liq)
+            verkaufen(J, strat, pos, anteil, max(o, lvl) if kerze else schluss, f"stage {stufe + 1}", liq)
             pos["stufe"] = stufe + 1
 
 
@@ -314,17 +326,26 @@ def waechter(J, W):
         pos["letzt"] = jetzt_ms()
         if not d or not d.get("preis"):
             pos["fehlt"] = pos.get("fehlt", 0) + 1
-            if pos["fehlt"] >= 8:   # 2 Min. lang kein Pool mehr -> wie ein Rug behandeln
-                verkaufen(J, s, pos, 1.0, 0.0, "pool gone")
+            if pos["fehlt"] >= regeln(s)["blind_ticks"]:
+                if regeln(s)["blind_ticks"] <= 1 and pos.get("preis"):   # Night Desk: "blind = raus" zum letzten Kurs
+                    verkaufen(J, s, pos, 1.0, pos["preis"] * 0.97, "blind")
+                else:                                                     # 2 Min. lang kein Pool mehr -> wie ein Rug
+                    verkaufen(J, s, pos, 1.0, 0.0, "pool gone")
             continue
         pos["fehlt"] = 0
         p, liq = d["preis"], d["liq"]
         pos["preis"] = p
-        if liq is not None and pos["liq_ein"] and liq <= pos["liq_ein"] * (1 + E.ABBRUCH_LIQ):
+        RG = regeln(s)
+        if liq is not None and pos["liq_ein"] and liq <= pos["liq_ein"] * (1 + RG["liq_abbruch"]):
             verkaufen(J, s, pos, 1.0, p, "LP pulled", liq)
             continue
-        if d["v5"] >= 3 and d["v5"] > E.PANIK_FAKTOR * d["k5"]:
+        if RG["panik"] and d["v5"] >= 3 and d["v5"] > E.PANIK_FAKTOR * d["k5"]:
             verkaufen(J, s, pos, 1.0, p, "panic", liq)
+            continue
+        verlauf = [x for x in pos.get("verlauf", []) if x[0] >= jetzt_ms() - 75_000] + [[jetzt_ms(), p]]
+        pos["verlauf"] = verlauf
+        if RG["sturz_60s"] is not None and len(verlauf) > 1 and p <= max(x[1] for x in verlauf if x[0] >= jetzt_ms() - 65_000) * (1 + RG["sturz_60s"]):
+            verkaufen(J, s, pos, 1.0, p, "-10% in 60s", liq)
             continue
         if time.time() * 1000 - pos.get("rug_ts", 0) > E.RUG_ALLE_S * 1000:
             pos["rug_ts"] = jetzt_ms()
@@ -339,7 +360,7 @@ def waechter(J, W):
         preis_regeln(J, s, pos, p, p, p, p, liq)
         if pos in J["pos"].get(s, []):
             alter = (jetzt_ms() - pos["ts"]) / 3_600_000
-            if alter >= E.ZEITSTOPP_STD and pos["hoch"] < pos["p_ein"] * (1 + E.ZEITSTOPP_MIN_GEWINN):
+            if RG["zeitstopp"] and alter >= E.ZEITSTOPP_STD and pos["hoch"] < pos["p_ein"] * (1 + E.ZEITSTOPP_MIN_GEWINN):
                 verkaufen(J, s, pos, 1.0, p, "dead money", liq)
             elif alter >= 48:
                 verkaufen(J, s, pos, 1.0, p, "48h", liq)
@@ -413,7 +434,11 @@ def urteil(J, mint, d, W):
     for s, noetig in STRATEGIEN.items():
         if not all(erg[g][0] for g in noetig):
             continue
-        if len(J["pos"].get(s, [])) >= E.MAX_OFFEN or J["tag"].get(s, {}).get(tag, 0) <= E.TAGES_STOPP:
+        RG = regeln(s)
+        letzte = [t for t in J["trades"] if t["s"] == s][-RG["pause_nach_verlusten"]:] if RG["pause_nach_verlusten"] else []
+        pause = bool(letzte) and len(letzte) == RG["pause_nach_verlusten"] and all(t["pnl"] < 0 for t in letzte) and \
+            jetzt_ms() - letzte[-1]["aus"] < RG["pause_min"] * 60_000
+        if len(J["pos"].get(s, [])) >= RG["max_offen"] or J["tag"].get(s, {}).get(tag, 0) <= E.TAGES_STOPP or pause:
             akte.setdefault("voll", []).append(s)
             continue
         kaufen(J, s, {"mint": mint, "creator_roh": (R or {}).get("creator_roh"), "halter": (R or {}).get("halter")}, d)
@@ -489,7 +514,7 @@ def seite(J, W):
         strat[s] = {"stat": _stat(tr), "kurve": kurve, "offen": offen, "trades": sorted(tr, key=lambda t: -t["aus"])[:80]}
     return {"stand": jetzt_ms(), "start": J.get("start"), "zaehler": J["zaehler"], "kills": J["kills"], "gruende": dict(sorted(J["gruende"].items(), key=lambda x: -x[1])[:15]),
             "log": J["log"][:150], "strategien": strat, "schicksal": schick, "wallets": len(W), "laeufe": J.get("laeufe", [])[:20],
-            "regeln": {"ticket": E.TICKET, "max_offen": E.MAX_OFFEN, "kosten": E.KOSTEN, "min_liq": E.MIN_LIQ, "min_alter": E.MIN_ALTER_MIN}}
+            "regeln": {"desk": E.DESK, "ticket": E.TICKET, "max_offen": E.MAX_OFFEN, "kosten": E.KOSTEN, "min_liq": E.MIN_LIQ, "min_alter": E.MIN_ALTER_MIN}}
 
 
 # ---------- Speichern ----------
@@ -554,7 +579,7 @@ def tagesbericht(J):
     J["bericht"] = tag
     seit = jetzt_ms() - 86_400_000
     teile = []
-    for s, name in (("ohne_whale", "3 Filter"), ("schwarm", "4 Filter"), ("kontrolle", "ohne Filter")):
+    for s, name in (("ohne_whale", "3 Filter"), ("desk", "Night Desk"), ("schwarm", "4 Filter"), ("kontrolle", "ohne Filter")):
         tr = [t for t in J["trades"] if t["s"] == s and t["aus"] >= seit]
         if tr:
             teile.append(f"{name}: {len(tr)} Trades, {sum(t['pnl'] for t in tr):+.2f} $")

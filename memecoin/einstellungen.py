@@ -53,3 +53,7 @@ RUG_ALLE_S = 120            # Entwickler-/Wal-Verkäufe über Rugcheck prüfen
 
 # Schicksal aller gescouteten Coins (auch der getöteten) nach 1 / 6 / 24 Std.
 SCHICKSAL_STD = [1, 6, 24]
+
+# Viertes Depot "Night Desk" (zweiter Artikel): gleicher Einstieg wie "3 Filter", andere Ausstiege
+DESK = {"stop": -0.05, "stufen": [(0.25, 1 / 3), (0.60, 1 / 3), (1.20, 1 / 3)], "einstand_nach": 1, "trail": 0.15,
+        "liq_abbruch": -0.02, "sturz_60s": -0.10, "blind_ticks": 1, "max_offen": 3, "pause_nach_verlusten": 3, "pause_min": 30}
