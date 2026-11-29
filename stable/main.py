@@ -108,11 +108,14 @@ def stunden(sym):
                         continue
                     t = int(f[0])
                     t = t // 1000 if t > 1e14 else t
-                    out[t] = float(f[4])
+                    out[t] = (float(f[3]), float(f[4]))
             except (zipfile.BadZipFile, IndexError, ValueError):
                 continue
         m = naechster
     return out
+
+
+TIEFS = {}
 
 
 def reihen():
@@ -125,12 +128,14 @@ def reihen():
         if not kurse:
             continue
         ts = np.array(sorted(kurse))
-        px = np.array([kurse[t] for t in ts])
+        px = np.array([kurse[t][1] for t in ts])
+        lo = np.array([kurse[t][0] for t in ts])
         if waehrung == "EUR":
-            ref = np.array([eur.get(t, np.nan) for t in ts])
+            ref = np.array([(eur.get(t) or (np.nan, np.nan))[1] for t in ts])
             ok = np.isfinite(ref) & (ref > 0)
-            ts, px = ts[ok], px[ok] / ref[ok]
+            ts, px, lo = ts[ok], px[ok] / ref[ok], lo[ok] / ref[ok]
         R[name] = (ts, px)
+        TIEFS[name] = lo
     return R
 
 
@@ -161,6 +166,66 @@ def handeln(ts, px, x, y, max_tage, seite=1):
         else:
             i += 1
     return trades
+
+
+def handeln_limit(ts, px, lo, gebot, y, max_tage):
+    """Dauerhaft liegende Kauf-Order bei 'gebot' (z. B. 0,98): gefüllt, sobald das Stundentief sie erreicht (zum Gebotspreis),
+    verkauft zum Stundenschluss, sobald der Kurs wieder über 1-y ist."""
+    trades, i, n = [], 0, len(px)
+    while i < n - 1:
+        if lo[i] <= gebot:
+            ein, t0 = min(gebot, px[i - 1] if i > 0 else gebot), ts[i]   # Kurslücke unter das Gebot: Füllung zum Eröffnungsniveau
+            j = i
+            if px[i] - 1.0 >= -y:            # schon in derselben Stunde zurück
+                pass
+            else:
+                j = i + 1
+                while j < n and px[j] - 1.0 < -y and ts[j] - t0 <= max_tage * 86_400_000:
+                    j += 1
+                j = min(j, n - 1)
+            r = px[j] / ein - 1 - 2 * KOSTEN
+            tief = float(min(lo[i:j + 1].min(), ein) / ein - 1)
+            trades.append({"ein_ts": int(t0), "aus_ts": int(ts[j]) + (3_600_000 if j == i else 0), "ein": round(float(ein), 5), "aus": round(float(px[j]), 5),
+                           "r": round(float(r), 5), "tief": round(tief, 4), "std": max(1, int((ts[j] - t0) / 3_600_000))})
+            i = j + 1
+            while i < n and lo[i] <= gebot and px[i] - 1.0 < -y:
+                i += 1
+        else:
+            i += 1
+    return trades
+
+
+def depot(trades, hebel, anteil=0.5, zins=0.10, wartung=0.05):
+    """Depot-Rechnung: je Trade höchstens 'anteil' des Kapitals als Sicherheit, mal Hebel; gleichzeitige Trades teilen sich das Kapital.
+    Leihzins p. a. auf den geliehenen Teil. Liquidation, wenn der Zwischenverlust (Hebel x Tief) die Sicherheit bis auf die Wartungsmarge aufzehrt."""
+    ereig = sorted(trades, key=lambda t: t["ein_ts"])
+    kap, frei, offen, kurve, liq = 1.0, 1.0, [], [], 0
+    hoch, maxdd = 1.0, 0.0
+    def schliessen(bis):
+        nonlocal kap, frei, liq, hoch, maxdd
+        for o in sorted([o for o in offen if o[0]["aus_ts"] <= bis], key=lambda o: o[0]["aus_ts"]):
+            t, sich = o
+            jahre = max(t["std"], 1) / 8766
+            if t["tief"] * hebel <= -(1 - wartung):
+                g = -sich
+                liq += 1
+            else:
+                g = sich * (hebel * t["r"] - (hebel - 1) * zins * jahre)
+            kap += g
+            frei += sich + g
+            offen.remove(o)
+            hoch = max(hoch, kap)
+            maxdd = min(maxdd, kap / hoch - 1)
+            kurve.append([t["aus_ts"], round(kap, 4)])
+    for t in ereig:
+        schliessen(t["ein_ts"])
+        sich = min(frei, kap * anteil)
+        if sich <= kap * 0.01:
+            continue
+        frei -= sich
+        offen.append((t, sich))
+    schliessen(10 ** 15)
+    return {"ende": round(kap, 4), "liq": liq, "maxdd": round(maxdd, 4), "kurve": kurve[::max(1, len(kurve) // 200)] + kurve[-1:]}
 
 
 def statistik(trades):
@@ -215,8 +280,31 @@ def rueckblick():
     tiefst = {n: {"min": round(float(px.min()), 4), "wann": int(ts[int(np.argmin(px))]), "von": int(ts[0]), "bis": int(ts[-1]),
                   "unter_0995": round(float((px < 0.995).mean()), 4)} for n, (ts, px) in R.items()}
     jahre = max(0.5, (jetzt_ms() - min(int(ts[0]) for ts, _ in R.values())) / 3.156e10)
+    depots = []
+    for gruppe in ("gedeckt", "alle"):
+        for art, stufen in (("markt", EINSTIEG[:3]), ("limit", [0.99, 0.98, 0.95, 0.90])):
+            for x in stufen:
+                tr = []
+                for name, (ts, px) in R.items():
+                    if gruppe == "gedeckt" and name not in GEDECKT:
+                        continue
+                    tr += handeln(ts, px, x, 0.001, 180) if art == "markt" else handeln_limit(ts, px, TIEFS[name], x, 0.001, 180)
+                st = statistik(tr)
+                zeile = {"gruppe": gruppe, "art": art, "stufe": x, "n": st.get("n", 0), "quote": st.get("quote"), "summe": st.get("summe"),
+                         "tief": st.get("tiefster_zwischenstand"), "hebel": {}}
+                for L in (1, 3, 5, 10):
+                    d = depot(tr, L)
+                    zeile["hebel"][str(L)] = {"ende": d["ende"], "jahr": round(d["ende"] ** (1 / jahre) - 1, 4) if d["ende"] > 0 else -1.0,
+                                              "liq": d["liq"], "maxdd": d["maxdd"]}
+                    if (gruppe, art, x, L) in (("gedeckt", "markt", 0.003, 5), ("gedeckt", "limit", 0.98, 5)):
+                        zeile["kurve"] = d["kurve"]
+                depots.append(zeile)
+    # Stresstest: was, wenn ein gedeckter Stablecoin wie USDC bei der SVB-Pleite ohne Rettung auf 0,88 bzw. 0,50 fällt und dort bleibt?
+    stress = {}
+    for boden in (0.88, 0.70, 0.50):
+        stress[str(boden)] = {str(L): (round(max(-1.0, ((boden / 0.995) - 1) * L), 3)) for L in (1, 3, 5, 10)}
     return {"raster": raster, "je_coin": je_coin, "groesste": ereignisse[:8] + ereignisse[-8:], "short": short, "tiefst": tiefst, "kurve": kurve,
-            "jahre": round(jahre, 1), "gedeckt": sorted(GEDECKT),
+            "jahre": round(jahre, 1), "gedeckt": sorted(GEDECKT), "depots": depots, "stress": stress,
             "regel": PAPIER, "stand": jetzt_ms()}
 
 
@@ -284,7 +372,7 @@ def main():
     J = schutz.journal_laden(JOURNAL, PASSWORT) if os.path.exists(JOURNAL) and PASSWORT else (json.load(open(JOURNAL)) if os.path.exists(JOURNAL) else {})
     ts = jetzt_ms()
     rb = J.get("rueckblick") or {}
-    if "--rueckblick" in sys.argv or ts - rb.get("stand", 0) > 20 * 3_600_000 or "kurve" not in rb or rb.get("regel") != PAPIER:
+    if "--rueckblick" in sys.argv or ts - rb.get("stand", 0) > 20 * 3_600_000 or "depots" not in rb or rb.get("regel") != PAPIER:
         t0 = time.time()
         J["rueckblick"] = rueckblick()
         print(f"Rückblick neu gerechnet in {time.time() - t0:.0f} s")

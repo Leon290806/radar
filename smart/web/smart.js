@@ -924,6 +924,19 @@ RENDER.stable = function (el) {
         </tbody></table></div>
         <p class="klein" style="margin:8px 0 0">Ein Totalverlust heißt: Der Kurs fiel nach dem Kauf so weit, dass die gehebelte Position liquidiert worden wäre (bei 10x reichen −10 %). Tiefster Zwischenstand nach einem Kauf in dieser Gruppe: <b>${ok(h.tiefster_zwischenstand) ? pct(h.tiefster_zwischenstand, 1) : "–"}</b> – mit 10x also ${ok(h.tiefster_zwischenstand) ? pct(h.tiefster_zwischenstand * 10, 0) : "–"} zwischendurch. Ein Fall wie UST wäre mit jedem Hebel ein Totalverlust. Dazu kommen Finanzierungskosten fürs Leihen, die hier nicht eingerechnet sind.</p></div>
     </div>
+    ${(() => { const gruppe = g === "gedeckt" ? "gedeckt" : "alle"; const Dp = (R.depots || []).filter(d => d.gruppe === gruppe);
+      if (!Dp.length) return "";
+      const zelle = x => !x ? "<td>–</td>" : `<td class="${kl(x.jahr)}"><b>${x.jahr <= -1 ? "Totalverlust" : pct(x.jahr, 0) + " /Jahr"}</b><div class="firma">${x.liq ? x.liq + "× liquidiert · " : ""}tiefster Stand ${pct(x.maxdd, 0)}</div></td>`;
+      const St = R.stress || {};
+      return `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Mit Hebel als Depot gerechnet</h3><div class="cs">${gruppe === "gedeckt" ? "nur gedeckte Stablecoins" : "alle inkl. UST"} · je Trade höchstens die Hälfte des Kapitals als Sicherheit, gleichzeitige Trades teilen sich das Kapital, 10 % Leihzins p. a. auf den geliehenen Teil, Liquidation bei aufgezehrter Sicherheit</div></div></div>
+        <div class="tw"><table class="tbl"><thead><tr><th class="l">Regel</th><th>Trades</th><th>tiefster Zwischenstand</th><th>ohne Hebel</th><th>3x</th><th>5x</th><th>10x</th></tr></thead><tbody>
+        ${Dp.map(d => `<tr><td class="l">${d.art === "markt" ? "Kauf zum Stundenschluss ab −" + pct(d.stufe, 1, false) : "<b>liegende Kauf-Order bei " + zahl(d.stufe, 2) + "</b>"}</td><td>${zahl(d.n)}</td><td class="${kl(d.tief)}">${ok(d.tief) ? pct(d.tief, 1) : "–"}</td>${["1", "3", "5", "10"].map(L => zelle(d.hebel[L])).join("")}</tr>`).join("")}
+        </tbody></table></div>
+        <div class="chart" id="st-kurve" style="margin-top:12px"></div>
+        <p class="klein" style="margin:8px 0 0"><b>Liegende Kauf-Order:</b> Eine Order, die dauerhaft z. B. bei 0,98 im Orderbuch steht, wird auch bei kurzen Abstürzen innerhalb einer Stunde gefüllt, die ein Kauf zum Stundenschluss verpasst (z. B. USDe am 10.10.2025). Gerechnet mit dem Stundentief – bei solchen Blitz-Abstürzen ist aber oft nur wenig Menge zu diesem Preis da.</p>
+        <div class="tw" style="margin-top:10px"><table class="tbl"><thead><tr><th class="l">Stresstest: ein gedeckter Stablecoin kommt nicht zurück und bleibt bei …</th><th>ohne Hebel</th><th>3x</th><th>5x</th><th>10x</th></tr></thead><tbody>
+        ${Object.entries(St).map(([b, z]) => `<tr><td class="l">${zahl(+b, 2)} ${b === "0.88" ? "(USDC-Tief im März 2023 – wäre ohne Rettung der SVB-Einlagen dort geblieben)" : ""}</td>${["1", "3", "5", "10"].map(L => `<td class="neg">${z[L] <= -1 ? "Totalverlust" : pct(z[L], 0)}</td>`).join("")}</tr>`).join("")}
+        </tbody></table></div><p class="fuss">Der Stresstest gilt für den Teil des Kapitals, der in diesem einen Trade steckt. Seit 2020 ist das bei gedeckten Stablecoins nie passiert – aber USDC war im März 2023 nur ein Wochenende davon entfernt.</p></div>`; })()}
     <div class="grid">
       <div class="card c6"><div class="ch"><div><h3 class="ct">Größte Gewinner und Verlierer</h3><div class="cs">Regel oben, alle Coins</div></div></div>
         <div class="tw"><table class="tbl"><thead><tr><th class="l">Coin</th><th>gekauft</th><th>Kurs</th><th>verkauft</th><th>Dauer</th><th>Ergebnis</th></tr></thead><tbody>
@@ -936,6 +949,13 @@ RENDER.stable = function (el) {
     </div>
     <p class="fuss">Rückblick: Binance-Stundenkerzen seit 2020, gemessen gegen USDT (Euro-Stablecoins gegen EUR/USDT). Gekauft und verkauft wird zum Stunden-Schlusskurs, kurze Ausschläge innerhalb der Stunde werden also nicht mitgenommen. Kosten 0,05 % je Seite. Die Summe zählt jeden Trade mit vollem Einsatz; gleichzeitige Trades (z. B. USDC, USDP und BUSD im März 2023) bräuchten in Wirklichkeit geteiltes Kapital. „Gedeckt“: Stablecoins mit Bankguthaben oder Staatsanleihen als Deckung; UST (Algorithmus), USDe (Derivate) und AEUR (sehr dünn gehandelt) gehören nicht dazu. Leerverkäufe über dem Sollwert wären rechnerisch ebenfalls im Plus gewesen (${(R.short || []).filter(s => s.x === 0.005).map(s => zahl(s.n) + " Trades, " + pct(s.summe, 0)).join("")} bei +0,5 %), brauchen aber geliehene Coins. Für Nutzer in der EU ist USDT auf regulierten Börsen seit 2025 kaum noch handelbar (MiCA) – praktisch umsetzbar wären vor allem USDC- und EURC-Paare.</p>`;
     $$("#st-grp button", el).forEach(b => b.classList.toggle("an", b.dataset.g === g));
+    const kz = (R.depots || []).filter(d => d.gruppe === "gedeckt" && d.kurve);
+    if (kz.length && $("#st-kurve", el)) {
+      const zeiten = [...new Set(kz.flatMap(d => d.kurve.map(p => p[0])))].sort((a, b) => a - b);
+      const ser = d => { let i = 0, v = 1; return zeiten.map(t => { while (i < d.kurve.length && d.kurve[i][0] <= t) { v = d.kurve[i][1]; i++; } return v - 1; }); };
+      linie($("#st-kurve", el), zeiten, kz.map((d, i) => ({ name: (d.art === "markt" ? "Stundenschluss −" + pct(d.stufe, 1, false) : "Kauf-Order " + zahl(d.stufe, 2)) + ", 5x, gedeckt", farbe: ["--acc", "--pos"][i], v: ser(d) })), v => pct(v, 0));
+      zeichneCharts();
+    }
   }
   el.innerHTML = `<div class="h-held" style="margin-bottom:16px"><div><div class="h-datum">Live stündlich · Rückblick täglich · nur Analyse, keine Orders</div>
       <h2 class="h-titel">Stablecoins unter dem Sollwert kaufen?</h2>
