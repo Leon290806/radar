@@ -1,5 +1,5 @@
 import os, requests, json
-T = os.environ["FREELANCER_TOKEN"]
+T = os.environ["FREELANCER_TOKEN"].strip()
 H = {"freelancer-oauth-v1": T, "User-Agent": "auftrags-radar (privat)"}
 def get(p, params=None):
     r = requests.get("https://www.freelancer.com/api" + p, params=params, headers=H, timeout=30)
