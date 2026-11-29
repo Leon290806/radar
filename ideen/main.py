@@ -39,7 +39,7 @@ H = 3_600_000
 KOSTEN = 0.002          # je Trade (beide Seiten zusammen), Spot/Perp + Spread
 TEST_AB = datetime(2024, 1, 1, tzinfo=UTC)
 MUSTER_TEST_AB = datetime(2023, 1, 1, tzinfo=UTC)
-VERSION = 1
+VERSION = 2
 
 
 def jetzt_ms():
@@ -144,6 +144,62 @@ def gate_stunden(ticker, von, bis):
     return [tuple(x) for x in (k or [])]
 
 
+def kucoin_stunden(ticker, von, bis):
+    def holen():
+        out = []
+        a = von
+        while a < bis:
+            b = min(bis, a + 1400 * H)
+            d = _json("https://api.kucoin.com/api/v1/market/candles", {"type": "1hour", "symbol": ticker + "-USDT", "startAt": a // 1000, "endAt": b // 1000})
+            rows = (d or {}).get("data") or []
+            out += [[int(x[0]) * 1000, float(x[1]), float(x[3]), float(x[4]), float(x[2])] for x in rows]
+            a = b
+            time.sleep(0.2)
+        return sorted(out)
+    fertig = bis < jetzt_ms() - 2 * H
+    k = _cache(f"kc_{ticker}_{von // H}_{bis // H}.json", holen) if fertig else holen()
+    return [tuple(x) for x in (k or [])]
+
+
+def funding_perp(ticker, von, bis):
+    """Binance-Perp-Funding (Archiv) für TICKERUSDT bzw. 1000TICKERUSDT: [(ms, rate)] oder None, wenn es keinen Perp gab."""
+    for sym in (ticker + "USDT", "1000" + ticker + "USDT"):
+        out = []
+        d = datetime.fromtimestamp(von / 1000, UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        ende = datetime.fromtimestamp(bis / 1000, UTC)
+        gefunden = False
+        while d <= ende:
+            pfad = os.path.join(CACHE, f"fr_{sym}_{d:%Y-%m}.json")
+            fertig = (d + timedelta(days=40)) < datetime.now(UTC)
+            if os.path.exists(pfad):
+                rows = json.load(open(pfad))
+            else:
+                rows = None
+                try:
+                    r = S.get(f"https://data.binance.vision/data/futures/um/monthly/fundingRate/{sym}/{sym}-fundingRate-{d:%Y-%m}.zip", timeout=60)
+                    if r.status_code == 404:
+                        rows = []
+                    elif r.ok:
+                        z = zipfile.ZipFile(io.BytesIO(r.content))
+                        rows = []
+                        for line in z.read(z.namelist()[0]).decode().splitlines():
+                            f = line.split(",")
+                            if f[0].isdigit():
+                                t = int(f[0])
+                                rows.append([t // 1000 if t > 1e14 else t, float(f[-1])])
+                except Exception:
+                    rows = None
+                if rows is not None and fertig:
+                    json.dump(rows, open(pfad, "w"))
+            if rows:
+                gefunden = True
+                out += rows
+            d = (d + timedelta(days=32)).replace(day=1)
+        if gefunden:
+            return [(t, r) for t, r in out if von <= t <= bis]
+    return None
+
+
 BTC_H = {}
 
 
@@ -243,10 +299,33 @@ def listing_auswerten(ev):
                     z[f"short_{name}_{tage}"] = round(r, 4)
                     z[f"short_{name}_{tage}_rel"] = round(r + btc_rendite(t[ein_i], t[aus_i]), 4)   # Short gegen BTC abgesichert
         z["erste_stunde"] = round(c[0] / k[0][1] - 1, 4)
+        hi = [x[2] for x in k]
+        if len(c) > 23 + 30 * 24:
+            ein_i, aus_i = 23, 23 + 30 * 24
+            fr = funding_perp(e["ticker"], t[ein_i] - 8 * H, t[aus_i])
+            z["perp"] = bool(fr) and min(x[0] for x in fr) <= t[ein_i] + 8 * H
+            if fr:
+                z["funding_30"] = round(sum(r for tt, r in fr if t[ein_i] < tt <= t[aus_i]), 4)
+            # mit Stop: raus, wenn Kurs 50 % bzw. 100 % über dem Einstieg
+            for stop in (0.5, 1.0):
+                r = None
+                for j in range(ein_i + 1, aus_i + 1):
+                    if hi[j] >= c[ein_i] * (1 + stop):
+                        r = -stop - KOSTEN - 0.02      # Stop + etwas Schlupf
+                        break
+                if r is None:
+                    r = -(c[aus_i] / c[ein_i] - 1) - KOSTEN
+                z[f"short_d1_30_stop{int(stop * 100)}"] = round(r, 4)
+            if z.get("perp"):
+                z["short_d1_30_perp"] = round(z["short_d1_30"] + z.get("funding_30", 0), 4)
+                z["short_d1_30_stop50_perp"] = round(z["short_d1_30_stop50"] + z.get("funding_30", 0), 4)
         # Ankündigung: Gate kaufen 1 Std. nach Meldung, verkaufen zum Ende der ersten Binance-Handelsstunde
         ein_t = e["ank"] - e["ank"] % H + 2 * H
         if e["start"] - ein_t >= 2 * H:
             g = gate_stunden(e["ticker"], e["ank"] - e["ank"] % H - 24 * H, e["start"] + 2 * H)
+            if not g:
+                g = kucoin_stunden(e["ticker"], e["ank"] - e["ank"] % H - 24 * H, e["start"] + 2 * H)
+                z["quelle"] = "KuCoin"
             gm = {x[0]: x for x in g}
             vor = [x for x in g if x[0] < e["ank"] - e["ank"] % H]
             if gm.get(ein_t) and gm.get(e["start"]) and vor:
@@ -270,7 +349,8 @@ def stat(werte):
 def listing_zusammenfassung(Z):
     testms = int(TEST_AB.timestamp() * 1000)
     out = {}
-    for key in ("ank_kauf", "gate_sprung", "erste_stunde", "short_h1_7", "short_h1_30", "short_d1_7", "short_d1_30", "short_d1_30_rel", "short_h1_30_rel"):
+    for key in ("ank_kauf", "gate_sprung", "erste_stunde", "short_h1_7", "short_h1_30", "short_d1_7", "short_d1_30", "short_d1_30_rel", "short_h1_30_rel",
+                "short_d1_30_stop50", "short_d1_30_stop100", "funding_30", "short_d1_30_perp", "short_d1_30_stop50_perp"):
         out[key] = {"alle": stat([z.get(key) for z in Z]), "bis2023": stat([z.get(key) for z in Z if z["ank"] < testms]),
                     "ab2024": stat([z.get(key) for z in Z if z["ank"] >= testms])}
     return out
