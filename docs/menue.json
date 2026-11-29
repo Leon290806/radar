@@ -1,0 +1,8 @@
+[
+  ["leitstand", "Leitstand", "Alle Radare: läuft alles? Auffälligkeiten, Sicherungen", "leitstand/"],
+  ["aktien", "Aktien-Radar", "Strategie, Portfolio, Insider", ""],
+  ["auftraege", "Auftrags-Radar", "Aufträge finden und bieten", "auftraege/"],
+  ["bitcoin", "Bitcoin-Radar", "Langfrist-Bewertung: Power Law, On-Chain, Zyklus", "bitcoin/"],
+  ["smart", "Smart-Money-Radar", "Top-Trader beobachten (Papier-Test)", "smart/"],
+  ["labor", "Strategie-Labor", "Ideen durch 4 Prüfstufen gegen Zufall", "labor/"]
+]
