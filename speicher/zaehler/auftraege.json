@@ -1,1 +1,1 @@
-{"tage":{"2026-11-29":{"laeufe":1,"sek":15.5,"hosts":{"api.github.com":[1,2,0],"www.freelancer.com":[12,1628908,17752]}}},"letzter_lauf":{"ts":1795990740009,"sek":15.5,"anfragen":13,"bytes":1628910,"werte":17752,"hosts":2}}
+{"tage":{"2026-11-29":{"laeufe":2,"sek":120.9,"hosts":{"api.github.com":[5,704538,10723],"www.freelancer.com":[53,8449818,88812],"devpost.com":[2,9691,230],"remotive.com":[1,299913,8509]},"analysiert":0}},"letzter_lauf":{"ts":1795991468032,"sek":105.4,"anfragen":48,"bytes":7835050,"werte":90522,"hosts":4,"analysiert":0}}
