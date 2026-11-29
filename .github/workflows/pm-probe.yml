@@ -5,12 +5,16 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: git fetch -q origin main && git checkout origin/main -- speicher/stable.enc schutz.py
+      - run: git fetch -q origin main && git checkout origin/main -- stable schutz.py
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install cryptography
+      - run: pip install requests numpy cryptography
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache/stable
+          key: stable-probe-${{ github.run_id }}
+          restore-keys: stable-
       - run: python -u probe_pm.py
-        env:
-          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
