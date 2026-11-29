@@ -1,15 +1,22 @@
-import os, schutz, datetime, statistics as st
-J = schutz.journal_laden("speicher/ideen.enc", os.environ["RADAR_PASSWORT"])
-R = J["rueckblick"]
-for k, v in R["listing_stat"].items():
-    print("S", k, "| alle", v["alle"], "| bis23", v["bis2023"], "| ab24", v["ab2024"])
-Z = R["listings"]
-print("PERP n", len([z for z in Z if z.get("perp")]), "von", len(Z))
-for jahr in range(2019, 2027):
-    zz = [z for z in Z if z.get("short_d1_30_stop50") is not None and datetime.datetime.utcfromtimestamp(z["ank"]/1000).year == jahr]
-    pp = [z["short_d1_30_stop50_perp"] for z in zz if "short_d1_30_stop50_perp" in z]
-    print("Y", jahr, len(zz), round(st.mean([z["short_d1_30_stop50"] for z in zz]), 3) if zz else None, "perp", len(pp), round(st.mean(pp), 3) if pp else None, round(st.median(pp),3) if pp else None)
-for sym, m in R["muster"].items():
-    for nm in ("stunde", "tag"):
-        x = m[nm]; print("M", sym, nm, "korr", x["korr"], "beste", x["beste"], "train_pa", x["regel_train_pa"], "test_pa", x["regel_test_pa"], "brutto", x["regel_test_brutto_pa"], "halten", x["halten_test_pa"], "anteil", x["anteil"])
-    print("W", sym, m["wochenende"], m["monatswechsel"])
+import os, requests, json
+T = os.environ["FREELANCER_TOKEN"]
+H = {"freelancer-oauth-v1": T, "User-Agent": "auftrags-radar (privat)"}
+def get(p, params=None):
+    r = requests.get("https://www.freelancer.com/api" + p, params=params, headers=H, timeout=30)
+    return r.status_code, (r.json().get("result") if r.headers.get("content-type","").startswith("application/json") else r.text[:200])
+def suche(d, pfad=""):
+    out = {}
+    if isinstance(d, dict):
+        for k, v in d.items():
+            p = f"{pfad}.{k}" if pfad else k
+            if any(w in k.lower() for w in ("bid", "quota", "membership", "limit", "credit", "package", "remaining", "balance")) and not isinstance(v, (dict, list)):
+                out[p] = v
+            out.update(suche(v, p))
+    elif isinstance(d, list):
+        for i, v in enumerate(d[:2]): out.update(suche(v, f"{pfad}[{i}]"))
+    return out
+for p, prm in [("/users/0.1/self/", {"membership_details": "true", "limited_account": "true", "status": "true"}),
+               ("/memberships/0.1/packages/", None), ("/users/0.1/self/memberships/", None),
+               ("/projects/0.1/bids/remaining/", None), ("/users/0.1/self/bid_quota/", None)]:
+    c, res = get(p, prm)
+    print("P", p, c, json.dumps(suche(res) if isinstance(res, (dict, list)) else res)[:1500])
