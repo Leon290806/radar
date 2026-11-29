@@ -190,7 +190,7 @@ def push_bewegungen(bew, namen):
     push("\n".join(zeilen), f"👀 Top-Trader: {len(bew)} Bewegung{'en' if len(bew) > 1 else ''}")
 
 
-SEITEN_VERSION = 12   # erhöhen, wenn sich das Dashboard ändert -> Seite wird beim nächsten Lauf sofort neu gebaut
+SEITEN_VERSION = 13   # erhöhen, wenn sich das Dashboard ändert -> Seite wird beim nächsten Lauf sofort neu gebaut
 
 
 def main():
@@ -291,13 +291,16 @@ def main():
     push_spiegel(sp_ereignisse, namen)
     tages_push(S, preise)
 
+    kh_pfad = os.path.join(E.REPO_WURZEL, "speicher", "kanaele.hash")
+    kanaele_hash = open(kh_pfad).read().strip() if os.path.exists(kh_pfad) else ""
     gross = any(e["art"] in ("auf", "zu") and e["notional"] >= E.SPIEGEL_PUSH_AB for e in sp_ereignisse)
     scanner_neu = _stand_scanner() != scanner_vorher   # neue oder abgerechnete Papier-Trades im Markt-Scanner
-    faellig = (neu_ausgewaehlt or ereignisse or gross or bew or scanner_neu or not os.path.exists(E.SEITE) or S.get("seiten_version") != SEITEN_VERSION
+    faellig = (neu_ausgewaehlt or ereignisse or gross or bew or scanner_neu or not os.path.exists(E.SEITE) or S.get("seiten_version") != SEITEN_VERSION or S.get("kanaele_hash", "") != kanaele_hash
                or SG.jetzt_ms() - S.get("commit_zeit", 0) >= E.COMMIT_ALLE_MIN * 60_000)
     if faellig:
         S["commit_zeit"] = SG.jetzt_ms()
         S["seiten_version"] = SEITEN_VERSION
+        S["kanaele_hash"] = kanaele_hash
         _speichern(S, E.JOURNAL)
         html = seite.erstelle(S)
         if E.PASSWORT:

@@ -35,6 +35,7 @@ RADARE = [
     {"id": "bitcoin", "name": "Bitcoin-Radar", "wf": "bitcoin.yml", "link": "bitcoin/", "max_h": 28, "journal": "bitcoin.enc", "takt": "täglich 7:23"},
     {"id": "smart", "name": "Smart-Money-Radar", "wf": "smart.yml", "link": "smart/", "max_h": 2, "journal": "smart.enc", "takt": "alle 15 Min."},
     {"id": "labor", "name": "Strategie-Labor", "wf": "labor.yml", "link": "labor/", "max_h": 28, "journal": "labor.enc", "takt": "täglich 22:07"},
+    {"id": "kanaele", "name": "Signal-Kanäle", "wf": "kanaele.yml", "link": "smart/#kanaele", "max_h": 7, "journal": "kanaele_ergebnis.enc", "takt": "alle 3 Std."},
     {"id": "lsob", "name": "LSOB-Studie", "wf": "lsob.yml", "link": "", "max_h": 28, "takt": "täglich 6:47"},
     {"id": "sicherung", "name": "Datensicherung", "wf": "sicherung.yml", "link": "", "max_h": 28, "takt": "täglich 4:17"},
 ]
@@ -180,6 +181,22 @@ def lsob(J):
     return z, a, None
 
 
+def kanaele(J):
+    z, a = [], []
+    for k in J.get("kanaele") or []:
+        if k.get("fehler") and not k.get("zus"):
+            a.append(["mittel", f"Signal-Kanäle: {k.get('name')} – {k['fehler']}"])
+            continue
+        zs = k.get("zus") or {}
+        if k.get("art") == "signale":
+            st = (zs.get("regeln") or {}).get("staffel") or {}
+            z.append([k.get("name"), f"{zs.get('fertig', 0)} Signale · Ø {st.get('mittel', '–')} R"])
+    for p in J.get("protokoll") or []:
+        if "Sitzung ungültig" in p or "Zugang fehlt" in p:
+            a.append(["hoch", "Signal-Kanäle: " + p])
+    return z, a, J.get("stand")
+
+
 def sicherung():
     try:
         rel = gh("releases/tags/datensicherung")
@@ -191,7 +208,7 @@ def sicherung():
     return z, [], None, liste[:60]
 
 
-AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor}
+AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele}
 
 
 def main():

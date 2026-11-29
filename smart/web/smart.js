@@ -48,7 +48,7 @@ function vergleichsReihen() {
 }
 
 /* ---------- Kopf ---------- */
-const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
+const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
   ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Konsens-Trades", zu.length || null], ["methode", "Methode", null]];
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
@@ -520,6 +520,174 @@ document.addEventListener("click", ev => {
   if (ev.target.closest(".schliessen") || ev.target.classList.contains("modal")) $(".modal").classList.remove("offen");
 });
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") $(".modal").classList.remove("offen"); });
+
+/* ---------- Signal-Kanäle (Telegram) ---------- */
+RENDER.kanaele = function (el) {
+  const KD = D.kanaele;
+  if (!KD || !KD.kanaele) { el.innerHTML = '<div class="leer">Die Kanal-Prüfung ist noch nicht gelaufen. Sie startet automatisch (Workflow „Signal-Kanäle“) und erscheint hier nach dem ersten Lauf.</div>'; return; }
+  const L = KD.kanaele, NW = KD.netzwerk || null, RG = KD.regeln || {};
+  const R2 = x => ok(x) ? (x > 0 ? "+" : "") + zahl(x, 2) + " R" : "–";
+  const bU = { pos: "b-kauf", neg: "b-verk", warn: "b-warn", neutral: "b-neutral" };
+  const artName = { signale: "Trade-Signale", pumps: "Pump-Netzwerk", azbit: "Azbit-Pumps", analyse: "Analysen" };
+  const zr = (a, b) => a && b ? datum(a) + " – " + datum(b) : "–";
+  const kern = k => {
+    if (k.fehler && !k.zus) return [`<span class="mute">${esc(k.fehler)}</span>`, ["b-neutral", "–"]];
+    if (k.art === "signale" && k.zus) { const z = k.zus, s = z.regeln.staffel || {};
+      return [`${zahl(z.fertig)} nachgespielt · Ø ${R2(s.mittel)} · Ziel 1 ${ok(z.tp1_quote) ? pct(z.tp1_quote, 0, false) : "–"} <span class="mute">(Zufall ${ok(z.tp1_erwartet) ? pct(z.tp1_erwartet, 0, false) : "–"})</span>`,
+        [bU[z.urteil.klasse], { pos: "Vorteil", neg: "kein Vorteil", warn: "unklar", neutral: "sammelt Daten" }[z.urteil.klasse]]]; }
+    if (k.art === "pumps") return [`siehe Pump-Netzwerk ${NW ? "(" + zahl(NW.zus.pumps) + " Pumps, " + zahl(NW.aufrufe.length) + " Kaufaufrufe)" : ""}`, NW ? urteilNW() : ["b-neutral", "–"]];
+    if (k.art === "azbit" && k.zus) return [`${zahl(k.zus.pumps)} Pumps · Coin nur als Bild/Name, keine freien Kursdaten`, ["b-neutral", "nicht prüfbar"]];
+    if (k.art === "analyse" && k.zus) { const r = (k.zus.rel || {})[168] || {};
+      return [`${zahl(k.zus.geprueft)} Aufrufe · 7 Tage Ø ${ok(r.mittel) ? pct(r.mittel, 1) : "–"} gegenüber BTC`, r.n >= 30 ? (r.mittel > 0 && (r.t || 0) >= 2 ? ["b-kauf", "Vorteil"] : ["b-verk", "kein Vorteil"]) : ["b-neutral", "sammelt Daten"]]; }
+    return ["–", ["b-neutral", "–"]];
+  };
+  function urteilNW() {
+    const e = ((NW.zus.einstiege || {})["1 Min."] || {})["2"] || {};
+    if (!e.n) return ["b-neutral", "sammelt Daten"];
+    return e.mittel > 0 ? ["b-warn", "nur ganz früh"] : ["b-verk", "Verlust für Nachzügler"];
+  }
+  const loesch = k => k.luecken && k.luecken.spanne ? `${pct(k.luecken.anteil, 0, false)}<div class="firma">${zahl(k.luecken.n)} von ${zahl(k.luecken.spanne)} Nummern fehlen${k.geloescht ? " · " + zahl(k.geloescht) + " beim Lesen verschwunden" : ""}</div>` : "–";
+  const wahlStart = lies("kanal_wahl", (L.find(k => k.art === "signale" && k.zus) || L[0]).kanal);
+  const sigGesamt = L.reduce((a, k) => a + ((k.zus && k.zus.fertig) || 0), 0);
+  el.innerHTML = `<div class="box warn" style="margin-bottom:16px">Reine Nachprüfung mit echten Kursen – es wird nichts gekauft. Pumps werden nur simuliert: Wer bei solchen Aktionen einsteigt, kauft meist den Organisatoren ihre Coins ab.</div>
+  <div class="h-held" style="margin-bottom:16px">
+    <div><div class="h-datum">Stand ${esc(zeit(KD.stand))} · Telegram über deine API-Sitzung (nur lesend)</div>
+      <h2 class="h-titel">Halten die Kanäle, was sie versprechen?</h2>
+      <p class="h-unter">Jedes Signal wird mit Minutenkursen nachgespielt: Einstieg in der Minute nach dem Post, dann zählt, ob zuerst Ziel oder Stop getroffen wurde. Gemessen in R (1 R = Abstand Einstieg–Stop). Wichtig: Ein enges Ziel mit weitem Stop trifft auch ohne jeden Vorteil fast immer – deshalb steht neben jeder Trefferquote, was der Zufall ergeben hätte.</p></div>
+    <div class="h-kpis">
+      <div><span>Kanäle</span><b>${zahl(L.filter(k => !k.fehler).length)}<i> / ${zahl(L.length)}</i></b><small>gelesen</small></div>
+      <div><span>Signale nachgespielt</span><b>${zahl(sigGesamt)}</b><small>mit Minutenkursen</small></div>
+      <div><span>Pumps simuliert</span><b>${NW ? zahl(NW.zus.geprueft) : "–"}<i> / ${NW ? zahl(NW.zus.pumps) : "–"}</i></b><small>Einstieg 30 s bis 2 Min. danach</small></div>
+    </div>
+  </div>
+  <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Alle Kanäle</h3><div class="cs">Zeile antippen für Details</div></div></div>
+    <div class="tw"><table class="tbl karten"><thead><tr><th class="l">Kanal</th><th class="l">Art</th><th>Nachrichten</th><th class="l">Ergebnis</th><th>gelöscht ${tippI("Telegram nummeriert Kanal-Nachrichten fortlaufend. Fehlende Nummern sind gelöschte Nachrichten (z. B. Signale, die schiefgingen – oder Werbung). Was beim Lesen schon gespeichert war und später verschwindet, wird zusätzlich gezählt.")}</th><th class="l">Urteil</th></tr></thead><tbody>
+    ${L.map(k => { const [txt, u] = kern(k); return `<tr class="klick${k.kanal === wahlStart ? " hl" : ""}" data-kanal="${esc(k.kanal)}"><td class="l"><b>${esc(k.titel || k.name)}</b><div class="firma">${k.gelesen ? "gelesen " + esc(zeit(k.gelesen)) : esc(k.fehler || "")}</div></td>
+      <td class="l">${esc(artName[k.art] || k.art)}</td><td>${zahl(k.anzahl)}<div class="firma">${zahl(k.relevant)} relevant</div></td><td class="l">${txt}</td><td>${loesch(k)}</td><td class="l"><span class="badge ${u[0]}">${u[1]}</span></td></tr>`; }).join("")}
+    </tbody></table></div></div>
+  <div class="seg unterreiter" id="kn-wahl" style="margin-bottom:16px;flex-wrap:wrap">${L.filter(k => k.art !== "pumps").map(k => `<button data-kanal="${esc(k.kanal)}">${esc(k.titel || k.name)}</button>`).join("")}${NW ? '<button data-kanal="netzwerk">Pump-Netzwerk</button>' : ""}</div>
+  <div id="kn-detail"></div>
+  <p class="fuss">Methode: Kurse von Dukascopy (Gold/Forex, Geld- und Briefkurs, also mit echtem Spread), Binance (USDⓈ-M-Futures, sonst Spot) und KuCoin. Einstieg in der Minute nach dem Post; Zonen-Signale steigen sofort ein, wenn der Kurs schon in der Zone ist, sonst per Limit an der Zonenkante (wartet ${esc((RG.warte_std || {}).gold)} Std. bei Gold, ${esc((RG.warte_std || {}).krypto)} Std. bei Krypto). Trifft eine Minute Ziel und Stop, zählt der Stop. Krypto-Kosten ${pct(RG.kosten_krypto || 0, 2, false)} je Seite. Spätestens nach ${esc((RG.max_tage || {}).gold)} (Gold) bzw. ${esc((RG.max_tage || {}).krypto)} Tagen (Krypto) wird zum Markt geschlossen. „Schon vorher gelaufen“: In den ${esc(RG.vorher_std)} Std. vor dem Post war der Einstieg möglich und Ziel 1 wurde schon erreicht – das Signal wurde also erst danach gepostet.</p>`;
+  const detail = $("#kn-detail", el);
+  function zeige(kanal) {
+    merke("kanal_wahl", kanal);
+    $$("#kn-wahl button", el).forEach(b => b.classList.toggle("an", b.dataset.kanal === kanal || (kanal !== "netzwerk" && (L.find(k => k.kanal === kanal) || {}).art === "pumps" && b.dataset.kanal === "netzwerk")));
+    $$("tr[data-kanal]", el).forEach(r => r.classList.toggle("hl", r.dataset.kanal === kanal));
+    const k = L.find(x => x.kanal === kanal);
+    if (kanal === "netzwerk" || (k && k.art === "pumps")) detail.innerHTML = netzwerk();
+    else if (!k) detail.innerHTML = "";
+    else if (k.art === "signale") detail.innerHTML = signale(k);
+    else if (k.art === "azbit") detail.innerHTML = azbit(k);
+    else if (k.art === "analyse") detail.innerHTML = analyse(k);
+    if (k && k.art === "signale" && k.kurve && k.kurve.length > 1) linie($("#kn-kurve", detail), k.kurve.map(p => p[0]), [{ name: "gestaffelt", farbe: "--acc", v: k.kurve.map(p => p[1]) }, { name: "alles an Ziel 1", farbe: "--ink3", strich: true, v: k.kurve.map(p => p[2]) }], v => R2(v));
+    zeichneCharts();
+  }
+  function signale(k) {
+    const z = k.zus || {}, rg = z.regeln || {}, rows = (k.zeilen || []).slice(0, 150);
+    const regelName = { tp1: "Alles an Ziel 1", tp2: "Alles an Ziel 2", tpmax: "Alles am letzten Ziel", staffel: "Gestaffelt, danach Stop auf Einstieg" };
+    const fl = r => [r.vorher ? '<span class="badge b-verk" title="Einstieg und Ziel 1 lagen schon vor dem Post">schon vorher gelaufen</span>' : "", r.schon ? '<span class="badge b-warn" title="Beim Post stand der Kurs schon über Ziel 1">Ziel schon erreicht</span>' : "",
+      r.widerspruch ? '<span class="badge b-verk" title="Kanal meldet Gewinn, laut Kurs kam zuerst der Stop">Meldung falsch</span>' : "", r.bearbeitet ? '<span class="badge b-neutral">bearbeitet</span>' : "", r.geloescht ? '<span class="badge b-verk">gelöscht</span>' : ""].join(" ");
+    const st = r => ({ fertig: "", offen: "läuft noch", wartet: "wartet", nicht_ausgeloest: "nicht ausgelöst", keine_kurse: "keine Kurse", netzfehler: "Kurse fehlen" }[r.status] ?? r.status);
+    return `<div class="h-held" style="margin-bottom:16px">
+      <div><div class="h-datum">${esc(k.titel || k.name)} · Signale ${esc(zr(z.erster, z.letzter))} · ${esc((z.symbole || []).slice(0, 8).join(", "))}${(z.symbole || []).length > 8 ? " …" : ""}</div>
+        <h2 class="h-titel"><span class="badge ${bU[(z.urteil || {}).klasse] || "b-neutral"}" style="vertical-align:middle">${esc((z.urteil || {}).text || "–")}</span></h2>
+        <p class="h-unter">Ziel 1 wurde bei ${ok(z.tp1_quote) ? pct(z.tp1_quote, 0, false) : "–"} der Signale vor dem Stop erreicht. Bei diesen Abständen zwischen Ziel und Stop hätte ein Münzwurf ${ok(z.tp1_erwartet) ? pct(z.tp1_erwartet, 0, false) : "–"} ergeben${ok(z.z) ? ` (Abweichung ${zahl(z.z, 1)} Standardfehler – ab etwa 2 wäre es mehr als Zufall)` : ""}. Eine hohe Trefferquote heißt also nicht automatisch Gewinn: Ein Stop kostet hier oft so viel wie mehrere Ziele bringen.</p></div>
+      <div class="h-kpis">
+        <div><span>Nachgespielt</span><b>${zahl(z.fertig)}<i> / ${zahl(z.signale)}</i></b><small>${zahl(z.nicht_ausgeloest)} nicht ausgelöst · ${zahl(z.offen)} offen${z.keine_kurse ? " · " + zahl(z.keine_kurse) + " ohne Kurse" : ""}</small></div>
+        <div><span>Ø je Signal (gestaffelt)</span><b class="${kl((rg.staffel || {}).mittel)}">${R2((rg.staffel || {}).mittel)}</b><small>Summe ${R2((rg.staffel || {}).summe)}</small></div>
+        <div><span>Meldungen im Kanal</span><b>${zahl(z.meld_gewinn)}<i> / ${zahl(z.meld_verlust)}</i></b><small>Gewinn- / Verlustmeldungen</small></div>
+      </div></div>
+    <div class="grid">
+      <div class="card c6"><div class="ch"><div><h3 class="ct">Ergebnis je Ausstiegsregel</h3><div class="cs">dieselben Signale, nur anders geschlossen</div></div></div>
+        <div class="tw"><table class="tbl"><thead><tr><th class="l">Regel</th><th>Signale</th><th>Ø je Signal</th><th>Summe</th><th>im Plus</th><th>t-Wert ${tippI("Ab etwa 2 ist der Durchschnitt wahrscheinlich kein Zufall.")}</th></tr></thead><tbody>
+        ${["tp1", "tp2", "tpmax", "staffel"].map(n => { const s = rg[n] || {}; return `<tr><td class="l">${regelName[n]}</td><td>${zahl(s.n)}</td><td class="${kl(s.mittel)}"><b>${R2(s.mittel)}</b></td><td class="${kl(s.summe)}">${R2(s.summe)}</td><td>${ok(s.quote) ? pct(s.quote, 0, false) : "–"}</td><td>${ok(s.t) ? zahl(s.t, 1) : "–"}</td></tr>`; }).join("")}
+        </tbody></table></div></div>
+      <div class="card c6"><div class="ch"><div><h3 class="ct">Kumuliert in R</h3><div class="cs">nach Ausstiegszeit</div></div></div><div class="chart" id="kn-kurve"></div></div>
+    </div>
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Ehrlichkeit des Kanals</h3></div></div>
+      <div class="tw"><table class="tbl"><tbody>
+        <tr><td class="l">Signale, bei denen Einstieg und Ziel 1 schon <b>vor</b> dem Post lagen</td><td><b>${zahl(z.vorher)}</b></td></tr>
+        <tr><td class="l">Signale, bei denen der Kurs beim Post schon hinter Ziel 1 stand</td><td><b>${zahl(z.schon)}</b></td></tr>
+        <tr><td class="l">Gewinnmeldung, obwohl laut Kurs zuerst der Stop kam</td><td><b class="${z.widerspruch ? "neg" : ""}">${zahl(z.widerspruch)}</b></td></tr>
+        <tr><td class="l">Verlust-Signale (Stop vor Ziel 1) ohne jede Meldung im Kanal</td><td><b>${zahl(z.verlust_ohne_meldung)}</b></td></tr>
+        <tr><td class="l">Erfolgsmeldungen ohne öffentliches Signal (z. B. „VIP“-Trades)</td><td><b>${zahl((z.meld_ohne_bezug || {}).gewinn)}</b></td></tr>
+        <tr><td class="l">Gelöschte Nachrichten (fehlende Nummern)</td><td><b>${loesch(k)}</b></td></tr>
+        ${ok(z.abw_mittel) ? `<tr><td class="l">Einstieg schlechter als im Post genannt (Ø)</td><td><b>${R2(z.abw_mittel)}</b></td></tr>` : ""}
+      </tbody></table></div></div>
+    <div class="card"><div class="ch"><div><h3 class="ct">Signale</h3><div class="cs">neueste zuerst · ${zahl(rows.length)} von ${zahl((k.zeilen || []).length)}</div></div></div>
+      <div class="tw"><table class="tbl karten"><thead><tr><th class="l">Post</th><th class="l">Markt</th><th>Einstieg</th><th>Ziel 1 / Stop</th><th>Zufall ${tippI("Wahrscheinlichkeit, dass Ziel 1 vor dem Stop kommt, wenn der Kurs rein zufällig läuft.")}</th><th class="l">Ziel 1-Regel</th><th class="l">gestaffelt</th><th class="l">Kanal meldet</th><th class="l"></th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td class="l">${esc(zeit(r.ts))}<div class="firma">${esc(datum(r.ts))}</div></td><td class="l"><b>${esc(r.sym)}</b> ${richt(r.s)}${r.hebel ? `<div class="firma">${r.hebel}x empfohlen</div>` : ""}</td>
+        <td>${ok(r.ein) ? preis(r.ein) : "–"}<div class="firma">${r.zone ? "Zone " + preis(r.zone[0]) + "–" + preis(r.zone[1]) : "genannt " + preis(r.preis)}</div></td>
+        <td>${preis(r.tps[0])}<div class="firma">Stop ${preis(r.sl)}</div></td><td>${ok(r.p0) ? pct(r.p0, 0, false) : "–"}</td>
+        <td class="l">${r.status === "fertig" || ok(r.r.tp1) ? `<span class="${kl(r.r.tp1)}">${R2(r.r.tp1)}</span> <span class="mute klein">${esc(r.aus.tp1 || "")}${ok(r.dauer) ? " · " + dauer(r.dauer * 60000) : ""}</span>` : `<span class="mute">${esc(st(r))}${r.grund ? " · " + esc(r.grund) : ""}</span>`}</td>
+        <td class="l">${ok(r.r.staffel) ? `<span class="${kl(r.r.staffel)}">${R2(r.r.staffel)}</span> <span class="mute klein">${esc(r.aus.staffel || "")}</span>` : ""}</td>
+        <td class="l">${r.meld ? esc(r.meld) : '<span class="mute">–</span>'}</td><td class="l">${fl(r)}</td></tr>`).join("")}
+      </tbody></table></div></div>`;
+  }
+  function netzwerk() {
+    if (!NW) return '<div class="leer">Noch keine Daten.</div>';
+    const Z = NW.zus, ein = Z.einstiege || {}, aus = Object.keys((ein["1 Min."] || {}));
+    const P = NW.pumps || [], A = NW.aufrufe || [];
+    const namen = L.filter(k => k.art === "pumps").map(k => k.titel || k.name).join(", ");
+    const ah = [1, 24, 72, 168, 720], ahTxt = { 1: "1 Std.", 24: "1 Tag", 72: "3 Tage", 168: "7 Tage", 720: "30 Tage" };
+    return `<div class="h-held" style="margin-bottom:16px">
+      <div><div class="h-datum">${esc(namen)} posten dieselben Nachrichten</div>
+        <h2 class="h-titel">Pump-Netzwerk: Was hätte ein Nachzügler verdient?</h2>
+        <p class="h-unter">Zur angekündigten Minute wird der Coin verraten. Simuliert wird ein Kauf 30 Sekunden, 1 und 2 Minuten danach (Kurs in der Mitte zwischen Eröffnung und Hoch der Minute, plus ${pct(RG.pump_slippage || 0, 0, false)} Slippage und ${pct(RG.pump_gebuehr || 0, 1, false)} Gebühr) und ein Verkauf 1 bis 30 Minuten später. Dazu: Stieg der Coin schon <b>vor</b> der Enthüllung? Das wäre ein Zeichen, dass die Organisatoren vorher gekauft haben.</p></div>
+      <div class="h-kpis">
+        <div><span>Pumps</span><b>${zahl(Z.geprueft)}<i> / ${zahl(Z.pumps)}</i></b><small>mit Minutenkursen geprüft</small></div>
+        <div><span>Ø Gipfel</span><b>${ok((Z.gipfel || {}).mittel) ? pct(Z.gipfel.mittel, 0) : "–"}</b><small>höchster Kurs in 30 Min. ggü. Kurs bei Enthüllung</small></div>
+        <div><span>Ø Anstieg vorher</span><b>${ok((Z.vorlauf_1h || {}).mittel) ? pct(Z.vorlauf_1h.mittel, 1) : "–"}</b><small>in der Stunde vor der Enthüllung</small></div>
+      </div></div>
+    ${Z.geprueft ? `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Ø Ergebnis je Einstieg und Haltedauer</h3><div class="cs">nach Slippage und Gebühren · ${zahl(Z.geprueft)} Pumps</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Kauf nach</th>${aus.map(m => `<th>Verkauf nach ${m} Min.</th>`).join("")}</tr></thead><tbody>
+      ${Object.keys(ein).map(e => `<tr><td class="l"><b>${esc(e)}</b></td>${aus.map(m => { const s = ein[e][m] || {}; return `<td class="${kl(s.mittel)}">${ok(s.mittel) ? pct(s.mittel, 0) : "–"}<div class="firma">${ok(s.quote) ? pct(s.quote, 0, false) + " im Plus" : ""}</div></td>`; }).join("")}</tr>`).join("")}
+      </tbody></table></div></div>` : ""}
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Angekündigte Pumps</h3><div class="cs">${zahl(P.length)} erkannt</div></div></div>
+      ${P.length ? `<div class="tw"><table class="tbl karten"><thead><tr><th class="l">Enthüllung</th><th class="l">Coin</th><th>vorher (1 Std. / 6 Std.)</th><th>Gipfel</th><th>Umsatz 5 Min.</th><th>Kauf 1 Min. → Verkauf 2 / 5 Min.</th><th>Kauf 30 s → Verkauf 1 Min. ${tippI("Erste Zahl: mittlere Annahme. In Klammern: ungünstigster Fall (Kauf am Hoch der Minute, Verkauf am Tief).")}</th><th>nach 24 Std.</th><th class="l">Kanal behauptet</th></tr></thead><tbody>
+      ${P.map(p => { const s = p.sim || {}, t1 = (s.tabelle || []).find(x => x.einstieg === "1 Min."), t0 = (s.tabelle || []).find(x => x.einstieg === "30 s");
+        const f = v => v && ok(v[0]) ? `<span class="${kl(v[0])}">${pct(v[0], 0)}</span>` : "–";
+        return `<tr><td class="l">${esc(zeit(p.ts))}<div class="firma">${esc(datum(p.ts))}</div></td><td class="l"><b>${esc(p.coin)}</b><div class="firma">${esc(s.paar || p.boerse || "")}${s.daten ? " · " + esc(s.daten) : ""}</div></td>
+          ${s.status === "fertig" ? `<td>${pct(s.vorlauf_1h, 0)} / ${pct(s.vorlauf_6h, 0)}</td><td class="pos">${pct(s.gipfel, 0)}<div class="firma">nach ${zahl(s.gipfel_min, 1)} Min.</div></td><td>${zahl(s.umsatz_5min)} ${esc(s.quote)}</td>
+          <td>${t1 ? f(t1.aus["2"]) + " / " + f(t1.aus["5"]) : "–"}</td><td>${t0 ? f(t0.aus["1"]) + ` <span class="mute klein">(${pct(t0.aus["1"][1], 0)})</span>` : "–"}</td><td class="${kl((s.nach || {})["24"])}">${ok((s.nach || {})["24"]) ? pct(s.nach["24"], 0) : "–"}</td>`
+          : `<td colspan="6" class="mute">${esc(s.grund || ({ wartet: "wartet", netzfehler: "Kurse gerade nicht abrufbar" }[s.status] || s.status || ""))}</td>`}
+          <td class="l">${p.behauptet && p.behauptet.peak ? "Gipfel " + zahl(p.behauptet.peak) + " %" : "–"}</td></tr>`; }).join("")}
+      </tbody></table></div>` : '<div class="leer">Keine Pump-Enthüllungen gefunden.</div>'}</div>
+    <div class="card"><div class="ch"><div><h3 class="ct">Kaufaufrufe „Buying $X here“</h3><div class="cs">Einstieg zur nächsten vollen Stunde, Rendite nach Kosten · Ø über alle Aufrufe</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l"></th>${ah.map(h => `<th>${ahTxt[h]}</th>`).join("")}</tr></thead><tbody>
+        <tr><td class="l">Ø Rendite</td>${ah.map(h => { const s = (Z.aufrufe || {})[h] || {}; return `<td class="${kl(s.mittel)}">${ok(s.mittel) ? pct(s.mittel, 1) : "–"}<div class="firma">${s.n ? zahl(s.n) + " Aufrufe · " + pct(s.quote, 0, false) + " im Plus" : ""}</div></td>`; }).join("")}</tr>
+        <tr><td class="l">ggü. Bitcoin</td>${ah.map(h => { const s = (Z.aufrufe_rel || {})[h] || {}; return `<td class="${kl(s.mittel)}">${ok(s.mittel) ? pct(s.mittel, 1) : "–"}</td>`; }).join("")}</tr>
+      </tbody></table></div>
+      ${A.length ? `<div class="tw" style="margin-top:12px"><table class="tbl karten"><thead><tr><th class="l">Post</th><th class="l">Coin</th><th>24 Std. vorher</th>${ah.map(h => `<th>${ahTxt[h]}</th>`).join("")}<th>bestes in 7 Tagen</th></tr></thead><tbody>
+      ${A.slice(0, 80).map(a => { const s = a.sim || {}; return `<tr><td class="l">${esc(zeit(a.ts))}<div class="firma">${esc(datum(a.ts))}</div></td><td class="l"><b>${esc(a.coin)}</b><div class="firma">${esc(s.daten || s.status || "")}</div></td><td>${ok(s.vorlauf_24) ? pct(s.vorlauf_24, 0) : "–"}</td>
+        ${ah.map(h => { const v = (s.r || {})[h]; return `<td class="${kl(v)}">${ok(v) ? pct(v, 0) : "–"}</td>`; }).join("")}<td class="pos">${ok(s.best_7t) ? pct(s.best_7t, 0) : "–"}</td></tr>`; }).join("")}
+      </tbody></table></div>` : '<div class="leer">Keine Kaufaufrufe gefunden.</div>'}</div>`;
+  }
+  function azbit(k) {
+    const z = k.zus || {}, P = k.pumps || [];
+    return `<div class="h-held" style="margin-bottom:16px"><div><div class="h-datum">${esc(k.titel || k.name)}</div><h2 class="h-titel">Pumps auf Azbit – nicht nachprüfbar</h2>
+      <p class="h-unter">Der Kanal kündigt Pumps auf der kleinen Börse Azbit an und verrät den Coin als Bild. Azbit bietet keine frei abrufbare Kurshistorie (die Schnittstelle meldet Wartung), deshalb lässt sich nicht nachrechnen, was ein Käufer erzielt hätte. Auffällig: ${z.alle_erfolgreich ? "jede einzelne Ergebnis-Meldung nennt einen Erfolg" : "fast jede Ergebnis-Meldung nennt einen Erfolg"}, im Schnitt mit ${ok(z.peak_mittel) ? zahl(z.peak_mittel) + " %" : "–"} „Gipfel“ – gemessen vom Tief vor dem Pump bis zum höchsten Ausschlag, den in der Praxis kaum jemand bekommt. Fast alle Nachrichten werden nachträglich bearbeitet.</p></div>
+      <div class="h-kpis"><div><span>Pumps</span><b>${zahl(z.pumps)}</b><small>Coin erkannt</small></div><div><span>Erfolgsmeldungen</span><b>${zahl(z.meldungen)}</b><small>Verlustmeldungen: keine</small></div><div><span>bearbeitet</span><b>${zahl(k.bearbeitet)}</b><small>von ${zahl(k.relevant)} gespeicherten</small></div></div></div>
+      <div class="card"><div class="ch"><div><h3 class="ct">Pumps</h3></div></div>${P.length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Zeit</th><th class="l">Coin</th><th>behaupteter Gipfel</th><th>Tief → Hoch laut Kanal</th></tr></thead><tbody>
+      ${P.slice(0, 80).map(p => `<tr><td class="l">${esc(zeit(p.ts))} <span class="mute klein">${esc(datum(p.ts))}</span></td><td class="l"><b>${esc(p.coin)}</b></td><td>${p.behauptet ? zahl(p.behauptet.peak) + " %" : "–"}</td><td>${p.behauptet && p.behauptet.tief ? preis(p.behauptet.tief) + " → " + preis(p.behauptet.hoch) : "–"}</td></tr>`).join("")}</tbody></table></div>` : '<div class="leer">Keine Pumps erkannt.</div>'}</div>`;
+  }
+  function analyse(k) {
+    const z = k.zus || {}, C = k.aufrufe || [], ah = [1, 24, 72, 168, 720], ahTxt = { 1: "1 Std.", 24: "1 Tag", 72: "3 Tage", 168: "7 Tage", 720: "30 Tage" };
+    return `<div class="h-held" style="margin-bottom:16px"><div><div class="h-datum">${esc(k.titel || k.name)}</div><h2 class="h-titel">Analysen ohne Ziel und Stop</h2>
+      <p class="h-unter">Der Kanal schreibt Fließtext („you can open a long position here with a tight stop loss“), ohne konkrete Ziele. Geprüft wird deshalb nur die Richtung: Rendite in die genannte Richtung nach 1 Stunde bis 30 Tagen, nach Kosten, und im Vergleich zu Bitcoin im selben Zeitraum.</p></div>
+      <div class="h-kpis"><div><span>Aufrufe</span><b>${zahl(z.geprueft)}<i> / ${zahl(z.aufrufe)}</i></b><small>${zahl(z.long)} Long · ${zahl(z.short)} Short</small></div>
+        <div><span>Ø nach 7 Tagen</span><b class="${kl(((z.r || {})[168] || {}).mittel)}">${ok(((z.r || {})[168] || {}).mittel) ? pct(z.r[168].mittel, 1) : "–"}</b><small>${ok(((z.r || {})[168] || {}).quote) ? pct(z.r[168].quote, 0, false) + " im Plus" : ""}</small></div>
+        <div><span>ggü. Bitcoin (7 Tage)</span><b class="${kl(((z.rel || {})[168] || {}).mittel)}">${ok(((z.rel || {})[168] || {}).mittel) ? pct(z.rel[168].mittel, 1) : "–"}</b><small>t-Wert ${ok(((z.rel || {})[168] || {}).t) ? zahl(z.rel[168].t, 1) : "–"}</small></div></div></div>
+      <div class="card" style="margin-bottom:16px"><div class="tw"><table class="tbl"><thead><tr><th class="l"></th>${ah.map(h => `<th>${ahTxt[h]}</th>`).join("")}</tr></thead><tbody>
+        <tr><td class="l">Ø Rendite</td>${ah.map(h => { const s = (z.r || {})[h] || {}; return `<td class="${kl(s.mittel)}">${ok(s.mittel) ? pct(s.mittel, 1) : "–"}<div class="firma">${s.n ? zahl(s.n) + " · " + pct(s.quote, 0, false) + " im Plus" : ""}</div></td>`; }).join("")}</tr>
+        <tr><td class="l">ggü. Bitcoin</td>${ah.map(h => { const s = (z.rel || {})[h] || {}; return `<td class="${kl(s.mittel)}">${ok(s.mittel) ? pct(s.mittel, 1) : "–"}</td>`; }).join("")}</tr></tbody></table></div></div>
+      <div class="card"><div class="ch"><div><h3 class="ct">Aufrufe</h3></div></div>${C.length ? `<div class="tw"><table class="tbl karten"><thead><tr><th class="l">Post</th><th class="l">Coin</th>${ah.map(h => `<th>${ahTxt[h]}</th>`).join("")}<th class="l">Text</th></tr></thead><tbody>
+      ${C.slice(0, 100).map(c => { const s = c.sim || {}; return `<tr><td class="l">${esc(zeit(c.ts))}<div class="firma">${esc(datum(c.ts))}</div></td><td class="l"><b>${esc(c.coin)}</b> ${richt(c.seite)}</td>${ah.map(h => { const v = (s.r || {})[h]; return `<td class="${kl(v)}">${ok(v) ? pct(v, 0) : "–"}</td>`; }).join("")}<td class="l klein mute">${esc((c.text || "").slice(0, 140))}…</td></tr>`; }).join("")}</tbody></table></div>` : '<div class="leer">Keine Aufrufe erkannt.</div>'}</div>`;
+  }
+  $$("#kn-wahl button", el).forEach(b => b.addEventListener("click", () => zeige(b.dataset.kanal)));
+  $$("tr[data-kanal]", el).forEach(r => r.addEventListener("click", () => { zeige(r.dataset.kanal); $("#kn-wahl", el).scrollIntoView({ behavior: "smooth", block: "start" }); }));
+  zeige(wahlStart);
+};
 
 const start = (location.hash || "").slice(1);
 zeigeTab(RENDER[start] ? start : "uebersicht");

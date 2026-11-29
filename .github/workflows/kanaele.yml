@@ -1,0 +1,63 @@
+name: Signal-Kanäle
+
+# Liest die Telegram-Kanäle (nur lesend, eigene API-Sitzung), spielt Signale und Pumps mit echten Kursen nach
+# und speichert das Ergebnis verschlüsselt. Das Smart-Money-Radar zeigt es im Reiter "Signal-Kanäle".
+# Nur Simulation – es wird nie gehandelt.
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      neu_lesen:
+        description: "Alle Kanäle komplett neu einlesen"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kanaele
+  cancel-in-progress: false
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42" "numpy>=1.26" "telethon>=1.36"
+      # Kursdateien (abgeschlossene Tage) liegen im GitHub-Cache, nicht im Repo
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache/kanaele
+          key: kanaele-${{ github.run_id }}
+          restore-keys: kanaele-
+      - name: Kanäle lesen und nachprüfen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          KANAELE_NEU_LESEN: ${{ github.event.inputs.neu_lesen == 'true' && '1' || '0' }}
+        run: python kanaele/main.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache/kanaele
+          key: kanaele-${{ github.run_id }}
+      - name: Ergebnis speichern
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher/kanaele.enc speicher/kanaele_ergebnis.enc speicher/kanaele.hash 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Signal-Kanäle $(date -u +'%F %H:%M')"
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep 15
+          done
+          exit 1

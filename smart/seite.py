@@ -73,6 +73,21 @@ def pm_meta(S):
                           "einsatz": E.PM_AUSWAHL_MIN_EINSATZ, "max": E.PM_MAX_TRADER}}
 
 
+def kanaele_daten():
+    """Ergebnis der Telegram-Kanal-Prüfung (eigener Workflow, verschlüsselt im Repo)."""
+    pfad = os.path.join(E.REPO_WURZEL, "speicher", "kanaele_ergebnis.enc")
+    if not os.path.exists(pfad):
+        return None
+    try:
+        import schutz
+        if E.PASSWORT:
+            return schutz.journal_laden(pfad, E.PASSWORT)
+        return json.load(open(pfad, encoding="utf-8"))
+    except Exception as ex:
+        print("Kanal-Ergebnis nicht lesbar:", type(ex).__name__)
+        return None
+
+
 def daten(S):
     P = S.get("portfolio") or {}
     preise = {c: {"px": px, "funding": 0} for c, px in (S.get("preise") or {}).items()}
@@ -130,7 +145,7 @@ def daten(S):
         "portfolio": {"start": P.get("start"), "wert": round(SG.portfolio_wert(P, preise), 2) if P else E.START_KAPITAL, "start_kapital": E.START_KAPITAL, "cash": round(P.get("cash", 0), 2),
                       "gebuehren": round(P.get("gebuehren", 0), 2), "funding": round(P.get("funding", 0), 2), "pos": pos,
                       "trades": list(reversed(P.get("trades", [])))[:200], "verlauf": P.get("verlauf", []), "btc_start": P.get("btc_start")},
-        "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
+        "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "kanaele": kanaele_daten(), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
         "kopien": alle_kopien[:150], "abgelehnt": [{k: t.get(k) for k in TRADER_FELDER + ("gruende",)} for t in S.get("abgelehnt", [])[:25]],
         "auswahl": S.get("auswahl_info"), "protokoll": (S.get("protokoll") or [])[:40], "laeufe": (S.get("laeufe") or [])[-120:],
         "preise": S.get("preise") or {},
