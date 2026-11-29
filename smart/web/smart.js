@@ -922,7 +922,7 @@ RENDER.stable = function (el) {
         <div class="tw"><table class="tbl"><thead><tr><th class="l">Hebel</th><th>Summe</th><th>Totalverluste</th></tr></thead><tbody>
         ${[1, 3, 10].map(L => { const x = h["x" + L] || {}; return `<tr><td class="l">${L}x</td><td class="${kl(x.summe)}"><b>${ok(x.summe) ? pct(x.summe, 0) : "–"}</b></td><td class="${x.totalverluste ? "neg" : ""}">${zahl(x.totalverluste || 0)}</td></tr>`; }).join("")}
         </tbody></table></div>
-        <p class="klein" style="margin:8px 0 0">Ein Totalverlust heißt: Der Kurs fiel nach dem Kauf so weit, dass die gehebelte Position liquidiert worden wäre (bei 10x reichen −10 %). Beim USDC-Absturz im März 2023 (Tiefstkurs 0,88) wäre jeder mit 10x ab 0,995 liquidiert worden, bevor der Kurs zurückkam.</p></div>
+        <p class="klein" style="margin:8px 0 0">Ein Totalverlust heißt: Der Kurs fiel nach dem Kauf so weit, dass die gehebelte Position liquidiert worden wäre (bei 10x reichen −10 %). Tiefster Zwischenstand nach einem Kauf in dieser Gruppe: <b>${ok(h.tiefster_zwischenstand) ? pct(h.tiefster_zwischenstand, 1) : "–"}</b> – mit 10x also ${ok(h.tiefster_zwischenstand) ? pct(h.tiefster_zwischenstand * 10, 0) : "–"} zwischendurch. Ein Fall wie UST wäre mit jedem Hebel ein Totalverlust. Dazu kommen Finanzierungskosten fürs Leihen, die hier nicht eingerechnet sind.</p></div>
     </div>
     <div class="grid">
       <div class="card c6"><div class="ch"><div><h3 class="ct">Größte Gewinner und Verlierer</h3><div class="cs">Regel oben, alle Coins</div></div></div>
