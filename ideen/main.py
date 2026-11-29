@@ -39,7 +39,7 @@ H = 3_600_000
 KOSTEN = 0.002          # je Trade (beide Seiten zusammen), Spot/Perp + Spread
 TEST_AB = datetime(2024, 1, 1, tzinfo=UTC)
 MUSTER_TEST_AB = datetime(2023, 1, 1, tzinfo=UTC)
-VERSION = 2
+VERSION = 3
 
 
 def jetzt_ms():
@@ -109,11 +109,45 @@ def ankuendigungen(seiten=40):
     return liste
 
 
-def binance_start(ticker):
-    """Erste 1000 Stundenkerzen von TICKERUSDT auf Binance-Spot (oder None)."""
+def _archiv_monat(sym, d):
+    pfad = os.path.join(CACHE, f"{sym}-1h-{d:%Y-%m}.json")
+    if os.path.exists(pfad):
+        return json.load(open(pfad))
+    rows = []
+    try:
+        r = S.get(f"https://data.binance.vision/data/spot/monthly/klines/{sym}/1h/{sym}-1h-{d:%Y-%m}.zip", timeout=60)
+        if r.ok:
+            z = zipfile.ZipFile(io.BytesIO(r.content))
+            for line in z.read(z.namelist()[0]).decode().splitlines():
+                f = line.split(",")
+                if f[0].isdigit():
+                    t = int(f[0])
+                    rows.append([t // 1000 if t > 1e14 else t, f[1], f[2], f[3], f[4]])
+        elif r.status_code != 404:
+            return None
+    except Exception:
+        return None
+    if (d + timedelta(days=40)) < datetime.now(UTC):
+        json.dump(rows, open(pfad, "w"))
+    return rows
+
+
+def binance_start(ticker, ank=None):
+    """Erste 1000 Stundenkerzen von TICKERUSDT auf Binance-Spot. Für inzwischen entfernte Coins aus dem Monatsarchiv."""
     def holen():
         d = _json("https://data-api.binance.vision/api/v3/klines", {"symbol": ticker + "USDT", "interval": "1h", "startTime": 0, "limit": 1000})
-        return d if d else []
+        if d:
+            return d
+        if ank is None:
+            return []
+        out = []
+        m = datetime.fromtimestamp(ank / 1000, UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        for _ in range(3):
+            rows = _archiv_monat(ticker + "USDT", m)
+            if rows:
+                out += rows
+            m = (m + timedelta(days=32)).replace(day=1)
+        return out[:1000]
     k = _cache(f"bn_{ticker}.json", holen)
     if k is not None and len(k) < 1000 and k and (jetzt_ms() - k[-1][0]) < 2 * H:
         # Listing noch jung -> Cache nicht endgültig
@@ -272,7 +306,7 @@ def listing_ereignisse(A):
         for tk in a["ticker"]:
             if tk in gesehen or tk in ("USDT", "USDC", "FDUSD", "BTC", "ETH", "BNB"):
                 continue
-            k = binance_start(tk)
+            k = binance_start(tk, a["ts"])
             if not k:
                 continue
             start = k[0][0]
