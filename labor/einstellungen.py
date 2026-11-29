@@ -37,3 +37,9 @@ S4_MAX_P_LANG = 0.01             # ab 2 Jahren
 
 PRUEFUNG_ALLE_TAGE = 7           # alle Prüfstufen wöchentlich mit neuen Daten
 PROZESSE = 4
+
+# Liquidations-Heatmap (eigenes Modell aus Binance-Open-Interest)
+OI_TFS = ("1h",)
+HM_BIN = 0.002                   # Preisraster 0,2 % (log)
+HM_HEBEL = [(10, 0.30), (25, 0.30), (50, 0.25), (100, 0.15)]   # angenommene Hebel-Verteilung neuer Positionen
+HM_WARTUNG = 0.005               # Liquidation etwas vor dem rechnerischen Totalverlust (Wartungsmarge)

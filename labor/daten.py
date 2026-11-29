@@ -69,6 +69,61 @@ def funding(coin, index, tf=None):
     return s.reindex(index).fillna(0.0).to_numpy()
 
 
+def _oi_tag(sym, tag):
+    """5-Min.-Open-Interest (USD) eines Tages aus dem Binance-Archiv (futures/um/daily/metrics)."""
+    import io
+    import zipfile
+    import requests
+    for v in range(3):
+        try:
+            r = requests.get(f"{krypto.BV}/futures/um/daily/metrics/{sym}/{sym}-metrics-{tag}.zip", timeout=60)
+            if r.status_code == 404:
+                return pd.Series(dtype=float)
+            r.raise_for_status()
+            with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                df = pd.read_csv(io.BytesIO(z.read(z.namelist()[0])))
+            s = pd.Series(pd.to_numeric(df["sum_open_interest_value"], errors="coerce").to_numpy(), index=pd.to_datetime(df["create_time"]))
+            return s[~s.index.duplicated()].dropna()
+        except Exception:
+            time.sleep(2 + 3 * v)
+    return None
+
+
+def oi(coin, index, tf="1h"):
+    """Open Interest (USD, Binance USDⓈ-M) je Kerze: letzter Wert der Kerze. Monatsweise zwischengespeichert (Stundenwerte)."""
+    from concurrent.futures import ThreadPoolExecutor
+    sym = f"{coin}USDT"
+    jetzt = pd.Timestamp.utcnow().tz_localize(None).normalize()
+    teile = []
+    for m in pd.period_range(E.START, jetzt.strftime("%Y-%m"), freq="M"):
+        tage = [d.strftime("%Y-%m-%d") for d in pd.date_range(m.start_time, min(m.end_time.normalize(), jetzt - pd.Timedelta(days=1)), freq="D")]
+        if not tage:
+            continue
+        voll = m.end_time.normalize() < jetzt - pd.Timedelta(days=1)
+        pfad = krypto._c(f"oi_{sym}_{m}.pkl")
+        if voll and os.path.exists(pfad):
+            teile.append(pd.read_pickle(pfad))
+            continue
+        with ThreadPoolExecutor(8) as ex:
+            serien = list(ex.map(lambda t: _oi_tag(sym, t), tage))
+        if any(x is None for x in serien):
+            voll = False                                   # Netzfehler: nicht dauerhaft speichern
+        serien = [x for x in serien if x is not None and len(x)]
+        if not serien:
+            continue
+        st = pd.concat(serien).sort_index().resample("1h").last()
+        if voll:
+            st.to_pickle(pfad)
+        teile.append(st)
+    if not teile:
+        return np.full(len(index), np.nan)
+    s = pd.concat(teile).sort_index()
+    s = s[~s.index.duplicated()]
+    if tf != "1h":
+        s = s.resample(tf, origin="epoch").last()
+    return s.reindex(index).ffill(limit=3).to_numpy()
+
+
 def alles(tfs=("4h",)):
     """{tf: {coin: {df, f}}}"""
     D = {}
@@ -77,6 +132,9 @@ def alles(tfs=("4h",)):
         for c in E.COINS:
             k = kerzen(c, tf)
             D[tf][c] = {"df": k, "f": funding(c, k.index, tf) if E.FUNDING else np.zeros(len(k))}
+            if tf in E.OI_TFS:
+                D[tf][c]["oi"] = oi(c, k.index, tf)
+                print(f"  {c} {tf}: Open Interest für {np.isfinite(D[tf][c]['oi']).mean():.0%} der Kerzen")
             print(f"  {c} {tf}: {len(k)} Kerzen {k.index[0]:%Y-%m-%d} bis {k.index[-1]:%Y-%m-%d %H:%M}, Funding-Summe {D[tf][c]['f'].sum() * 100:.1f} %")
     return D
 

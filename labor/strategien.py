@@ -137,6 +137,39 @@ def lsob(D, p):
     return [(int(np.searchsorted(ts, x[8])), 0.01 * x[3]) for x in tr]
 
 
+def _halten_n(sig, n):
+    """Signal (+1/−1/0) n Kerzen lang halten, ein Gegensignal dreht sofort."""
+    z = pd.Series(np.where(sig != 0, sig, np.nan)).ffill(limit=max(0, n - 1)).fillna(0.0).to_numpy()
+    return z
+
+
+def liq_magnet(D, p):
+    """Mehr Short-Liquidationen über dem Kurs als Long-Liquidationen darunter → Kurs wird nach oben „gezogen“ → Long (und umgekehrt)."""
+    import heatmap as HM
+    F = HM.merkmale(D, p["hw"])
+    a, b = F["oben"][p["abstand"]], F["unten"][p["abstand"]]
+    summe = a + b
+    with np.errstate(invalid="ignore", divide="ignore"):
+        imb = np.where(summe > 0, (a - b) / summe, 0.0)
+    sig = np.where(imb > p["schwelle"], 1.0, np.where(imb < -p["schwelle"], -1.0, 0.0))
+    sig[~np.isfinite(F["oi"])] = 0.0
+    return _halten_n(sig, p["halten"])
+
+
+def liq_sweep(D, p):
+    """Großer Sweep (in einer Kerze abgeräumte Liquidationen, gemessen am Open Interest): danach Umkehr bzw. Fortsetzung handeln."""
+    import heatmap as HM
+    F = HM.merkmale(D, p["hw"])
+    oi = F["oi"]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        auf = np.where(oi > 0, F["su"] / oi, 0.0)
+        ab = np.where(oi > 0, F["sd"] / oi, 0.0)
+    auf, ab = np.nan_to_num(auf), np.nan_to_num(ab)
+    r = -1.0 if p["richtung"] == "umkehr" else 1.0
+    sig = np.where(auf > p["schwelle"], r, 0.0) + np.where(ab > p["schwelle"], -r, 0.0)
+    return _halten_n(np.sign(sig), p["halten"])
+
+
 IDEEN = {
     "sma": {"name": "Kurs über Durchschnitt (SMA)", "fn": sma,
             "regel": "Long, solange der Schlusskurs über dem gleitenden Durchschnitt liegt – sonst flach bzw. short.",
@@ -170,6 +203,14 @@ IDEEN = {
                   "regel": "Long in einem bestimmten 4-Stunden-Fenster (UTC), optional Short in einem anderen.",
                   "verlierer": "Liquiditätsmuster: wer zu bestimmten Börsenzeiten regelmäßig kaufen oder verkaufen muss (z. B. Fonds-Zuflüsse zur US-Eröffnung).",
                   "grid": {"long": [0, 1, 2, 3, 4, 5], "short": [None, 0, 1, 2, 3, 4, 5]}},
+    "liq_magnet": {"name": "Liquidations-Magnet (Heatmap)", "fn": liq_magnet, "tf": "1h", "oi": True, "perm": 300, "perm4": 100,
+                   "regel": "Eigene Liquidations-Heatmap aus dem Binance-Open-Interest: Liegen deutlich mehr Short-Liquidationen über dem Kurs als Long-Liquidationen darunter (innerhalb eines Abstands), Long für n Stunden – umgekehrt Short.",
+                   "verlierer": "Überhebelte Trader, deren Liquidationen sich an einem Preis ballen: Market Maker und große Händler laufen diese Zonen gezielt an, weil dort garantierte Gegenaufträge warten.",
+                   "grid": {"hw": [72, 240], "abstand": [0.03, 0.06, 0.10], "schwelle": [0.3, 0.6], "halten": [6, 24]}},
+    "liq_sweep": {"name": "Liquidations-Sweep (Heatmap)", "fn": liq_sweep, "tf": "1h", "oi": True, "perm": 300, "perm4": 100,
+                  "regel": "Wird in einer Stunde viel geschätzte Liquidation abgeräumt (Anteil am Open Interest über der Schwelle), danach n Stunden gegen die Bewegung (Umkehr) bzw. mit ihr (Fortsetzung).",
+                  "verlierer": "Zwangsverkäufe und -käufe liquidierter Trader: Sie drücken den Kurs kurz über das faire Maß hinaus (Umkehr) oder lösen Kettenreaktionen aus (Fortsetzung).",
+                  "grid": {"hw": [72, 240], "schwelle": [0.001, 0.003, 0.01], "halten": [4, 12, 24], "richtung": ["umkehr", "folgen"]}},
     "lsob": {"name": "LSOB · Liquidity Sweep Orderblock", "fn": lsob, "art": "trades", "tf": "1h", "perm": 300, "perm4": 100,
              "regel": "Sweep eines Swing-Hochs/-Tiefs, Reaktionskerze(n), Orderblock-Box, Retest mit Ablehnungskerze → Einstieg, Stopp hinter dem Docht, festes Ziel (Bootcamp Tag 7). 1 % Risiko je Trade.",
              "verlierer": "Händler, deren Stopps hinter offensichtlichen Hochs/Tiefs liegen und beim Sweep ausgelöst werden.",

@@ -58,9 +58,12 @@ def push(text, titel, dringend=False):
         pass
 
 
-def arrays(df, f, tf="4h"):
-    return {"o": df["o"].to_numpy(float), "h": df["h"].to_numpy(float), "l": df["l"].to_numpy(float), "c": df["c"].to_numpy(float),
-            "f": np.asarray(f, float), "stunde": df.index.hour.to_numpy(), "t": df.index, "bars_tag": {"1h": 24, "4h": 6}[tf]}
+def arrays(df, f, tf="4h", oi=None):
+    A = {"o": df["o"].to_numpy(float), "h": df["h"].to_numpy(float), "l": df["l"].to_numpy(float), "c": df["c"].to_numpy(float),
+         "f": np.asarray(f, float), "stunde": df.index.hour.to_numpy(), "t": df.index, "bars_tag": {"1h": 24, "4h": 6}[tf]}
+    if oi is not None:
+        A["oi"] = np.asarray(oi, float)
+    return A
 
 
 def tf_von(iid):
@@ -93,6 +96,7 @@ def papier_aktualisieren(J, DS, prot):
         if D is None:
             continue
         trade_idee = ST.IDEEN[P["idee"]].get("art") == "trades"
+        pos = None
         ks, R, W = ST.matrix(D, P["idee"])
         start = int(np.searchsorted(D["t"].values, np.datetime64(pd.Timestamp(P["start"], unit="ms"))))
         if start >= len(D["c"]) - 1:
@@ -118,7 +122,15 @@ def papier_aktualisieren(J, DS, prot):
                          "daten_bis": str(D["t"][-1])[:16]}
             P["param"] = ks[wahl[-1][1]] if wahl else P.get("param")
         # Signal jetzt: aktuelle Einstellung auf den neuesten Hyperliquid-Kerzen
+        # (Heatmap-Ideen brauchen das Binance-Open-Interest -> letzte abgeschlossene Binance-Kerze)
         try:
+            if ST.IDEEN[P["idee"]].get("oi"):
+                if trade_idee:
+                    raise ValueError
+                P["kurs_jetzt"] = float(D["c"][-1])
+                P["kerze_jetzt"] = str(D["t"][-1])[:16]
+                raise LookupError
+
             hl = daten.hyperliquid(P["coin"], tf=tf)
             H = arrays(hl, np.zeros(len(hl)), tf)
             if trade_idee:
@@ -126,6 +138,8 @@ def papier_aktualisieren(J, DS, prot):
             jetzt = int(ST.IDEEN[P["idee"]]["fn"](H, P["param"])[-1])
             P["kurs_jetzt"] = float(hl["c"].iloc[-1])
             P["kerze_jetzt"] = str(hl.index[-1])[:16]
+        except LookupError:
+            jetzt = int(pos[-1]) if pos is not None else (P.get("pos_jetzt") or 0)
         except ValueError:
             jetzt = P.get("pos_jetzt") or 0
         except Exception as ex:
@@ -170,7 +184,7 @@ def main():
     print("Daten laden …")
     tfs = sorted({tf_von(i) for i in ST.IDEEN})
     roh = daten.alles(tfs)
-    DS = {tf: {c: arrays(v["df"], v["f"], tf) for c, v in roh[tf].items()} for tf in tfs}
+    DS = {tf: {c: arrays(v["df"], v["f"], tf, v.get("oi")) for c, v in roh[tf].items()} for tf in tfs}
     K15 = J.setdefault("k15", {"m": [], "cursor": None})
     try:
         neu = PM15.laden(K15, 900)
@@ -197,6 +211,11 @@ def main():
                     f"{sum(1 for x in erg if x['stufe'] >= 2)} über Stufe 2, {sum(1 for x in erg if x['stufe'] >= 3)} über Stufe 3, {n4} bestanden")
         befoerdern(J, erg, prot)
     papier_aktualisieren(J, DS, prot)
+    try:   # aktuelle Modell-Heatmap je Coin (für die Anzeige im Smart-Money-Radar, Reiter Liquidationen)
+        import heatmap as HM
+        J["heatmap"] = {c: HM.karte(D, 240) for c, D in DS.get("1h", {}).items() if "oi" in D}
+    except Exception as ex:
+        prot.append(f"Heatmap-Karte: {type(ex).__name__}")
     stand = int(time.time() * 1000)
     J["stand"] = stand
     J["protokoll"] = ([{"zeit": stand, "text": p} for p in prot] + J.get("protokoll", []))[:80]
