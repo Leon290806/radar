@@ -5,18 +5,12 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - run: git fetch -q origin main && git checkout origin/main -- speicher/kanaele.enc schutz.py kanaele
+      - run: git fetch -q origin main && git checkout origin/main -- speicher/kanaele_ergebnis.enc schutz.py
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install cryptography numpy requests
-      - uses: actions/cache/restore@v4
-        with:
-          path: cache/kanaele
-          key: kanaele-probe-${{ github.run_id }}
-          restore-keys: kanaele-
+      - run: pip install cryptography
       - run: python -u probe_pm.py
         env:
           RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
