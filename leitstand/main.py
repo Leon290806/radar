@@ -38,6 +38,7 @@ RADARE = [
     {"id": "kanaele", "name": "Signal-Kanäle", "wf": "kanaele.yml", "link": "smart/#kanaele", "max_h": 4, "journal": "kanaele_ergebnis.enc", "takt": "stündlich"},
     {"id": "meme", "name": "Memecoin-Test", "wf": "memecoin.yml", "link": "smart/#meme", "max_h": 8, "journal": "memecoin_ergebnis.enc", "takt": "durchgehend (Läufe à 6 Std.)"},
     {"id": "liq", "name": "Liquidationskarte", "wf": "liqkarte.yml", "link": "smart/#liq", "max_h": 3, "journal": "liqkarte.enc", "takt": "stündlich"},
+    {"id": "stable", "name": "Stablecoins", "wf": "stable.yml", "link": "smart/#stable", "max_h": 3, "journal": "stable.enc", "takt": "stündlich"},
     {"id": "lsob", "name": "LSOB-Studie", "wf": "lsob.yml", "link": "", "max_h": 28, "takt": "täglich 6:47"},
     {"id": "sicherung", "name": "Datensicherung", "wf": "sicherung.yml", "link": "", "max_h": 28, "takt": "täglich 4:17"},
 ]
@@ -219,6 +220,13 @@ def liq(J):
     return z, a, J.get("stand")
 
 
+def stable(J):
+    L = J.get("live") or {}
+    z = [[n, f"{(v.get('abw') or 0) * 100:+.2f} %"] for n, v in sorted(L.items(), key=lambda x: x[1].get("abw") or 0)[:3]]
+    a = [["mittel", f"Stablecoin {n} {(v.get('abw') or 0) * 100:+.2f} % vom Sollwert"] for n, v in L.items() if abs(v.get("abw") or 0) >= 0.01]
+    return z, a, J.get("stand")
+
+
 def sicherung():
     try:
         rel = gh("releases/tags/datensicherung")
@@ -230,7 +238,7 @@ def sicherung():
     return z, [], None, liste[:60]
 
 
-AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme, "liq": liq}
+AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme, "liq": liq, "stable": stable}
 
 
 def main():

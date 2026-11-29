@@ -48,7 +48,7 @@ function vergleichsReihen() {
 }
 
 /* ---------- Kopf ---------- */
-const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
+const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["stable", "Stablecoins", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
   ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Konsens-Trades", zu.length || null], ["methode", "Methode", null]];
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
@@ -884,6 +884,66 @@ RENDER.liq = function (el) {
     <div id="liq-inhalt"></div>`;
   $$("#liq-coins button", el).forEach(b => b.addEventListener("click", () => { coin = b.dataset.c; zeige(); }));
   zeige();
+};
+
+/* ---------- Stablecoins: Abweichung vom Sollwert ---------- */
+RENDER.stable = function (el) {
+  const X = D.stable;
+  if (!X || !X.live) { el.innerHTML = '<div class="leer">Die Stablecoin-Prüfung läuft gerade zum ersten Mal.</div>'; return; }
+  const R = X.rueckblick || {}, P = X.papier || {}, rg = R.regel || {};
+  const ab = a => ok(a) ? (a > 0 ? "+" : "") + zahl(a * 100, 2) + " %" : "–";
+  const grp = { gedeckt: "nur gedeckte Stablecoins", ohne_ust: "alle außer UST", alle: "alle inkl. UST" };
+  let g = lies("stable_grp", "gedeckt");
+  const haupt = (R.raster || []).find(r => r.x === rg.einstieg && r.y === rg.ausstieg && r.max_tage === rg.max_tage) || {};
+  const jahre = R.jahre || 1;
+  function inhalt() {
+    merke("stable_grp", g);
+    const h = haupt[g] || {};
+    const L = Object.entries(X.live).sort((a, b) => (a[1].abw ?? 0) - (b[1].abw ?? 0));
+    $("#st-inhalt", el).innerHTML = `
+    <div class="card" style="margin-bottom:16px;border:2px solid var(--line)"><div class="ch"><div><h3 class="ct">Stand jetzt</h3></div></div>
+      <p style="margin:0">Regel: kaufen ab ${pct(rg.einstieg || 0, 1, false)} unter dem Sollwert, verkaufen ab ${pct(rg.ausstieg || 0, 1, false)} darunter, spätestens nach ${esc(rg.max_tage)} Tagen. Seit 2020 (${zahl(jahre, 1)} Jahre, ${grp[g]}): <b>${zahl(h.n || 0)} Trades, ${ok(h.quote) ? pct(h.quote, 0, false) : "–"} im Plus, zusammen ${ok(h.summe) ? pct(h.summe, 1) : "–"}</b>, schlechtester Trade ${ok(h.schlechtester) ? pct(h.schlechtester, 1) : "–"}.
+      ${g === "alle" ? "Ein einziger Totalausfall (UST, Mai 2022) frisst fast alle Gewinne." : "Das Risiko ist der eine Stablecoin, der nicht zurückkommt – so wie UST im Mai 2022 (−75 % in diesem Test)."}</p></div>
+    <div class="grid">
+      <div class="card c6"><div class="ch"><div><h3 class="ct">Jetzt: Abweichung vom Sollwert</h3><div class="cs">${esc(zeit(X.stand))} · CoinGecko, wo vorhanden Kraken</div></div></div>
+        <div class="tw"><table class="tbl"><thead><tr><th class="l">Stablecoin</th><th>Kurs</th><th>Abweichung</th><th class="l">Papier</th></tr></thead><tbody>
+        ${L.map(([n, v]) => { const o = (P.offen || {})[n]; return `<tr><td class="l"><b>${esc(n)}</b> <span class="mute klein">${esc(v.waehrung)}</span></td><td>${zahl(v.kraken || v.preis, 4)}</td><td class="${Math.abs(v.abw || 0) >= rg.einstieg ? "neg" : ""}"><b>${ab(v.abw)}</b></td><td class="l">${o ? `gekauft ${esc(zeit(o.ts))} zu ${zahl(o.ein, 4)}` : ""}</td></tr>`; }).join("")}
+        </tbody></table></div></div>
+      <div class="card c6"><div class="ch"><div><h3 class="ct">Papier-Test ab ${P.start ? esc(datum(P.start)) : "–"}</h3><div class="cs">gleiche Regel, stündlich, Push bei jedem Kauf und Verkauf</div></div></div>
+        <div class="tw"><table class="tbl"><tbody><tr><td class="l">offen</td><td>${zahl(Object.keys(P.offen || {}).length)}</td><td class="l">abgeschlossen</td><td>${zahl((P.trades || []).length)}</td><td class="l">Summe</td><td class="${kl(P.summe)}"><b>${pct(P.summe || 0, 2)}</b></td></tr></tbody></table></div>
+        ${(P.trades || []).length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Coin</th><th>gekauft</th><th>verkauft</th><th>Ergebnis</th></tr></thead><tbody>${P.trades.slice().reverse().slice(0, 12).map(t => `<tr><td class="l">${esc(t.coin)}</td><td>${zahl(t.ein, 4)} <span class="mute klein">${esc(datum(t.ein_ts))}</span></td><td>${zahl(t.aus, 4)}</td><td class="${kl(t.r)}">${pct(t.r, 2)}</td></tr>`).join("")}</tbody></table></div>` : '<div class="leer klein">Noch keine abgeschlossenen Papier-Trades.</div>'}</div>
+    </div>
+    <div class="grid">
+      <div class="card c6"><div class="ch"><div><h3 class="ct">Rückblick: alle Einstellungen</h3><div class="cs">${grp[g]} · Summe der Trade-Ergebnisse seit 2020, nach Kosten</div></div></div>
+        <div class="tw"><table class="tbl"><thead><tr><th class="l">Kauf ab</th><th>Halten max.</th><th>Trades</th><th>im Plus</th><th>Summe</th><th>schlechtester</th><th>bis 06/2023</th><th>ab 07/2023</th></tr></thead><tbody>
+        ${(R.raster || []).filter(r => r.y === 0.001).map(r => { const s = r[g] || {}; return `<tr${r === haupt ? ' class="hl"' : ""}><td class="l">−${pct(r.x, 1, false)}</td><td>${r.max_tage} Tage</td><td>${zahl(s.n || 0)}</td><td>${s.n ? pct(s.quote, 0, false) : "–"}</td><td class="${kl(s.summe)}"><b>${s.n ? pct(s.summe, 1) : "–"}</b></td><td class="${kl(s.schlechtester)}">${s.n ? pct(s.schlechtester, 1) : "–"}</td><td class="${kl((r.bis_2023 || {}).summe)}">${ok((r.bis_2023 || {}).summe) ? pct(r.bis_2023.summe, 1) : "–"}</td><td class="${kl((r.ab_2023 || {}).summe)}">${ok((r.ab_2023 || {}).summe) ? pct(r.ab_2023.summe, 1) : "–"}</td></tr>`; }).join("")}
+        </tbody></table></div><p class="fuss">„bis 06/2023“ und „ab 07/2023“ gelten für alle Coins inkl. UST.</p></div>
+      <div class="card c6"><div class="ch"><div><h3 class="ct">Mit Hebel?</h3><div class="cs">gleiche Trades, ${grp[g]}</div></div></div>
+        <div class="tw"><table class="tbl"><thead><tr><th class="l">Hebel</th><th>Summe</th><th>Totalverluste</th></tr></thead><tbody>
+        ${[1, 3, 10].map(L => { const x = h["x" + L] || {}; return `<tr><td class="l">${L}x</td><td class="${kl(x.summe)}"><b>${ok(x.summe) ? pct(x.summe, 0) : "–"}</b></td><td class="${x.totalverluste ? "neg" : ""}">${zahl(x.totalverluste || 0)}</td></tr>`; }).join("")}
+        </tbody></table></div>
+        <p class="klein" style="margin:8px 0 0">Ein Totalverlust heißt: Der Kurs fiel nach dem Kauf so weit, dass die gehebelte Position liquidiert worden wäre (bei 10x reichen −10 %). Beim USDC-Absturz im März 2023 (Tiefstkurs 0,88) wäre jeder mit 10x ab 0,995 liquidiert worden, bevor der Kurs zurückkam.</p></div>
+    </div>
+    <div class="grid">
+      <div class="card c6"><div class="ch"><div><h3 class="ct">Größte Gewinner und Verlierer</h3><div class="cs">Regel oben, alle Coins</div></div></div>
+        <div class="tw"><table class="tbl"><thead><tr><th class="l">Coin</th><th>gekauft</th><th>Kurs</th><th>verkauft</th><th>Dauer</th><th>Ergebnis</th></tr></thead><tbody>
+        ${(R.groesste || []).slice().sort((a, b) => b.r - a.r).map(t => `<tr><td class="l"><b>${esc(t.coin)}</b></td><td>${esc(datum(t.ein_ts))}</td><td>${zahl(t.ein, 4)}</td><td>${zahl(t.aus, 4)}</td><td>${dauer(t.std * 36e5)}</td><td class="${kl(t.r)}"><b>${pct(t.r, 1)}</b></td></tr>`).join("")}
+        </tbody></table></div></div>
+      <div class="card c6"><div class="ch"><div><h3 class="ct">Tiefster Kurs je Stablecoin</h3><div class="cs">Stunden-Schlusskurse auf Binance</div></div></div>
+        <div class="tw"><table class="tbl"><thead><tr><th class="l">Coin</th><th>tiefster Kurs</th><th>wann</th><th>Zeit unter 0,995</th></tr></thead><tbody>
+        ${Object.entries(R.tiefst || {}).sort((a, b) => a[1].min - b[1].min).map(([n, v]) => `<tr><td class="l"><b>${esc(n)}</b>${(R.gedeckt || []).includes(n) ? "" : ' <span class="badge b-warn">nicht gedeckt</span>'}</td><td class="${v.min < 0.98 ? "neg" : ""}">${zahl(v.min, 4)}</td><td>${esc(datum(v.wann))}</td><td>${pct(v.unter_0995, 2, false)}</td></tr>`).join("")}
+        </tbody></table></div></div>
+    </div>
+    <p class="fuss">Rückblick: Binance-Stundenkerzen seit 2020, gemessen gegen USDT (Euro-Stablecoins gegen EUR/USDT). Gekauft und verkauft wird zum Stunden-Schlusskurs, kurze Ausschläge innerhalb der Stunde werden also nicht mitgenommen. Kosten 0,05 % je Seite. Die Summe zählt jeden Trade mit vollem Einsatz; gleichzeitige Trades (z. B. USDC, USDP und BUSD im März 2023) bräuchten in Wirklichkeit geteiltes Kapital. „Gedeckt“: Stablecoins mit Bankguthaben oder Staatsanleihen als Deckung; UST (Algorithmus), USDe (Derivate) und AEUR (sehr dünn gehandelt) gehören nicht dazu. Leerverkäufe über dem Sollwert wären rechnerisch ebenfalls im Plus gewesen (${(R.short || []).filter(s => s.x === 0.005).map(s => zahl(s.n) + " Trades, " + pct(s.summe, 0)).join("")} bei +0,5 %), brauchen aber geliehene Coins. Für Nutzer in der EU ist USDT auf regulierten Börsen seit 2025 kaum noch handelbar (MiCA) – praktisch umsetzbar wären vor allem USDC- und EURC-Paare.</p>`;
+    $$("#st-grp button", el).forEach(b => b.classList.toggle("an", b.dataset.g === g));
+  }
+  el.innerHTML = `<div class="h-held" style="margin-bottom:16px"><div><div class="h-datum">Live stündlich · Rückblick täglich · nur Analyse, keine Orders</div>
+      <h2 class="h-titel">Stablecoins unter dem Sollwert kaufen?</h2>
+      <p class="h-unter">Stablecoins sollen 1 $ bzw. 1 € wert sein. Fallen sie darunter, kommen sie fast immer zurück – fast. Hier wird gemessen, was Kaufen unter dem Sollwert und Verkaufen bei der Rückkehr seit 2020 gebracht hätte, und es läuft ab jetzt als Papier-Test mit Push-Nachricht weiter.</p></div></div>
+    <div class="seg unterreiter" id="st-grp" style="margin-bottom:16px">${Object.entries(grp).map(([k, t]) => `<button data-g="${k}">${t}</button>`).join("")}</div>
+    <div id="st-inhalt"></div>`;
+  $$("#st-grp button", el).forEach(b => b.addEventListener("click", () => { g = b.dataset.g; inhalt(); }));
+  inhalt();
 };
 
 const start = (location.hash || "").slice(1);

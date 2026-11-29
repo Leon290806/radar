@@ -47,8 +47,10 @@ MAX_TAGE = [30, 180]
 HEBEL = [1, 3, 10]
 LIVE = {"USDT": ("tether", "USD"), "USDC": ("usd-coin", "USD"), "USD1": ("usd1-wlfi", "USD"), "FDUSD": ("first-digital-usd", "USD"),
         "USDe": ("ethena-usde", "USD"), "DAI": ("dai", "USD"), "PYUSD": ("paypal-usd", "USD"), "TUSD": ("true-usd", "USD"),
-        "RLUSD": ("ripple-usd", "USD"), "EURC": ("euro-coin", "EUR"), "EURI": ("eurite", "EUR"), "EURS": ("stasis-eurs", "EUR")}
-PAPIER = {"einstieg": 0.005, "ausstieg": 0.001, "max_tage": 30}
+        "RLUSD": ("ripple-usd", "USD"), "EURC": ("euro-coin", "EUR"), "EURI": ("eurite", "EUR")}
+PAPIER = {"einstieg": 0.005, "ausstieg": 0.001, "max_tage": 180}
+# durch Bankguthaben/Staatsanleihen gedeckt (keine Algorithmus- oder Derivate-Konstruktion)
+GEDECKT = {"USDC", "BUSD", "TUSD", "USDP", "FDUSD", "USD1", "XUSD", "RLUSD", "EURI", "USDT", "PYUSD", "EURC"}
 
 
 def jetzt_ms():
@@ -180,7 +182,7 @@ def rueckblick():
     for x in EINSTIEG:
         for y in AUSSTIEG:
             for mt in MAX_TAGE:
-                alle, ohne_ust, haelfte = [], [], {"a": [], "b": []}
+                alle, ohne_ust, gedeckt, haelfte = [], [], [], {"a": [], "b": []}
                 for name, (ts, px) in R.items():
                     tr = handeln(ts, px, x, y, mt)
                     for t in tr:
@@ -188,12 +190,18 @@ def rueckblick():
                     alle += tr
                     if name != "UST":
                         ohne_ust += tr
+                    if name in GEDECKT:
+                        gedeckt += tr
                 for t in alle:
                     haelfte["a" if t["ein_ts"] < 1_688_169_600_000 else "b"].append(t)   # bis / ab Juli 2023
-                raster.append({"x": x, "y": y, "max_tage": mt, "alle": statistik(alle), "ohne_ust": statistik(ohne_ust),
+                raster.append({"x": x, "y": y, "max_tage": mt, "alle": statistik(alle), "ohne_ust": statistik(ohne_ust), "gedeckt": statistik(gedeckt),
                                "bis_2023": statistik(haelfte["a"]), "ab_2023": statistik(haelfte["b"])})
                 if (x, y, mt) == (PAPIER["einstieg"], PAPIER["ausstieg"], PAPIER["max_tage"]):
                     ereignisse = sorted(alle, key=lambda t: t["r"])
+                    kurve, summe = [], 0.0
+                    for t in sorted(gedeckt, key=lambda t: t["aus_ts"]):
+                        summe += t["r"]
+                        kurve.append([t["aus_ts"], round(summe, 4)])
                     for name in R:
                         je_coin[name] = statistik([t for t in alle if t["coin"] == name])
     # Theorie: Leerverkauf über dem Sollwert
@@ -206,7 +214,9 @@ def rueckblick():
     # tiefste Stände je Coin (Schlusskurs)
     tiefst = {n: {"min": round(float(px.min()), 4), "wann": int(ts[int(np.argmin(px))]), "von": int(ts[0]), "bis": int(ts[-1]),
                   "unter_0995": round(float((px < 0.995).mean()), 4)} for n, (ts, px) in R.items()}
-    return {"raster": raster, "je_coin": je_coin, "groesste": ereignisse[:8] + ereignisse[-8:], "short": short, "tiefst": tiefst,
+    jahre = max(0.5, (jetzt_ms() - min(int(ts[0]) for ts, _ in R.values())) / 3.156e10)
+    return {"raster": raster, "je_coin": je_coin, "groesste": ereignisse[:8] + ereignisse[-8:], "short": short, "tiefst": tiefst, "kurve": kurve,
+            "jahre": round(jahre, 1), "gedeckt": sorted(GEDECKT),
             "regel": PAPIER, "stand": jetzt_ms()}
 
 
@@ -273,7 +283,8 @@ def main():
     import schutz
     J = schutz.journal_laden(JOURNAL, PASSWORT) if os.path.exists(JOURNAL) and PASSWORT else (json.load(open(JOURNAL)) if os.path.exists(JOURNAL) else {})
     ts = jetzt_ms()
-    if "--rueckblick" in sys.argv or ts - (J.get("rueckblick") or {}).get("stand", 0) > 20 * 3_600_000:
+    rb = J.get("rueckblick") or {}
+    if "--rueckblick" in sys.argv or ts - rb.get("stand", 0) > 20 * 3_600_000 or "kurve" not in rb or rb.get("regel") != PAPIER:
         t0 = time.time()
         J["rueckblick"] = rueckblick()
         print(f"Rückblick neu gerechnet in {time.time() - t0:.0f} s")
