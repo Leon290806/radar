@@ -182,9 +182,14 @@ def cluster(pos, preis, abstand=0.10, schritt=0.005, nmin=1):
     def stufe(i, lang):
         lo, hi = preis * (1 + (i - 1.5) * schritt), preis * (1 + (i + 1.5) * schritt)
         return sum(p["wert"] for p in pos if (p["szi"] > 0) == lang and lo <= p["liq"] < hi)
+    def mitte(i, lang):   # wertgewichteter Liquidationspreis im Cluster
+        lo, hi = preis * (1 + (i - 1.5) * schritt), preis * (1 + (i + 1.5) * schritt)
+        ps = [(p["liq"], p["wert"]) for p in pos if (p["szi"] > 0) == lang and lo <= p["liq"] < hi]
+        w = sum(x[1] for x in ps)
+        return sum(x[0] * x[1] for x in ps) / w if w else preis * (1 + i * schritt)
     oben = max(((stufe(i, False), i) for i in range(nmin + 1, n + 1)), default=(0, 0))
     unten = max(((stufe(-i, True), -i) for i in range(nmin + 1, n + 1)), default=(0, 0))
-    return {"oben": [round(oben[0]), round(preis * (1 + oben[1] * schritt), 6)], "unten": [round(unten[0]), round(preis * (1 + unten[1] * schritt), 6)]}
+    return {"oben": [round(oben[0]), round(mitte(oben[1], False), 6)], "unten": [round(unten[0]), round(mitte(unten[1], True), 6)]}
 
 
 def kerzen_seit(coin, seit_ms):
