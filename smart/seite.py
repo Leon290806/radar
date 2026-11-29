@@ -144,7 +144,7 @@ def stable_daten():
         print("Stablecoin-Daten nicht lesbar:", type(ex).__name__)
         return None
     v = J.get("verlauf") or []
-    return {"stand": J.get("stand"), "live": J.get("live"), "papier": J.get("papier"), "rueckblick": J.get("rueckblick"),
+    return {"stand": J.get("stand"), "live": J.get("live"), "papier": J.get("papier"), "papier_limit": J.get("papier_limit"), "rueckblick": J.get("rueckblick"),
             "verlauf": v[::max(1, len(v) // 400)], "namen": J.get("live_namen")}
 
 

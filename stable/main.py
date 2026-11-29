@@ -365,6 +365,39 @@ def papier(J, L, ts):
     P["trades"] = P["trades"][-300:]
 
 
+KRAKEN_PAARE = {"USDT": "USDTUSD", "USDC": "USDCUSD", "PYUSD": "PYUSDUSD", "RLUSD": "RLUSDUSD", "USD1": "USD1USD", "EURC": "EURCEUR"}
+GEBOTE = [0.99, 0.98]
+
+
+def papier_limit(J, ts):
+    """Papier-Test „liegende Kauf-Order“: Stundenkerzen von Kraken (echter USD/EUR-Markt) prüfen, ob das Tief mindestens
+    0,3 % unter dem Gebot lag; verkauft wird, sobald ein Stundenschluss wieder über 0,999 liegt."""
+    P = J.setdefault("papier_limit", {"start": ts, "offen": {}, "trades": [], "summe": {}, "geprueft": {}})
+    for name, paar in KRAKEN_PAARE.items():
+        seit = P["geprueft"].get(name, ts - 2 * 3_600_000)
+        try:
+            d = S.get("https://api.kraken.com/0/public/OHLC", params={"pair": paar, "interval": 60, "since": int(seit / 1000) - 3600}, timeout=20).json()
+            kerzen = [k for k in next(iter(v for kk, v in (d.get("result") or {}).items() if kk != "last"), []) if int(k[0]) * 1000 >= seit]
+        except Exception:
+            continue
+        kerzen = kerzen[:-1]                          # letzte Kerze läuft noch
+        for k in kerzen:
+            t, tief, schluss = int(k[0]) * 1000, float(k[3]), float(k[4])
+            for g in GEBOTE:
+                key = f"{name}|{g}"
+                o = P["offen"].get(key)
+                if o is None and tief <= g - DURCH:
+                    P["offen"][key] = o = {"coin": name, "gebot": g, "ts": t, "ein": g}
+                    push(f"{name} fiel auf {tief:.4f} – liegende Papier-Kauf-Order bei {g} gefüllt (nur Simulation).", "Stablecoin-Blitzabsturz")
+                if o and schluss >= 0.999 and t >= o["ts"]:
+                    r = schluss / o["ein"] - 1 - 2 * KOSTEN
+                    P["trades"].append({**o, "aus_ts": t, "aus": schluss, "r": round(r, 5)})
+                    P["summe"][str(g)] = round(P["summe"].get(str(g), 0.0) + r, 6)
+                    del P["offen"][key]
+            P["geprueft"][name] = t + 3_600_000
+    P["trades"] = P["trades"][-300:]
+
+
 def push(text, titel):
     if not NTFY:
         return
@@ -385,6 +418,10 @@ def main():
         print(f"Rückblick neu gerechnet in {time.time() - t0:.0f} s")
     L = live()
     papier(J, L, ts)
+    try:
+        papier_limit(J, ts)
+    except Exception as ex:
+        print("Kauf-Order-Test:", type(ex).__name__)
     J["live"] = L
     verlauf = J.setdefault("verlauf", [])
     verlauf.append([ts] + [L.get(n, {}).get("abw") for n in LIVE])
