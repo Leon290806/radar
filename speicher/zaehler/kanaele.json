@@ -1,1 +1,1 @@
-{"tage":{"2026-11-29":{"laeufe":1,"sek":15.0,"hosts":{"telegram.org":[10,0,3507],"data.azbit.com":[1,469947,53112],"data.binance.vision":[14,4836,0]},"analysiert":0}},"letzter_lauf":{"ts":1795991090502,"sek":15.0,"anfragen":25,"bytes":474783,"werte":56619,"hosts":3,"analysiert":0}}
+{"tage":{"2026-11-29":{"laeufe":2,"sek":30.7,"hosts":{"telegram.org":[20,0,7014],"data.azbit.com":[2,939892,106226],"data.binance.vision":[28,9692,0]},"analysiert":0}},"letzter_lauf":{"ts":1795994588977,"sek":15.7,"anfragen":25,"bytes":474801,"werte":56621,"hosts":3,"analysiert":0}}
