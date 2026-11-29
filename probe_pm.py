@@ -1,45 +1,34 @@
-import requests, json, time
-S = requests.Session(); S.headers["User-Agent"] = "Mozilla/5.0 (privater Papier-Test)"; S.headers["Accept"] = "application/json"
-def get(u, **k):
-    try:
-        r = S.get(u, timeout=25, **k); print("URL", r.status_code, u[:110], len(r.content)); return r
-    except Exception as e: print("URL FEHLER", u[:100], type(e).__name__); return None
-r = get("https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=1")
-pools = []
-if r is not None and r.ok:
-    d = r.json()["data"]; print("GT new_pools", len(d))
-    for p in d[:20]:
-        a = p["attributes"]; rel = p["relationships"]
-        pools.append((a["address"], rel["base_token"]["data"]["id"].split("_", 1)[1], rel["dex"]["data"]["id"], a["pool_created_at"], a.get("reserve_in_usd"), a["name"]))
-    for x in pools: print("  ", x)
-    print("Attribute:", list(d[0]["attributes"].keys()))
-r = get("https://api.geckoterminal.com/api/v2/networks/solana/dexes?page=1")
-if r is not None and r.ok: print("DEXE", [x["id"] for x in r.json()["data"]][:40])
-mints = [p[1] for p in pools][:20]
-r = get("https://api.dexscreener.com/tokens/v1/solana/" + ",".join(mints))
-if r is not None and r.ok:
-    d = r.json(); print("DS Paare", len(d))
-    for p in d[:6]: print("  ", p.get("dexId"), p["baseToken"]["symbol"], p.get("liquidity"), p.get("volume"), p.get("txns", {}).get("m5"), p.get("priceChange"), p.get("pairCreatedAt"), p.get("priceUsd"), p.get("marketCap"))
-    if d: print("DS Schlüssel", list(d[0].keys()))
-for u in ["https://api.dexscreener.com/token-profiles/latest/v1", "https://frontend-api-v3.pump.fun/coins?sort=created_timestamp&order=DESC&limit=10&includeNsfw=false",
-          "https://frontend-api.pump.fun/coins?sort=created_timestamp&order=DESC&limit=5", "https://api.mainnet-beta.solana.com"]:
-    r = get(u) if "mainnet" not in u else None
-    if r is not None: print("   ", r.text[:250].replace("\n", " "))
-r = S.post("https://api.mainnet-beta.solana.com", json={"jsonrpc": "2.0", "id": 1, "method": "getSlot"}, timeout=20); print("RPC", r.status_code, r.text[:100])
-# Rugcheck
-for m in mints[:3]:
-    r = get(f"https://api.rugcheck.xyz/v1/tokens/{m}/report")
-    if r is not None and r.ok:
-        d = r.json()
-        print("RC Schlüssel", sorted(d.keys()))
-        print("  mintAuth", d.get("mintAuthority"), "freeze", d.get("freezeAuthority"), "rugged", d.get("rugged"), "score", d.get("score"), d.get("score_normalised"))
-        print("  risks", [(x.get("name"), x.get("level"), x.get("value")) for x in d.get("risks") or []])
-        print("  markets", [(x.get("marketType"), (x.get("lp") or {}).get("lpLockedPct"), (x.get("lp") or {}).get("lpLockedUSD")) for x in (d.get("markets") or [])[:3]])
-        print("  topHolders", [(round(h.get("pct", 0), 2), h.get("insider"), h.get("owner", "")[:6]) for h in (d.get("topHolders") or [])[:12]])
-        print("  creator", d.get("creator"), d.get("creatorBalance"), d.get("creatorTokens"), "insiders", d.get("graphInsidersDetected"), "totalHolders", d.get("totalHolders"), "knownAccounts", list((d.get("knownAccounts") or {}).items())[:3])
-        print("  lockers", list((d.get("lockers") or {}).keys())[:3], "totalLPProviders", d.get("totalLPProviders"), "totalMarketLiquidity", d.get("totalMarketLiquidity"))
-    time.sleep(1)
-r = get(f"https://api.rugcheck.xyz/v1/tokens/{mints[0]}/report/summary")
-if r is not None: print("RC summary", r.text[:600])
-r = get(f"https://api.geckoterminal.com/api/v2/networks/solana/pools/{pools[0][0]}/ohlcv/minute?aggregate=1&limit=5")
-if r is not None: print("GT ohlcv", r.text[:300])
+import requests, zipfile, io, json, time
+S = requests.Session(); S.headers["User-Agent"] = "Mozilla/5.0 (privater Backtest)"
+def z(u):
+    r = S.get(u, timeout=30)
+    if not r.ok: return r.status_code, None
+    f = zipfile.ZipFile(io.BytesIO(r.content)); return 200, f.read(f.namelist()[0]).decode().splitlines()
+for d in ["2020-09-15", "2021-06-01", "2021-12-01", "2022-03-01", "2026-11-27"]:
+    s, L = z(f"https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-{d}.zip")
+    print("METRICS", d, s, (len(L), L[:3]) if L else "")
+s, L = z("https://data.binance.vision/data/futures/um/monthly/metrics/BTCUSDT/BTCUSDT-metrics-2024-01.zip"); print("METRICS monthly", s)
+# Hyperliquid
+r = S.get("https://stats-data.hyperliquid.xyz/Mainnet/leaderboard", timeout=60)
+print("HL leaderboard", r.status_code, len(r.content))
+if r.ok:
+    rows = r.json().get("leaderboardRows", [])
+    print("  Konten", len(rows), "Beispiel", json.dumps(rows[0])[:400] if rows else "")
+    rows.sort(key=lambda x: -float(x.get("accountValue") or 0))
+    print("  größte Kontowerte", [round(float(x["accountValue"])) for x in rows[:10]], "Nr.500:", round(float(rows[499]["accountValue"])) if len(rows) > 500 else "", "Nr.2000:", round(float(rows[1999]["accountValue"])) if len(rows) > 2000 else "")
+    t0 = time.time(); n = 0; liq = []
+    for x in rows[:40]:
+        q = S.post("https://api.hyperliquid.xyz/info", json={"type": "clearinghouseState", "user": x["ethAddress"]}, timeout=20)
+        n += 1
+        for p in (q.json().get("assetPositions") or []):
+            pp = p["position"]
+            if pp["coin"] == "BTC": liq.append((pp["szi"], pp["entryPx"], pp.get("liquidationPx"), pp["positionValue"], pp["leverage"]))
+    print(f"  40 Konten in {time.time() - t0:.1f} s, BTC-Positionen:", liq[:12])
+r = S.post("https://api.hyperliquid.xyz/info", json={"type": "metaAndAssetCtxs"}, timeout=20); 
+if r.ok:
+    m, c = r.json(); i = [a["name"] for a in m["universe"]].index("BTC"); print("HL BTC ctx", c[i])
+# Liquidationen
+r = S.get("https://www.okx.com/api/v5/public/liquidation-orders", params={"instType": "SWAP", "uly": "BTC-USDT", "state": "filled", "limit": 100}, timeout=20)
+print("OKX liq", r.status_code, r.text[:500])
+r = S.get("https://fapi.binance.com/fapi/v1/openInterest", params={"symbol": "BTCUSDT"}, timeout=20); print("Binance fapi", r.status_code, r.text[:150])
+r = S.get("https://api.bybit.com/v5/market/open-interest", params={"category": "linear", "symbol": "BTCUSDT", "intervalTime": "5min"}, timeout=20); print("Bybit", r.status_code)
