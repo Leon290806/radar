@@ -154,10 +154,11 @@ def tages_push(ZD, radare):
         P = json.load(open(pfad))
     except Exception:
         P = {}
-    tag = jetzt.strftime("%Y-%m-%d")
-    if not thema or not ZD or jetzt.hour < 22 or P.get("tag") == tag:
+    berlin = jetzt.astimezone(TZ)
+    tag = berlin.strftime("%Y-%m-%d")
+    if not thema or not ZD or berlin.hour < 20 or P.get("tag") == tag:
         return
-    text = "Heute: " + tages_text(ZD, radare, tag)
+    text = f"Heute bis {berlin:%H:%M} Uhr: " + tages_text(ZD, radare, ZD["heute"])
     try:
         requests.post(f"https://ntfy.sh/{thema}", data=text.encode("utf-8"), timeout=20,
                       headers={"Title": "Radare heute".encode("utf-8"), "Click": BASIS_URL + "leitstand/", "Tags": "satellite"})

@@ -4,6 +4,7 @@ name: Leitstand
 on:
   schedule:
     - cron: "52 */2 * * *"
+    - cron: "2 18,19 * * *"      # Tages-Push um 20 Uhr Berlin (Sommer- und Winterzeit)
   workflow_dispatch:
 
 permissions:
