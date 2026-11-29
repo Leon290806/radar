@@ -184,7 +184,8 @@ def handeln_limit(ts, px, lo, gebot, y, max_tage):
                     j += 1
                 j = min(j, n - 1)
             r = px[j] / ein - 1 - 2 * KOSTEN
-            tief = float(min(lo[i:j + 1].min(), ein) / ein - 1)
+            # Zwischenverlust über Schlusskurse (wie der Mark-Preis, nach dem Börsen liquidieren) – einzelne Fehl-Ticks im Stundentief zählen nicht
+            tief = float(min(px[i:j + 1].min(), ein) / ein - 1)
             trades.append({"ein_ts": int(t0), "aus_ts": int(ts[j]) + (3_600_000 if j == i else 0), "ein": round(float(ein), 5), "aus": round(float(px[j]), 5),
                            "r": round(float(r), 5), "tief": round(tief, 4), "std": max(1, int((ts[j] - t0) / 3_600_000))})
             i = j + 1
