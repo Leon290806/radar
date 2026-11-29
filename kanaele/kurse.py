@@ -75,7 +75,9 @@ def verbinden(teile):
 
 
 def _tag_fertig(tag):
-    return tag + timedelta(days=1) < datetime.now(UTC) - timedelta(hours=3)
+    """Ist der UTC-Tag abgeschlossen (und die Datei damit endgültig)?"""
+    ende = datetime(tag.year, tag.month, tag.day, tzinfo=UTC) + timedelta(days=1)
+    return ende < datetime.now(UTC) - timedelta(hours=3)
 
 
 # ---------- Dukascopy ----------
