@@ -170,6 +170,17 @@ def liq_sweep(D, p):
     return _halten_n(np.sign(sig), p["halten"])
 
 
+def liq_ziel(D, p):
+    """Trades: nur wenn ein Liquidations-Cluster mindestens verh-mal so groß ist wie der auf der Gegenseite.
+    Ziel genau am großen Cluster, Stopp am Gegen-Cluster, spätestens nach 14 Tagen raus. Ergebnis je Trade (volle Position)."""
+    import heatmap as HM
+    po, vo, pu, vu = HM.cluster(D, p["hw"], p["abstand"])
+    bt = D.get("bars_tag", 24)
+    i, r = HM._ziel_trades(np.asarray(D["h"], float), np.asarray(D["l"], float), np.asarray(D["c"], float), po, vo, pu, vu,
+                           float(p["verh"]), 14 * bt, E.KOSTEN)
+    return list(zip(i, r))
+
+
 IDEEN = {
     "sma": {"name": "Kurs über Durchschnitt (SMA)", "fn": sma,
             "regel": "Long, solange der Schlusskurs über dem gleitenden Durchschnitt liegt – sonst flach bzw. short.",
@@ -211,6 +222,10 @@ IDEEN = {
                   "regel": "Wird in einer Stunde viel geschätzte Liquidation abgeräumt (Anteil am Open Interest über der Schwelle), danach n Stunden gegen die Bewegung (Umkehr) bzw. mit ihr (Fortsetzung).",
                   "verlierer": "Zwangsverkäufe und -käufe liquidierter Trader: Sie drücken den Kurs kurz über das faire Maß hinaus (Umkehr) oder lösen Kettenreaktionen aus (Fortsetzung).",
                   "grid": {"hw": [72, 240], "schwelle": [0.001, 0.003, 0.01], "halten": [4, 12, 24], "richtung": ["umkehr", "folgen"]}},
+    "liq_ziel": {"name": "Liquidations-Cluster als Kursziel", "fn": liq_ziel, "art": "trades", "tf": "1h", "oi": True, "perm": 300, "perm4": 100,
+                 "regel": "Ist der größte Liquidations-Cluster auf einer Seite mindestens 2- bis 5-mal so groß wie der auf der anderen (bis 6 bzw. 10 % Abstand): Einstieg in seine Richtung, Ziel genau am Cluster, Stopp am kleineren Gegen-Cluster.",
+                 "verlierer": "Die überhebelten Positionen im großen Cluster: Ihre Zwangsorders sind ein sicherer Abnehmer, den große Händler gezielt ansteuern.",
+                 "grid": {"hw": [72, 240], "abstand": [0.06, 0.10], "verh": [2, 3, 5]}},
     "lsob": {"name": "LSOB · Liquidity Sweep Orderblock", "fn": lsob, "art": "trades", "tf": "1h", "perm": 300, "perm4": 100,
              "regel": "Sweep eines Swing-Hochs/-Tiefs, Reaktionskerze(n), Orderblock-Box, Retest mit Ablehnungskerze → Einstieg, Stopp hinter dem Docht, festes Ziel (Bootcamp Tag 7). 1 % Risiko je Trade.",
              "verlierer": "Händler, deren Stopps hinter offensichtlichen Hochs/Tiefs liegen und beim Sweep ausgelöst werden.",

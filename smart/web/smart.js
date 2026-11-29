@@ -797,7 +797,7 @@ RENDER.liq = function (el) {
   const coins = ["BTC", "ETH", "SOL"];
   const usdK = x => !ok(x) ? "–" : Math.abs(x) >= 1e9 ? zahl(x / 1e9, 2) + " Mrd. $" : Math.abs(x) >= 1e6 ? zahl(x / 1e6, 1) + " Mio. $" : zahl(x / 1e3, 0) + " Tsd. $";
   const regelName = { magnet3: "Magnet ±3 % (12 Std.)", magnet6: "Magnet ±6 % (24 Std.)", magnet10: "Magnet ±10 % (24 Std.)" };
-  const ideeName = { liq_magnet: "Magnet", liq_sweep: "Sweep" };
+  const ideeName = { liq_magnet: "Magnet", liq_sweep: "Sweep", liq_ziel: "Cluster als Ziel" };
   let coin = lies("liq_coin", "BTC");
   function balken(stufen, kurs, spanne, titel) {
     if (!stufen || !stufen.length) return '<div class="leer">keine Daten</div>';
@@ -851,7 +851,16 @@ RENDER.liq = function (el) {
           <div class="tw"><table class="tbl"><thead><tr><th class="l">Regel</th><th>seit</th><th>Ergebnis</th><th>Wechsel</th><th>jetzt</th></tr></thead><tbody>
           ${Object.keys(regelName).map(n => { const x = P[n] || {}; return `<tr><td class="l">${regelName[n]}</td><td>${x.start ? esc(datum(x.start)) : "–"}</td><td class="${kl(x.summe)}"><b>${ok(x.summe) ? pct(x.summe, 2) : "–"}</b></td><td>${zahl(x.wechsel || 0)}</td><td>${ok(x.pos) ? richt(x.pos) : "–"}</td></tr>`; }).join("")}
           </tbody></table></div><div class="chart" id="liq-kurve"></div></div>
-        <div class="card c6"><div class="ch"><div><h3 class="ct">Rückblick im Strategie-Labor</h3><div class="cs">Modell-Heatmap seit 2020, 4 Prüfstufen · ${Q.pruefung_zeit ? esc(datum(Q.pruefung_zeit)) : "läuft noch"}</div></div></div>
+        ${(() => { const Z = (Q.ziel || {})[coin] || {}, o = Z.offen, cl = (K || {}).cluster || {}; const T = (Z.trades || []).slice().reverse();
+          const gew = T.filter(t => t.r > 0).length;
+          return `<div class="card c6"><div class="ch"><div><h3 class="ct">Papier-Test „Cluster als Ziel“ (echte Karte)</h3><div class="cs">Einstieg, wenn ein Cluster ≥ 2x so groß ist wie der Gegen-Cluster · Ziel am Cluster, Stopp am Gegen-Cluster</div></div></div>
+          <p class="klein" style="margin:0 0 8px">Jetzt: größter Cluster darüber ${usdK((cl.oben || [])[0])} bei ${preis((cl.oben || [])[1])}, darunter ${usdK((cl.unten || [])[0])} bei ${preis((cl.unten || [])[1])}.
+          ${o ? `<b>Offener Papier-Trade:</b> ${richt(o.seite)} ab ${preis(o.ein)}, Ziel ${preis(o.ziel)}, Stopp ${preis(o.stopp)} (Cluster ${zahl(o.verh, 1)}x größer).` : "Kein offener Trade."}</p>
+          <div class="tw"><table class="tbl"><tbody><tr><td class="l">abgeschlossen</td><td>${zahl(Z.n || 0)}</td><td class="l">Ziel erreicht</td><td>${T.length ? pct(gew / T.length, 0, false) : "–"}</td><td class="l">Summe</td><td class="${kl(Z.summe)}"><b>${ok(Z.summe) ? pct(Z.summe, 2) : "–"}</b></td></tr></tbody></table></div>
+          ${T.length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Einstieg</th><th class="l">Seite</th><th>Ziel / Stopp</th><th class="l">Ausgang</th><th>Ergebnis</th></tr></thead><tbody>${T.slice(0, 10).map(t => `<tr><td class="l">${esc(zeit(t.ts))}</td><td class="l">${richt(t.seite)}</td><td>${preis(t.ziel)} / ${preis(t.stopp)}</td><td class="l">${esc(t.grund)}</td><td class="${kl(t.r)}">${pct(t.r, 2)}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>`; })()}
+      </div>
+      <div class="grid">
+        <div class="card c12"><div class="ch"><div><h3 class="ct">Rückblick im Strategie-Labor</h3><div class="cs">Modell-Heatmap seit 2020, 4 Prüfstufen · ${Q.pruefung_zeit ? esc(datum(Q.pruefung_zeit)) : "läuft noch"}</div></div></div>
           ${pr.length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Idee</th><th class="l">Coin</th><th>Stufe</th><th>Rückblick PF</th><th>Zufall p</th><th class="l">Ergebnis</th></tr></thead><tbody>
           ${pr.sort((a, b) => (b.stufe - a.stufe)).map(x => `<tr><td class="l">${esc(ideeName[x.idee] || x.idee)}</td><td class="l">${esc(x.coin)}</td><td><b>${x.stufe}</b>/4</td><td>${ok((x.s1 || {}).pf) ? zahl(x.s1.pf, 2) : "–"}<div class="firma">Plateau ${ok((x.s1 || {}).plateau) ? pct(x.s1.plateau, 0, false) : "–"}</div></td><td>${x.s2 ? zahl(x.s2.p, 3) : "–"}</td><td class="l klein">${esc(x.grund || "")}</td></tr>`).join("")}</tbody></table></div>
           <p class="fuss">Details, Raster und Zufallsverteilung im Strategie-Labor unter „Kandidat“.</p>` : '<div class="leer">Die Heatmap-Ideen werden im nächsten Labor-Lauf geprüft.</div>'}</div>

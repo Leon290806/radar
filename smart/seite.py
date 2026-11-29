@@ -122,12 +122,14 @@ def liq_daten():
     for c, regeln in (K.get("papier") or {}).items():
         papier[c] = {n: {"summe": X.get("summe"), "pos": X.get("pos"), "start": X.get("start"), "kurve": duenn(X.get("kurve") or [], 300),
                          "trades": (X.get("trades") or [])[-20:], "wechsel": len(X.get("trades") or [])} for n, X in regeln.items()}
-    pruef = [x for x in ((L.get("pruefung") or {}).get("ergebnisse") or []) if x.get("idee") in ("liq_magnet", "liq_sweep")]
+    pruef = [x for x in ((L.get("pruefung") or {}).get("ergebnisse") or []) if x.get("idee") in ("liq_magnet", "liq_sweep", "liq_ziel")]
     pruef = [{k: x.get(k) for k in ("idee", "coin", "stufe", "grund", "bester")} | {"s1": {k: (x.get("s1") or {}).get(k) for k in ("pf", "plateau", "wechsel")},
              "s2": {"p": (x.get("s2") or {}).get("p")} if x.get("s2") else None, "s3": {k: (x.get("s3") or {}).get(k) for k in ("pf", "rendite", "tage")} if x.get("s3") else None,
              "s4": {"p": (x.get("s4") or {}).get("p")} if x.get("s4") else None} for x in pruef]
     return {"stand": K.get("stand"), "karte": K.get("karte"), "verlauf": {c: duenn(v, 500) for c, v in (K.get("verlauf") or {}).items()},
             "liq_okx": K.get("liq_okx"), "papier": papier, "konten": K.get("konten_n"), "abgefragt": K.get("abgefragt"), "konten_gesamt": K.get("konten_gesamt"),
+            "ziel": {c: {"offen": Z.get("offen"), "summe": Z.get("summe"), "start": Z.get("start"), "trades": (Z.get("trades") or [])[-30:], "n": len(Z.get("trades") or [])}
+                     for c, Z in (K.get("ziel") or {}).items()},
             "modell": L.get("heatmap"), "pruefung": pruef, "pruefung_zeit": (L.get("pruefung") or {}).get("zeit")}
 
 

@@ -176,6 +176,56 @@ def papier(J, coin, ts, preis, nah):
         X.setdefault("start", ts)
 
 
+def cluster(pos, preis, abstand=0.10, schritt=0.005, nmin=1):
+    """Größter Cluster (Stufe + Nachbarn) über dem Kurs (Short-Liquidationen) und darunter (Long-Liquidationen)."""
+    n = int(round(abstand / schritt))
+    def stufe(i, lang):
+        lo, hi = preis * (1 + (i - 1.5) * schritt), preis * (1 + (i + 1.5) * schritt)
+        return sum(p["wert"] for p in pos if (p["szi"] > 0) == lang and lo <= p["liq"] < hi)
+    oben = max(((stufe(i, False), i) for i in range(nmin + 1, n + 1)), default=(0, 0))
+    unten = max(((stufe(-i, True), -i) for i in range(nmin + 1, n + 1)), default=(0, 0))
+    return {"oben": [round(oben[0]), round(preis * (1 + oben[1] * schritt), 6)], "unten": [round(unten[0]), round(preis * (1 + unten[1] * schritt), 6)]}
+
+
+def kerzen_seit(coin, seit_ms):
+    d = hl({"type": "candleSnapshot", "req": {"coin": coin, "interval": "1h", "startTime": int(seit_ms), "endTime": jetzt_ms()}}) or []
+    return [(int(k["t"]), float(k["h"]), float(k["l"]), float(k["c"])) for k in d]
+
+
+def ziel_test(J, coin, ts, preis, cl, verh=2.0):
+    """Papier-Trade „Cluster als Ziel“: Ist ein Cluster mind. 2x so groß wie der Gegen-Cluster, Einstieg in seine Richtung,
+    Ziel am Cluster, Stopp am Gegen-Cluster (Stundenkerzen von Hyperliquid prüfen; trifft eine Kerze beides, zählt der Stopp)."""
+    Z = J.setdefault("ziel", {}).setdefault(coin, {"offen": None, "trades": [], "summe": 0.0, "start": ts, "kurve": []})
+    o = Z["offen"]
+    if o:
+        for t, h, l, c in kerzen_seit(coin, o["geprueft"]):
+            if t < o["geprueft"]:
+                continue
+            treffer = None
+            if o["seite"] == 1:
+                treffer = ("Stopp", o["stopp"]) if l <= o["stopp"] else ("Ziel", o["ziel"]) if h >= o["ziel"] else None
+            else:
+                treffer = ("Stopp", o["stopp"]) if h >= o["stopp"] else ("Ziel", o["ziel"]) if l <= o["ziel"] else None
+            if treffer is None and t - o["ts"] > 14 * 86_400_000:
+                treffer = ("14 Tage", c)
+            if treffer:
+                r = o["seite"] * (treffer[1] / o["ein"] - 1) - 2 * KOSTEN
+                Z["trades"].append({**o, "aus_ts": t, "aus": treffer[1], "grund": treffer[0], "r": round(r, 5)})
+                Z["trades"] = Z["trades"][-300:]
+                Z["summe"] = round(Z["summe"] + r, 6)
+                Z["offen"] = o = None
+                break
+            o["geprueft"] = t + 3_600_000
+    if not Z["offen"]:
+        vo, vu = cl["oben"][0], cl["unten"][0]
+        if vo > 0 and vu > 0 and max(vo, vu) / min(vo, vu) >= verh:
+            seite = 1 if vo > vu else -1
+            Z["offen"] = {"ts": ts, "seite": seite, "ein": preis, "ziel": cl["oben"][1] if seite == 1 else cl["unten"][1],
+                          "stopp": cl["unten"][1] if seite == 1 else cl["oben"][1], "verh": round(max(vo, vu) / min(vo, vu), 2), "geprueft": ts}
+    Z["kurve"].append([ts, round(Z["summe"], 5)])
+    Z["kurve"] = Z["kurve"][-24 * 120:]
+
+
 def laden():
     if not os.path.exists(JOURNAL):
         return {}
@@ -215,6 +265,12 @@ def main():
                         k["nah"]["0.06"]["unten"], k["nah"]["0.06"]["oben"], liq.get(c, {}).get("long"), liq.get(c, {}).get("short")])
         J["verlauf"][c] = verlauf[-24 * 120:]
         papier(J, c, ts, P[c]["preis"], k["nah"])
+        cl = cluster(pos[c], P[c]["preis"])
+        J["karte"][c]["cluster"] = cl
+        try:
+            ziel_test(J, c, ts, P[c]["preis"], cl)
+        except Exception as ex:
+            print("Ziel-Test", c, type(ex).__name__)
     J["liq_okx"] = liq
     J["stand"] = ts
     J["abgefragt"] = ok
