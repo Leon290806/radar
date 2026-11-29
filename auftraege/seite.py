@@ -58,6 +58,8 @@ def daten(J):
         "protokoll": J.get("protokoll", [])[:80], "ergebnis": erg,
         "feedback": sorted(letzte.values(), key=lambda f: f.get("zeit") or "", reverse=True)[:100],
         "konto": konto_daten(J),
+        "auto": {**{k: v for k, v in (J.get("auto") or {}).items() if k not in ("log", "fehler")}, "an_schalter": E.AUTO_BIETEN,
+                 "log": list(reversed((J.get("auto") or {}).get("log") or []))[:25]},
         "heute": J.get("heute") or [],
         "skill_tipps": J.get("skill_tipps") or [],
         "gebote_monat": {"limit": (J.get("konto") or {}).get("gebote_limit") or E.FL_GEBOTE_MONAT, "genutzt": B.gebote_im_monat(J)},

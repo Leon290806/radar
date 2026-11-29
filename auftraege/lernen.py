@@ -43,6 +43,19 @@ def feedback_holen(J):
         if not titel.startswith("[Auftrag]") or it.get("pull_request"):
             continue
         body = (it.get("body") or "") + "\n" + titel
+        m_auto = re.search(r"autopilot\s*(aus|an|stopp|start)", titel.lower())
+        if m_auto:
+            J.setdefault("auto", {"log": []})["aus"] = m_auto.group(1) in ("aus", "stopp")
+            protokoll(J, "Autopilot " + ("ausgeschaltet" if J["auto"]["aus"] else "eingeschaltet") + ".")
+            try:
+                requests.post(f"https://api.github.com/repos/{E.REPO}/issues/{it['number']}/comments", headers=h, timeout=20,
+                              json={"body": "Autopilot " + ("ausgeschaltet – das Radar bietet nicht mehr selbst." if J["auto"]["aus"] else "eingeschaltet.")})
+                requests.patch(f"https://api.github.com/repos/{E.REPO}/issues/{it['number']}", headers=h, timeout=20,
+                               json={"state": "closed", "state_reason": "completed"})
+            except requests.RequestException:
+                pass
+            n += 1
+            continue
         if re.search(r"aktion:\s*bieten", body) and "### " in body:
             bloecke = re.split(r"^### ", it.get("body") or "", flags=re.M)[1:]
             m_n = re.search(r"nicht-interessant:\s*([^\n]+)", it.get("body") or "")

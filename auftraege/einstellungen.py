@@ -177,3 +177,17 @@ FREELANCER_KANDIDATEN = ["code review", "bug fix", "debug python", "unit tests",
                          "csv cleaning", "json conversion", "wordpress fix", "javascript bug", "fastapi", "react component",
                          "chatbot", "invoice", "datev", "technical writing", "product descriptions", "market research",
                          "svg icon", "sql query", "regex", "excel dashboard", "pdf to excel", "openai api", "rag"]
+
+
+# ---- Autopilot: Radar bietet selbst auf freelancer.com (offizielle API, nur mit FREELANCER_TOKEN)
+AUTO_BIETEN = (os.environ.get("AUFTRAG_AUTO") or "an").strip().lower() not in ("aus", "0", "nein", "off", "false")
+AUTO_RESERVE = 5            # so viele Gebote bleiben immer für Leon selbst übrig
+AUTO_MAX_PRO_LAUF = 2       # höchstens so viele Auto-Gebote je Lauf (verteilt sich über den Tag)
+AUTO_MAX_TAG = 12           # harte Obergrenze pro Tag
+AUTO_ABBAU_TAGE = 7         # angesparte Gebote über so viele Tage verteilen (volle Kasse verfällt sonst)
+AUTO_MIN_MACHBAR = 0.7      # Claude muss die Aufgabe gut liefern können (KI-Prüfung)
+AUTO_MIN_CHANCE = 0.06      # geschätzte Gewinnchance
+AUTO_MAX_KONKURRENZ = 40    # höchstens so viele Gebote schon auf dem Auftrag
+AUTO_MAX_ALTER_TAGE = 1.5   # nur frische Aufträge
+AUTO_MAX_LEON_MIN = 90      # Leons Aufwand bei Zuschlag (Abstimmung, Abliefern)
+AUTO_MIN_TEXT = 200         # Bewerbungstext muss fertig und ausreichend lang sein

@@ -8,7 +8,9 @@ Was das Radar damit macht:
 - liest den Verifizierungsstatus      -> schaltet gesperrte Auftragsarten automatisch frei
 - meldet neue Kunden-Nachrichten      -> Push aufs Handy (ntfy)
 
-Ohne Secret FREELANCER_TOKEN passiert nichts. Das Radar schreibt nie etwas ins Konto (keine Gebote, keine Nachrichten).
+Ohne Secret FREELANCER_TOKEN passiert nichts. Gebote gibt das Radar ab, wenn Leon sie freigibt – oder über den Autopiloten
+(auto_bieten), der das freie Gebots-Kontingent genau nachrechnet und nur auf streng geprüfte Aufträge bietet.
+Zuschläge nimmt das Radar nie selbst an, und es schreibt keine Nachrichten.
 """
 import re
 from datetime import datetime, timezone
@@ -84,6 +86,12 @@ def gebote_abgeben(J, push):
             print("Gebot-Fehler:", f)
             if "bid" in f.lower() and ("enough" in f.lower() or "no more" in f.lower() or "limit" in f.lower()):
                 f = "Keine Gebote mehr frei – freelancer.com füllt sie nach und nach auf. Später nochmal versuchen."
+                J.setdefault("konto", {})["gebote_leer_seit"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            if w.get("auto"):
+                print("Auto-Gebot nicht möglich:", f[:200])
+                J.setdefault("auto", {}).setdefault("fehler", []).append({"zeit": datetime.now(timezone.utc).isoformat(timespec="seconds"), "id": w["id"], "f": f[:200]})
+                J["auto"]["fehler"] = J["auto"]["fehler"][-30:]
+                continue
             if "required skills" in f:
                 fehlt = ", ".join((e.get("tags") or [])[:5])
                 f = (f"Dir fehlt im freelancer.com-Profil einer dieser Skills: {fehlt}. Profil → Skills ergänzen "
@@ -93,7 +101,15 @@ def gebote_abgeben(J, push):
         erledigt.append(pid)
         J.setdefault("feedback", []).append({"zeit": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                              "id": w["id"], "aktion": "beworben", "betrag": None, "von": "radar"})
-        push(f"{titel}\n{w['betrag']} {e.get('waehrung') or ''} · {w.get('tage')} Tage", "✅ Gebot abgegeben")
+        if w.get("auto"):
+            K = J.setdefault("konto", {})
+            frei = K.get("gebote_frei")
+            push(f"{titel}\n{w['betrag']} {e.get('waehrung') or ''} · {w.get('tage')} Tage · Chance ca. {e.get('chance', 0) * 100:.0f} %"
+                 + (f"\nNoch frei: {max(0, frei - 1)} Gebote" if frei is not None else "")
+                 + "\nEinen Zuschlag musst du selbst annehmen.", "🤖 Autopilot hat geboten")
+            K["gebote_frei"] = max(0, (frei or 1) - 1)
+        else:
+            push(f"{titel}\n{w['betrag']} {e.get('waehrung') or ''} · {w.get('tage')} Tage", "✅ Gebot abgegeben")
     return True
 
 
@@ -130,11 +146,152 @@ def _suche(d, pfad=""):
 
 def gebote_limit():
     """Gebote pro Monat laut freelancer.com-Mitgliedschaft (kostenlos: 6)."""
+    return mitgliedschaft()[0]
+
+
+def mitgliedschaft():
+    """(Gebote-Obergrenze, Sekunden bis ein verbrauchtes Gebot nachwächst) laut freelancer.com."""
     res, f = _get("/users/0.1/self/", {"membership_details": "true"})
+    if f:
+        return None, None
+    m = (res or {}).get("membership_package") or {}
     try:
-        return int((res or {}).get("membership_package", {}).get("bid_limit")) if not f else None
+        lim = int(m.get("bid_limit"))
+    except (TypeError, ValueError):
+        lim = None
+    try:
+        sek = float(m.get("time_bid_refreshed")) / max(float(m.get("bid_refresh_rate") or 1), 1e-9)
+    except (TypeError, ValueError):
+        sek = None
+    return lim, sek
+
+
+def _zeit(x):
+    try:
+        return datetime.fromisoformat(x).timestamp()
     except (TypeError, ValueError):
         return None
+
+
+def gebote_frei(J):
+    """Freie Gebote genau nachrechnen: freelancer.com füllt verbrauchte Gebote einzeln wieder auf (Plus: alle ~7,3 Std. eines,
+    höchstens bis zur Obergrenze). Wir spielen alle eigenen Gebote der Reihe nach durch – wie ein Eimer, der tropfenweise vollläuft."""
+    K = J.get("konto") or {}
+    lim = K.get("gebote_limit") or E.FL_GEBOTE_MONAT
+    sek = K.get("gebot_nachwachs_s") or (30.44 * 86400 / lim)
+    zeiten = sorted(t for t in (_zeit(g.get("zeit")) for g in (K.get("gebote") or {}).values()) if t)
+    # gerade abgegebene Auto-Gebote, die der Konto-Abgleich noch nicht kennt
+    bekannt = set((K.get("gebote") or {}).keys())
+    zeiten += [t for t in (_zeit(a.get("zeit")) for a in ((J.get("auto") or {}).get("log") or []) if a.get("ok") and a["id"] not in bekannt) if t]
+    zeiten.sort()
+    jetzt = datetime.now(timezone.utc).timestamp()
+    eimer, vorher = float(lim), None
+    for t in zeiten:
+        if vorher is not None:
+            eimer = min(lim, eimer + (t - vorher) / sek)
+        eimer -= 1
+        vorher = t
+    if vorher is not None:
+        eimer = min(lim, eimer + (jetzt - vorher) / sek)
+    leer = _zeit(K.get("gebote_leer_seit"))
+    if leer and (not vorher or leer >= vorher - 60):      # freelancer.com hat „keine Gebote mehr“ gemeldet -> ab da neu zählen
+        eimer = min(eimer, (jetzt - leer) / sek)
+    return max(0, int(eimer)), lim, sek
+
+
+def auto_bieten(J, push):
+    """Autopilot: prüft zuerst das freie Kontingent, verteilt die Gebote über die Tage und bietet nur auf Aufträge,
+    die alle strengen Kriterien erfüllen. Legt die Gebote in J["bieten"]; abgegeben werden sie von gebote_abgeben()."""
+    import bewerten as B
+    A = J.setdefault("auto", {"log": []})
+    K = J.setdefault("konto", {})
+    if not E.FREELANCER_TOKEN:
+        return 0
+    if not E.AUTO_BIETEN or A.get("aus"):
+        A["status"] = "aus"
+        return 0
+    frei, lim, sek = gebote_frei(J)
+    K["gebote_frei"] = frei
+    nachwachs_tag = 86400 / sek
+    verfuegbar = frei - E.AUTO_RESERVE
+    ziel_tag = min(E.AUTO_MAX_TAG, int(round(nachwachs_tag + max(0, verfuegbar) / E.AUTO_ABBAU_TAGE)))
+    from zoneinfo import ZoneInfo
+    heute = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d")
+    heute_n = sum(1 for a in A.get("log") or [] if a.get("ok") and str(a.get("tag")) == heute)
+    erlaubt = max(0, min(E.AUTO_MAX_PRO_LAUF, verfuegbar, ziel_tag - heute_n))
+    A.update({"status": "an", "frei": frei, "limit": lim, "nachwachs_tag": round(nachwachs_tag, 2), "ziel_tag": ziel_tag,
+              "heute": heute_n, "reserve": E.AUTO_RESERVE, "geprueft": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    if erlaubt <= 0:
+        A["grund"] = "Reserve erreicht – keine freien Gebote" if verfuegbar <= 0 else "Tagesziel erreicht"
+        return 0
+    versucht = {a["id"] for a in A.get("log") or []}
+    schon = set(K.get("gebote") or {})
+    E_ = J.get("eintraege") or {}
+    kand, abgelehnt = [], {}
+    for i in J.get("heute") or []:
+        e = E_.get(i) or {}
+        ki, g = e.get("ki") or {}, e.get("gebot") or {}
+        grund = None
+        if i in versucht or i in schon:
+            continue
+        if not ki:
+            grund = "noch nicht von der KI geprüft"
+        elif ki.get("verboten"):
+            grund = "KI: heikel/verboten"
+        elif (ki.get("machbar") or 0) < E.AUTO_MIN_MACHBAR:
+            grund = "Claude kann es nicht gut genug liefern"
+        elif len(ki.get("bewerbung") or "") < E.AUTO_MIN_TEXT:
+            grund = "Bewerbungstext fehlt"
+        elif e.get("skill_fehlt"):
+            grund = "Skill fehlt im Profil"
+        elif e.get("typ") == "hourly" or not g.get("betrag_usd") or not g.get("tage"):
+            grund = "Stundenprojekt/kein Festpreis"
+        elif (e.get("chance") or 0) < E.AUTO_MIN_CHANCE:
+            grund = "Gewinnchance zu klein"
+        elif (e.get("gebote") or 0) > E.AUTO_MAX_KONKURRENZ:
+            grund = "zu viel Konkurrenz"
+        elif e.get("alter_tage") is not None and e["alter_tage"] > E.AUTO_MAX_ALTER_TAGE:
+            grund = "zu alt"
+        elif (ki.get("leon_minuten") or 0) > E.AUTO_MAX_LEON_MIN:
+            grund = "zu viel Aufwand für dich"
+        if grund:
+            abgelehnt[grund] = abgelehnt.get(grund, 0) + 1
+            continue
+        kand.append(e)
+    A["abgelehnt"] = abgelehnt
+    kand.sort(key=lambda e: -e.get("rang", 0))
+    n = 0
+    for e in kand[:erlaubt]:
+        g = e["gebot"]
+        kurs = E.USD_JE_EINHEIT.get(str(e.get("waehrung") or "USD").upper(), 1.0) or 1.0
+        stufe = 100 if kurs < 0.05 else 1
+        betrag = round(g["betrag_usd"] / kurs / stufe) * stufe
+        lo = (e.get("budget_min_usd") or 0) / kurs
+        hi = (e.get("budget_max_usd") or 0) / kurs
+        betrag = max(betrag, round(lo + 0.49)) if lo else betrag
+        betrag = min(betrag, int(hi)) if hi and hi >= lo else betrag
+        if betrag <= 0:
+            continue
+        J.setdefault("bieten", []).append({"id": e["id"], "betrag": betrag, "tage": int(g["tage"]), "text": e["ki"]["bewerbung"], "auto": True})
+        A.setdefault("log", []).append({"id": e["id"], "titel": e.get("titel", "")[:90], "zeit": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                        "tag": heute, "betrag": betrag, "waehrung": e.get("waehrung"), "chance": round(e.get("chance", 0), 3),
+                                        "ew_eur": round(e.get("ew_eur", 0), 1), "ok": None})
+        n += 1
+    A["log"] = A["log"][-400:]
+    A["grund"] = None if n else ("kein Auftrag erfüllt alle Kriterien" if not kand else None)
+    print(f"Autopilot: frei {frei}/{lim}, Tagesziel {ziel_tag}, heute {heute_n}, erlaubt {erlaubt}, Kandidaten {len(kand)}, gewählt {n}; abgelehnt {abgelehnt}")
+    return n
+
+
+def auto_abschliessen(J):
+    """Nach gebote_abgeben: Log-Einträge als abgegeben/fehlgeschlagen markieren."""
+    A = J.get("auto") or {}
+    erledigt = set(map(str, (J.get("konto") or {}).get("gebote_abgegeben") or []))
+    fehler = {f["id"] for f in A.get("fehler") or []}
+    for a in A.get("log") or []:
+        if a.get("ok") is None:
+            pid = a["id"].replace("fl-", "")
+            a["ok"] = True if pid in erledigt else (False if a["id"] in fehler else None)
 
 
 def abgleichen(J, push):
@@ -169,9 +326,11 @@ def abgleichen(J, push):
     K["verifiziert"] = verifiziert
     E.FL_VERIFIZIERT = E.FL_VERIFIZIERT or verifiziert
     K["abgleich"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    lim = gebote_limit()
+    lim, sek = mitgliedschaft()
     if lim:
         K["gebote_limit"] = lim
+    if sek:
+        K["gebot_nachwachs_s"] = sek
 
     # ---- eigene Gebote
     res, f = _get("/projects/0.1/bids/", {"bidders[]": K["id"], "limit": 100, "project_details": "true",

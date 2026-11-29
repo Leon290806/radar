@@ -192,6 +192,32 @@ function monatsziel() {
   return { netto, umsatz, rest, gebote, tage, anteil: Math.min(1, netto / a.ziel_netto) };
 }
 
+/* ---------- Autopilot ---------- */
+function autoKarte() {
+  const A = D.auto || {}, K = D.konto || {};
+  if (!K.verbunden) return "";
+  const an = A.an_schalter && !A.aus;
+  const link = t => `https://github.com/${D.repo}/issues/new?title=${encodeURIComponent("[Auftrag] Autopilot " + t)}&body=${encodeURIComponent("(„Submit new issue“ tippen – der Radar übernimmt es beim nächsten Lauf.)")}`;
+  const ab = Object.entries(A.abgelehnt || {}).sort((a, b) => b[1] - a[1]);
+  const L = A.log || [];
+  return `<div class="card" style="margin-bottom:16px;border:2px solid var(${an ? "--good" : "--line"})"><div class="ch"><div><h3 class="ct">🤖 Autopilot ${an ? '<span class="badge b-kauf">an</span>' : '<span class="badge b-neutral">aus</span>'}</h3>
+    <div class="cs">Der Radar prüft bei jedem Lauf die freien Gebote, verteilt sie über die Tage und bietet selbst – nur auf streng geprüfte Aufträge. Zuschläge nimmst du selbst an.</div></div>
+    <a class="knopf" href="${link(an ? "aus" : "an")}" target="_blank" rel="noopener">${an ? "Ausschalten" : "Einschalten"}</a></div>
+    <div class="zahlen" style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:8px">
+      <div><span class="mute">Freie Gebote</span><div style="font-size:24px;font-weight:800">${A.frei ?? "–"} <span class="mute" style="font-size:14px">von ${A.limit ?? "–"}</span></div></div>
+      <div><span class="mute">Reserve für dich</span><div style="font-size:24px;font-weight:800">${A.reserve ?? "–"}</div></div>
+      <div><span class="mute">Heute geboten</span><div style="font-size:24px;font-weight:800">${A.heute ?? 0} <span class="mute" style="font-size:14px">Ziel ${A.ziel_tag ?? "–"}</span></div></div>
+      <div><span class="mute">wächst nach</span><div style="font-size:24px;font-weight:800">${A.nachwachs_tag ? String(A.nachwachs_tag).replace(".", ",") : "–"} <span class="mute" style="font-size:14px">pro Tag</span></div></div>
+    </div>
+    ${A.grund ? `<div class="mute" style="margin-bottom:8px">Gerade kein Gebot: ${esc(A.grund)}${ab.length ? " · aussortiert: " + ab.slice(0, 4).map(([g, n]) => esc(g) + " (" + n + ")").join(", ") : ""}</div>` : ""}
+    ${L.length ? `<table class="tbl"><thead><tr><th class="l">Auto-Gebot</th><th>Betrag</th><th>Chance</th><th>wann</th><th>Status</th></tr></thead><tbody>${L.slice(0, 12).map(a => `<tr><td class="l">${esc(a.titel)}</td><td>${zahl(a.betrag)} ${esc(a.waehrung || "")}</td><td>${Math.round((a.chance || 0) * 100)} %</td><td>${tag(a.zeit)}</td><td>${a.ok === true ? "✅ abgegeben" : a.ok === false ? "✗ abgelehnt" : "…"}</td></tr>`).join("")}</tbody></table>` : '<p class="mute">Noch keine Auto-Gebote.</p>'}
+    <details style="margin-top:8px"><summary>Regeln des Autopiloten</summary><ul class="mute" style="line-height:1.6">
+      <li>Freie Gebote werden aus deinen bisherigen Geboten genau nachgerechnet (freelancer.com füllt etwa alle 7 Std. eines nach, höchstens bis ${A.limit ?? 100}). ${A.reserve ?? 5} bleiben immer für dich.</li>
+      <li>Tagesziel = was nachwächst + angesparte Gebote verteilt auf 7 Tage, höchstens 12 am Tag, höchstens 2 je Lauf.</li>
+      <li>Nur Festpreis-Aufträge, frisch (unter 1,5 Tagen), höchstens 40 Konkurrenzgebote, Skill im Profil, KI-Prüfung: gut machbar (≥ 70 %), nicht heikel, dein Aufwand unter 90 Min., fertiger Bewerbungstext.</li>
+      <li>Betrag wie im Gebotsvorschlag (unter dem Durchschnitt, solange du wenige Bewertungen hast). Bei jedem Gebot kommt eine Push-Nachricht.</li></ul></details></div>`;
+}
+
 /* ---------- Mein freelancer.com-Konto ---------- */
 function kontoKarte() {
   const K = D.konto || {};
@@ -340,7 +366,7 @@ function uebersicht() {
       <div style="text-align:right"><div class="lbl">Noch nötig</div><div style="font-size:22px;font-weight:750">${eur(Z.rest)}</div></div></div>
     <div style="height:10px;border-radius:5px;background:var(--chip);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(Z.anteil * 100)}%;background:var(--good)"></i></div>
     <p class="fuss" style="margin-top:10px">${Z.rest <= 0 ? "Ziel erreicht – stark!" : Z.gebote ? `Bei den aktuellen Empfehlungen brauchst du dafür rechnerisch noch etwa <b>${Z.gebote} Gebote</b> (Ø-Ertrag pro Gebot ${eur(Z.netto >= 0 ? (Z.rest / D.annahmen.netto_faktor) / Z.gebote : 0)}). Mit Bewertungen steigt die Gewinnchance und die Zahl sinkt.` : "Noch keine Empfehlungen für eine Schätzung."}</p></div>`;
-  h += kontoKarte();
+  h += autoKarte() + kontoKarte();
   h += `<div class="kpis">${kp.map(([k, v, n]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${esc(n)}</div></div>`).join("")}</div>`;
   if (!D.ki.aktiv) h += `<div class="box warn" style="margin-bottom:16px">KI-Bewertung ist aus. Hinterlege das GitHub-Secret <b>ANTHROPIC_API_KEY</b>, dann bekommst du Lösungsweg, Risiko und fertige Bewerbungstexte.</div>`;
   h += `<div class="ch"><div><h2 class="ct" style="font-size:18px">Top 5 Empfehlungen</h2><div class="cs">Mischung aus Wert und echter Chance: Unter ${pct(D.annahmen.top_volle_chance)} Gewinnchance wird der erwartete Wert anteilig abgewertet, unter ${pct(D.annahmen.top_min_chance)} oder mit mehr als ${D.annahmen.top_max_gebote} Geboten fliegt ein Auftrag raus. Bewirb dich, kopiere den Auftrag in den Claude-Chat, Claude löst ihn.</div></div></div>`;

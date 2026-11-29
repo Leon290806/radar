@@ -131,10 +131,30 @@ def seite_schreiben(J):
         f.write(html)
 
 
+def autopilot(J):
+    """Radar entscheidet selbst: freie Gebote prüfen, passende Aufträge auswählen, Gebote abgeben."""
+    try:
+        n = konto.auto_bieten(J, push)
+        if n:
+            konto.gebote_abgeben(J, push)
+            konto.auto_abschliessen(J)
+        return n
+    except Exception as ex:
+        traceback.print_exc()
+        print("Autopilot-Fehler:", type(ex).__name__)
+        return 0
+
+
 def nur_konto(J, geaendert):
     """Schneller Lauf alle 30 Minuten: nur Konto (Gebote, Zuschläge, Nachrichten). Speichert nur bei Änderungen,
     damit nicht jede halbe Stunde ein Commit und ein Seiten-Upload entsteht."""
     if not geaendert:
+        # auch ohne Kontoänderung: frische Top-Aufträge aus dem letzten Scan bedienen
+        J["heute"] = B.heute_liste(J)
+        if autopilot(J):
+            seite_schreiben(J)
+            journal_speichern(J)
+            return
         print("Konto: nichts Neues.")
         return
     gelernt = L.feedback_anwenden(J)
@@ -143,6 +163,7 @@ def nur_konto(J, geaendert):
         e["empfehlbar"] = B.empfehlbar(e)
     J["top"] = [i for i in J.get("top", []) if J["eintraege"].get(i, {}).get("empfehlbar")]
     J["heute"] = B.heute_liste(J)
+    autopilot(J)
     seite_schreiben(J)
     journal_speichern(J)
     print("Konto: Änderungen gespeichert.")
@@ -326,6 +347,8 @@ def main():
     lauf["top_ew"] = round(sum(e["ew_eur"] for e in top), 2)
     J["laeufe"] = (J.get("laeufe", []) + [lauf])[-180:]
     J["top"] = [e["id"] for e in top]
+    J["heute"] = B.heute_liste(J)
+    autopilot(J)
     J["heute"] = B.heute_liste(J)
     J["stand"] = lauf["zeit"]
     morgen_push(J)
