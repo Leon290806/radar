@@ -48,7 +48,7 @@ HEBEL = [1, 3, 10]
 LIVE = {"USDT": ("tether", "USD"), "USDC": ("usd-coin", "USD"), "USD1": ("usd1-wlfi", "USD"), "FDUSD": ("first-digital-usd", "USD"),
         "USDe": ("ethena-usde", "USD"), "DAI": ("dai", "USD"), "PYUSD": ("paypal-usd", "USD"), "TUSD": ("true-usd", "USD"),
         "RLUSD": ("ripple-usd", "USD"), "EURC": ("euro-coin", "EUR"), "EURI": ("eurite", "EUR")}
-VERSION = 3   # erhöhen, wenn sich die Rückblick-Rechnung ändert
+VERSION = 4   # erhöhen, wenn sich die Rückblick-Rechnung ändert
 PAPIER = {"einstieg": 0.005, "ausstieg": 0.001, "max_tage": 180}
 # durch Bankguthaben/Staatsanleihen gedeckt (keine Algorithmus- oder Derivate-Konstruktion)
 GEDECKT = {"USDC", "BUSD", "TUSD", "USDP", "FDUSD", "USD1", "XUSD", "RLUSD", "EURI", "USDT", "PYUSD", "EURC"}
@@ -169,12 +169,15 @@ def handeln(ts, px, x, y, max_tage, seite=1):
     return trades
 
 
+DURCH = 0.003
+
+
 def handeln_limit(ts, px, lo, gebot, y, max_tage):
     """Dauerhaft liegende Kauf-Order bei 'gebot' (z. B. 0,98): gefüllt, sobald das Stundentief sie erreicht (zum Gebotspreis),
     verkauft zum Stundenschluss, sobald der Kurs wieder über 1-y ist."""
     trades, i, n = [], 0, len(px)
     while i < n - 1:
-        if lo[i] <= gebot:
+        if lo[i] <= gebot - DURCH:   # nur gefüllt, wenn der Kurs deutlich durch das Gebot gefallen ist (nicht nur angetippt)
             ein, t0 = min(gebot, px[i - 1] if i > 0 else gebot), ts[i]   # Kurslücke unter das Gebot: Füllung zum Eröffnungsniveau
             j = i
             if px[i] - 1.0 >= -y:            # schon in derselben Stunde zurück
@@ -190,7 +193,7 @@ def handeln_limit(ts, px, lo, gebot, y, max_tage):
             trades.append({"ein_ts": int(t0), "aus_ts": int(ts[j]) + (3_600_000 if j == i else 0), "ein": round(float(ein), 5), "aus": round(float(px[j]), 5),
                            "r": round(float(r), 5), "tief": round(tief, 4), "std": max(1, int((ts[j] - t0) / 3_600_000))})
             i = j + 1
-            while i < n and lo[i] <= gebot and px[i] - 1.0 < -y:
+            while i < n and lo[i] <= gebot - DURCH and px[i] - 1.0 < -y:
                 i += 1
         else:
             i += 1
@@ -289,6 +292,8 @@ def rueckblick():
                 tr = []
                 for name, (ts, px) in R.items():
                     if gruppe == "gedeckt" and name not in GEDECKT:
+                        continue
+                    if art == "limit" and COINS[name][1] == "EUR":   # Euro-Stablecoins: Stundentief und Euro-Kurs passen zeitlich nicht zusammen
                         continue
                     tr += handeln(ts, px, x, 0.001, 180) if art == "markt" else handeln_limit(ts, px, TIEFS[name], x, 0.001, 180)
                 st = statistik(tr)
