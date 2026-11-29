@@ -1,17 +1,15 @@
-import requests, json
-S = requests.Session(); S.headers["User-Agent"] = "Mozilla/5.0"
-def t(n, url, **kw):
-    try:
-        r = S.get(url, timeout=30, **kw); print("T", n, r.status_code, len(r.content), r.text[:300].replace("\n", " "))
-    except Exception as e: print("T", n, "ERR", e)
-t("exinfo", "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT")
-t("klines", "https://data-api.binance.vision/api/v3/klines?symbol=PEPEUSDT&interval=1d&startTime=0&limit=3")
-t("llama_em", "https://api.llama.fi/emissions")
-t("llama_em2", "https://defillama-datasets.llama.fi/emissions/index")
-t("llama_pro", "https://pro-api.llama.fi/emissions")
-t("cms", "https://www.binance.com/bapi/composite/v1/public/cms/article/list/query?type=1&catalogId=48&pageNo=1&pageSize=5")
-t("cb", "https://api.exchange.coinbase.com/products")
-t("tokenomist", "https://api.tokenomist.ai/v1/unlock/events")
-t("cryptorank", "https://api.cryptorank.io/v0/token-unlock")
-t("mobula", "https://api.mobula.io/api/1/metadata?asset=arbitrum")
-t("cg_list", "https://api.coingecko.com/api/v3/coins/arbitrum?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false")
+import os, schutz, datetime, statistics as st
+J = schutz.journal_laden("speicher/ideen.enc", os.environ["RADAR_PASSWORT"])
+R = J["rueckblick"]
+for k, v in R["listing_stat"].items():
+    print("S", k, "| alle", v["alle"], "| bis23", v["bis2023"], "| ab24", v["ab2024"])
+Z = R["listings"]
+print("PERP n", len([z for z in Z if z.get("perp")]), "von", len(Z))
+for jahr in range(2019, 2027):
+    zz = [z for z in Z if z.get("short_d1_30_stop50") is not None and datetime.datetime.utcfromtimestamp(z["ank"]/1000).year == jahr]
+    pp = [z["short_d1_30_stop50_perp"] for z in zz if "short_d1_30_stop50_perp" in z]
+    print("Y", jahr, len(zz), round(st.mean([z["short_d1_30_stop50"] for z in zz]), 3) if zz else None, "perp", len(pp), round(st.mean(pp), 3) if pp else None, round(st.median(pp),3) if pp else None)
+for sym, m in R["muster"].items():
+    for nm in ("stunde", "tag"):
+        x = m[nm]; print("M", sym, nm, "korr", x["korr"], "beste", x["beste"], "train_pa", x["regel_train_pa"], "test_pa", x["regel_test_pa"], "brutto", x["regel_test_brutto_pa"], "halten", x["halten_test_pa"], "anteil", x["anteil"])
+    print("W", sym, m["wochenende"], m["monatswechsel"])
