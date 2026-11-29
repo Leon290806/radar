@@ -334,10 +334,21 @@ def azbit(J, K, prot):
         b = [x for x in erg if 0 <= x["ts"] - e["ts"] < 3 * 3_600_000]
         e["behauptet"] = b[0] if b else None
     ank = sum(1 for m in msgs if "minutes until the pump" in (m["x"] or "").lower() or "minutes until our pump" in (m["x"] or "").lower())
-    prot.append(f"{K['name']}: {len(ev)} Azbit-Pumps erkannt")
+    erreichbar = False
+    try:
+        import requests
+        r = requests.get("https://data.azbit.com/api/tickers", timeout=20)
+        erreichbar = r.status_code == 200 and r.text.strip().startswith(("[", "{")) and "maintenance" not in r.text.lower()[:500]
+    except Exception:
+        erreichbar = False
+    if erreichbar and not J.get("azbit_gemeldet"):
+        push("Die Azbit-Schnittstelle antwortet wieder – die Azbit-Pumps lassen sich jetzt vielleicht nachrechnen.", "Azbit wieder erreichbar")
+        J["azbit_gemeldet"] = True
+    prot.append(f"{K['name']}: {len(ev)} Azbit-Pumps erkannt, Azbit {'erreichbar' if erreichbar else 'in Wartung'}")
     peaks = [e["behauptet"]["peak"] for e in ev if e.get("behauptet") and e["behauptet"].get("peak")]
     return {"pumps": sorted(ev, key=lambda e: -e["ts"]), "zus": {"pumps": len(ev), "meldungen": len(erg), "ankuendigungen": ank,
-            "peak_mittel": round(sum(peaks) / len(peaks)) if peaks else None, "alle_erfolgreich": bool(peaks) and len(peaks) == len(erg)}}
+            "peak_mittel": round(sum(peaks) / len(peaks)) if peaks else None, "alle_erfolgreich": bool(peaks) and len(peaks) == len(erg),
+            "azbit_erreichbar": erreichbar}}
 
 
 # ---------- Analyse-Kanal ----------
