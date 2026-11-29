@@ -23,6 +23,7 @@ _ZAHL = re.compile(rb"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 _LOCK = threading.Lock()
 _H = {}           # host -> [anfragen, bytes, werte]
 _START = time.time()
+_ANALYSIERT = [0]
 _AKTIV = False
 
 
@@ -57,8 +58,14 @@ def zaehle(host, anfragen=1, bytes_=0, werte=0):
         h[2] += werte
 
 
+def analysiert(n):
+    """Datenpunkte, die in Berechnungen (Backtests, Simulationen) durchlaufen wurden – auch aus dem Zwischenspeicher."""
+    with _LOCK:
+        _ANALYSIERT[0] += int(n)
+
+
 def _speichern():
-    if not NAME or not _H:
+    if not NAME or not (_H or _ANALYSIERT[0]):
         return
     try:
         os.makedirs(os.path.dirname(DATEI), exist_ok=True)
@@ -69,6 +76,7 @@ def _speichern():
         tag = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         T = Z.setdefault("tage", {}).setdefault(tag, {"laeufe": 0, "sek": 0, "hosts": {}})
         T["laeufe"] += 1
+        T["analysiert"] = T.get("analysiert", 0) + _ANALYSIERT[0]
         T["sek"] = round(T["sek"] + time.time() - _START, 1)
         for host, (a, b, w) in _H.items():
             x = T["hosts"].setdefault(host, [0, 0, 0])
@@ -78,7 +86,7 @@ def _speichern():
         Z["tage"] = {k: Z["tage"][k] for k in sorted(Z["tage"])[-35:]}
         Z["letzter_lauf"] = {"ts": int(time.time() * 1000), "sek": round(time.time() - _START, 1),
                              "anfragen": sum(v[0] for v in _H.values()), "bytes": sum(v[1] for v in _H.values()),
-                             "werte": sum(v[2] for v in _H.values()), "hosts": len(_H)}
+                             "werte": sum(v[2] for v in _H.values()), "hosts": len(_H), "analysiert": _ANALYSIERT[0]}
         tmp = DATEI + ".tmp"
         json.dump(Z, open(tmp, "w", encoding="utf-8"), separators=(",", ":"))
         os.replace(tmp, DATEI)

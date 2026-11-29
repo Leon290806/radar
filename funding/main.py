@@ -124,10 +124,19 @@ def matrix(T):
     return namen, M[:-1]
 
 
+def _analysiert(n):
+    try:
+        import radar_zaehler
+        radar_zaehler.analysiert(n)
+    except Exception:
+        pass
+
+
 def simuliere(M, gewichte_fn):
     """M: Tage x Coins (Funding-Summe pro Tag). gewichte_fn(t) -> Gewichtsvektor für Tag t (nur aus Daten bis t-1).
     Liefert Tagesrendite aufs Kapital."""
     n, k = M.shape
+    _analysiert(M.size)
     w_alt = np.zeros(k)
     r = np.zeros(n)
     anteil = np.zeros(n)

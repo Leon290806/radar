@@ -317,10 +317,19 @@ def listing_ereignisse(A):
     return ev
 
 
+def _analysiert(n):
+    try:
+        import radar_zaehler
+        radar_zaehler.analysiert(n)
+    except Exception:
+        pass
+
+
 def listing_auswerten(ev):
     zeilen = []
     for e in ev:
         k = e["k"]
+        _analysiert(len(k) * 5)
         z = {"ticker": e["ticker"], "ank": e["ank"], "start": e["start"], "vorlauf_h": round((e["start"] - e["ank"]) / H, 1)}
         c = [x[4] for x in k]
         t = [x[0] for x in k]
@@ -403,6 +412,7 @@ def muster():
         o = np.array([x[1] for x in k])
         c = np.array([x[4] for x in k])
         r = np.log(c / o)
+        _analysiert(len(k) * 5 * 6)
         dt = [datetime.fromtimestamp(x / 1000, UTC) for x in t]
         std = np.array([d.hour for d in dt])
         wt = np.array([d.weekday() for d in dt])

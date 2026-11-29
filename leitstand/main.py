@@ -71,7 +71,7 @@ VIERTELSTUNDE = [
 def zaehler_daten():
     ordner = os.path.join(WURZEL, "speicher", "zaehler")
     heute = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    out, hosts_ges = {}, {}
+    out, hosts_ges, heute_hosts = {}, {}, set()
     if not os.path.isdir(ordner):
         return {"radare": {}, "hosts": [], "heute": heute}
     for f in sorted(os.listdir(ordner)):
@@ -83,15 +83,16 @@ def zaehler_daten():
             continue
         rid = f[:-5]
         tage = Z.get("tage") or {}
+        heute_hosts.update(((tage.get(heute) or {}).get("hosts") or {}).keys())
         def summe(t):
             T = tage.get(t) or {}
             H = T.get("hosts") or {}
             return {"laeufe": T.get("laeufe", 0), "anfragen": sum(v[0] for v in H.values()), "bytes": sum(v[1] for v in H.values()),
-                    "werte": sum(v[2] for v in H.values()), "hosts": len(H)}
+                    "werte": sum(v[2] for v in H.values()), "hosts": len(H), "analysiert": T.get("analysiert", 0)}
         fertig = sorted(t for t in tage if t < heute)[-7:]
         schnitt = {}
         if fertig:
-            for k in ("laeufe", "anfragen", "bytes", "werte", "hosts"):
+            for k in ("laeufe", "anfragen", "bytes", "werte", "hosts", "analysiert"):
                 schnitt[k] = round(sum(summe(t)[k] for t in fertig) / len(fertig))
         tag = fertig[-1] if fertig else None
         for t in ([tag] if tag else []) + [heute]:
@@ -106,7 +107,64 @@ def zaehler_daten():
                     "letzter_lauf": Z.get("letzter_lauf"), "seit": min(tage) if tage else None}
     H = sorted(({"host": h, **{k: v for k, v in x.items() if k != "radare"}, "radare": sorted(x["radare"])} for h, x in hosts_ges.items()),
                key=lambda x: -x["anfragen"])
-    return {"radare": out, "hosts": H, "heute": heute}
+    return {"radare": out, "hosts": H, "heute": heute, "hosts_heute": len(heute_hosts)}
+
+
+def _zahl(x):
+    x = x or 0
+    if x >= 1e9:
+        return f"{x / 1e9:.1f} Mrd.".replace(".", ",", 1)
+    if x >= 1e6:
+        return f"{x / 1e6:.1f} Mio.".replace(".", ",", 1)
+    return f"{x:,.0f}".replace(",", ".")
+
+
+def tages_text(ZD, radare, tag):
+    """Kurzer Satz: was alle Radare an diesem (UTC-)Tag durchsucht und ausgewertet haben."""
+    R = ZD.get("radare") or {}
+    hosts = set()
+    summe = {"anfragen": 0, "werte": 0, "bytes": 0, "laeufe": 0, "analysiert": 0}
+    top = []
+    for rid, r in R.items():
+        w = r["heute"] if tag == ZD["heute"] else (r.get("gestern") if r.get("gestern_tag") == tag else None)
+        if not w:
+            continue
+        for k in summe:
+            summe[k] += w.get(k) or 0
+        top.append((w.get("werte", 0) + w.get("analysiert", 0), rid))
+    namen = {x["id"]: x["name"] for x in radare}
+    fehler = 0
+    for x in radare:
+        fehler += sum(1 for l in (x.get("laeufe") or []) if l.get("ergebnis") == "failure" and (l.get("ende") or "")[:10] == tag)
+    best = namen.get(max(top)[1], max(top)[1]) if top else "–"
+    n_hosts = ZD.get("hosts_heute", 0) if tag == ZD["heute"] else len(ZD.get("hosts") or [])
+    txt = (f"{n_hosts} Webseiten & Schnittstellen durchsucht · {_zahl(summe['anfragen'])} Abfragen · "
+           f"{_zahl(summe['werte'])} Datenpunkte geprüft")
+    if summe["analysiert"]:
+        txt += f" · {_zahl(summe['analysiert'])} Datenpunkte in Backtests analysiert"
+    txt += f" · {_zahl(summe['bytes'] / 1e6)} MB · {summe['laeufe']} Läufe, {fehler} Fehler. Am fleißigsten: {best}."
+    return txt
+
+
+def tages_push(ZD, radare):
+    thema = os.environ.get("NTFY_THEMA", "")
+    jetzt = datetime.now(timezone.utc)
+    pfad = os.path.join(WURZEL, "speicher", "leitstand_push.json")
+    try:
+        P = json.load(open(pfad))
+    except Exception:
+        P = {}
+    tag = jetzt.strftime("%Y-%m-%d")
+    if not thema or not ZD or jetzt.hour < 22 or P.get("tag") == tag:
+        return
+    text = "Heute: " + tages_text(ZD, radare, tag)
+    try:
+        requests.post(f"https://ntfy.sh/{thema}", data=text.encode("utf-8"), timeout=20,
+                      headers={"Title": "Radare heute".encode("utf-8"), "Click": BASIS_URL + "leitstand/", "Tags": "satellite"})
+        json.dump({"tag": tag, "text": text}, open(pfad, "w"))
+        print("Tages-Push gesendet")
+    except Exception as ex:
+        print("Tages-Push fehlgeschlagen:", type(ex).__name__)
 
 
 def laden(datei):
@@ -358,8 +416,9 @@ def main():
         ZD = None
     D = {"radare": out, "auffaellig": alle_a, "repo": REPO, "basis": BASIS_URL, "erzeugt": jetzt.isoformat(),
          "labor_aktien": {k: la.get(k) for k in ("stufe", "grund", "datum")} if la else None,
-         "zaehler": ZD, "beschreibung": BESCHREIBUNG, "viertelstunde": VIERTELSTUNDE,
+         "zaehler": ZD, "zaehler_text": tages_text(ZD, out, ZD["heute"]) if ZD and ZD.get("radare") else None, "beschreibung": BESCHREIBUNG, "viertelstunde": VIERTELSTUNDE,
          "release_url": f"https://github.com/{REPO}/releases/tag/datensicherung", "actions_url": f"https://github.com/{REPO}/actions"}
+    tages_push(ZD, out)
     roh = json.dumps({k: v for k, v in D.items() if k != "erzeugt"}, sort_keys=True, default=str)
     neu_hash = hashlib.sha256(roh.encode()).hexdigest()
     alt_hash = open(HASH).read().strip() if os.path.exists(HASH) else ""

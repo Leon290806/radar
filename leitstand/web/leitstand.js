@@ -18,26 +18,28 @@ function ueberblick() {
   const sum = k => ids.reduce((a, i) => a + (wahl(Z.radare[i])[k] || 0), 0);
   const nurHeute = ids.every(i => !Z.radare[i].gestern);
   const webseiten = Z.hosts.length;
-  const zeile = i => { const r = Z.radare[i], w = wahl(r), R = RN[i] || {}; return `<tr><td class="l"><b>${esc(R.name || i)}</b><div class="klein">${esc((D.beschreibung || {})[i] || "")}</div></td><td>${esc(R.takt || "")}</td><td>${tsd(w.laeufe)}</td><td>${tsd(w.hosts)}</td><td>${tsd(w.anfragen)}</td><td>${gross(w.werte)}</td><td>${groesse(w.bytes || 0)}</td></tr>`; };
+  const zeile = i => { const r = Z.radare[i], w = wahl(r), R = RN[i] || {}; return `<tr><td class="l"><b>${esc(R.name || i)}</b><div class="klein">${esc((D.beschreibung || {})[i] || "")}</div></td><td>${esc(R.takt || "")}</td><td>${tsd(w.laeufe)}</td><td>${tsd(w.hosts)}</td><td>${tsd(w.anfragen)}</td><td>${gross(w.werte)}</td><td>${groesse(w.bytes || 0)}</td><td>${w.analysiert ? gross(w.analysiert) : "–"}</td></tr>`; };
   const vs = (D.viertelstunde || []).map(([n, takt, id]) => { const l = (Z.radare[id] || {}).letzter_lauf; return `<tr><td class="l"><b>${esc(n)}</b><div class="klein">${esc((D.beschreibung || {})[id] || "")}</div></td><td>${esc(takt)}</td><td>${l ? tsd(l.hosts) : "–"}</td><td>${l ? tsd(l.anfragen) : "–"}</td><td>${l ? gross(l.werte) : "–"}</td><td>${l ? Math.round(l.sek) + " s" : "–"}</td></tr>`; }).join("");
   return `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Überblick: Was die Radare durchforsten</h3><div class="cs">alle Radare zusammen · ${nurHeute ? "heute bisher (Zählung läuft seit " + esc(ids.map(i => Z.radare[i].seit).sort()[0]) + ")" : "letzter voller Tag (UTC)"} · gezählt wird jede Abfrage aus dem Netz</div></div></div>
+    ${D.zaehler_text ? `<p style="margin:0 0 14px;font-size:17px;line-height:1.5"><b>Heute bisher:</b> ${esc(D.zaehler_text)}</p>` : ""}
     <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px">
       <div class="kpi"><span class="klein">Webseiten & Schnittstellen</span><div style="font-size:26px;font-weight:800">${tsd(webseiten)}</div></div>
       <div class="kpi"><span class="klein">Abfragen pro Tag</span><div style="font-size:26px;font-weight:800">${tsd(sum("anfragen"))}</div></div>
       <div class="kpi"><span class="klein">Datenpunkte geprüft</span><div style="font-size:26px;font-weight:800">${gross(sum("werte"))}</div></div>
+      <div class="kpi"><span class="klein">in Backtests analysiert</span><div style="font-size:26px;font-weight:800">${gross(sum("analysiert"))}</div></div>
       <div class="kpi"><span class="klein">Datenmenge</span><div style="font-size:26px;font-weight:800">${groesse(sum("bytes"))}</div></div>
       <div class="kpi"><span class="klein">Läufe pro Tag</span><div style="font-size:26px;font-weight:800">${tsd(sum("laeufe"))}</div></div>
     </div>
     <h4 style="margin:6px 0">Alle 15 Minuten</h4>
     <div class="tw"><table class="tbl"><thead><tr><th class="l">Radar</th><th>Takt</th><th>Webseiten</th><th>Abfragen</th><th>Datenpunkte</th><th>Dauer</th></tr></thead><tbody>${vs}</tbody></table></div>
     <p class="klein" style="margin:4px 0 12px">Werte je einzelnem Lauf (letzter Lauf). Beim Memecoin-Test zählt ein Lauf 6 Stunden.</p>
-    <h4 style="margin:6px 0">Pro Radar und Tag</h4>
-    <div class="tw"><table class="tbl"><thead><tr><th class="l">Radar</th><th>Takt</th><th>Läufe</th><th>Webseiten</th><th>Abfragen</th><th>Datenpunkte</th><th>Daten</th></tr></thead><tbody>${ids.sort((a, b) => (wahl(Z.radare[b]).werte || 0) - (wahl(Z.radare[a]).werte || 0)).map(zeile).join("")}</tbody></table></div>
+    <details><summary><b>Pro Radar und Tag</b></summary>
+    <div class="tw"><table class="tbl"><thead><tr><th class="l">Radar</th><th>Takt</th><th>Läufe</th><th>Webseiten</th><th>Abfragen</th><th>Datenpunkte</th><th>Daten</th><th>analysiert</th></tr></thead><tbody>${ids.sort((a, b) => (wahl(Z.radare[b]).werte || 0) - (wahl(Z.radare[a]).werte || 0)).map(zeile).join("")}</tbody></table></div></details>
     <details style="margin-top:10px"><summary>Alle ${tsd(webseiten)} Webseiten & Schnittstellen</summary>
       <div class="tw"><table class="tbl"><thead><tr><th class="l">Adresse</th><th>Abfragen</th><th>Datenpunkte</th><th>Daten</th><th class="l">genutzt von</th></tr></thead><tbody>${Z.hosts.map(h => `<tr><td class="l">${esc(h.host)}</td><td>${tsd(h.anfragen)}</td><td>${gross(h.werte)}</td><td>${groesse(h.bytes || 0)}</td><td class="l">${esc(h.radare.map(i => (RN[i] || {}).name || i).join(", "))}</td></tr>`).join("")}</tbody></table></div></details>
     <p class="klein" style="margin:8px 0 0">Datenpunkte = einzelne Zahlen in den Antworten (Kurse, Mengen, Zeitstempel …), bei Archivdateien Zeilen × Spalten. Bereits zwischengespeicherte Daten, die nur neu ausgewertet werden (z. B. jahrelange Kursreihen im Strategie-Labor), sind nicht mitgezählt – tatsächlich durchgerechnet wird also noch deutlich mehr.</p></div>`;
 }
-const groesse = b => b > 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.round(b / 1e3) + " KB";
+const groesse = b => b > 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : b > 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.round(b / 1e3) + " KB";
 
 function bewerte(R) {
   const L = R.laeufe || [];

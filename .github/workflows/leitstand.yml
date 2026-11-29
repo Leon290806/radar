@@ -32,13 +32,14 @@ jobs:
         env:
           RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
         run: python leitstand/main.py ${{ github.event_name == 'workflow_dispatch' && '--immer' || '' }}
       - name: Speichern
         id: speichern
         run: |
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
-          git add docs/leitstand/index.html speicher/leitstand.hash 2>/dev/null || true
+          git add docs/leitstand/index.html speicher/leitstand.hash speicher/leitstand_push.json 2>/dev/null || true
           git diff --cached --quiet && exit 0
           git commit -m "Leitstand $(date -u +'%F %H:%M')"
           for i in 1 2 3; do

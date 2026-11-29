@@ -33,9 +33,18 @@ def permutieren(D, von, rng):
     return P
 
 
+def _analysiert(n):
+    try:
+        import radar_zaehler
+        radar_zaehler.analysiert(n)
+    except Exception:
+        pass
+
+
 def _pf_matrix(R, W, a, b, min_wechsel):
     """PF je Einstellung im Bereich [a, b); Einstellungen mit zu wenig Wechseln zählen nicht."""
     T = R[:, a:b]
+    _analysiert(T.size)
     g = np.where(T > 0, T, 0).sum(1)
     v = -np.where(T < 0, T, 0).sum(1)
     pfs = np.where(v > 0, g / np.maximum(v, 1e-12), 0.0)
@@ -49,6 +58,7 @@ def bester_pf(D, iid, a, b):
 
 
 def walk_forward(R, W, start, n, bars_tag=E.BARS_TAG):
+    _analysiert(R[:, start:n].size)
     """Je Schritt die Einstellung mit dem besten PF auf den letzten WF_FENSTER Kerzen wählen und WF_SCHRITT Kerzen handeln.
     Rückgabe: Bar-Renditen außerhalb der Stichprobe und gewählte Einstellung je Schritt."""
     oos, wahl = [], []
