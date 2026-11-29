@@ -23,8 +23,8 @@ def _kl(df):
     return out
 
 
-def kerzen(coin):
-    """1h-Kerzen seit START bis gestern → 4h. Monatsdateien für volle Monate, Tagesdateien für den laufenden Monat."""
+def kerzen(coin, tf=None):
+    """1h-Kerzen seit START bis gestern → tf (Standard 4h). Monatsdateien für volle Monate, Tagesdateien für den laufenden Monat."""
     sym = f"{coin}USDT"
     jetzt = pd.Timestamp.utcnow().tz_localize(None)
     teile = []
@@ -43,11 +43,12 @@ def kerzen(coin):
             teile.append(_kl(df))
     df = pd.concat(teile).sort_index()
     df = df[~df.index.duplicated()]
-    df = df.resample(E.TF, origin="epoch").agg({"o": "first", "h": "max", "l": "min", "c": "last"}).dropna()
+    if (tf or E.TF) != "1h":
+        df = df.resample(tf or E.TF, origin="epoch").agg({"o": "first", "h": "max", "l": "min", "c": "last"}).dropna()
     return df
 
 
-def funding(coin, index):
+def funding(coin, index, tf=None):
     """Binance-Funding (alle 8 h) je 4h-Kerze: Summe der Raten, die in die Kerze fallen."""
     sym = f"{coin}USDT"
     jetzt = pd.Timestamp.utcnow().tz_localize(None)
@@ -64,23 +65,27 @@ def funding(coin, index):
         return np.zeros(len(index))
     s = pd.concat(teile).dropna().sort_index()
     s = s[~s.index.duplicated()]
-    s = s.resample(E.TF, origin="epoch").sum()
+    s = s.resample(tf or E.TF, origin="epoch").sum()
     return s.reindex(index).fillna(0.0).to_numpy()
 
 
-def alles():
+def alles(tfs=("4h",)):
+    """{tf: {coin: {df, f}}}"""
     D = {}
-    for c in E.COINS:
-        k = kerzen(c)
-        D[c] = {"df": k, "f": funding(c, k.index) if E.FUNDING else np.zeros(len(k))}
-        print(f"  {c}: {len(k)} Kerzen {k.index[0]:%Y-%m-%d} bis {k.index[-1]:%Y-%m-%d %H:%M}, Funding-Summe {D[c]['f'].sum() * 100:.1f} %")
+    for tf in tfs:
+        D[tf] = {}
+        for c in E.COINS:
+            k = kerzen(c, tf)
+            D[tf][c] = {"df": k, "f": funding(c, k.index, tf) if E.FUNDING else np.zeros(len(k))}
+            print(f"  {c} {tf}: {len(k)} Kerzen {k.index[0]:%Y-%m-%d} bis {k.index[-1]:%Y-%m-%d %H:%M}, Funding-Summe {D[tf][c]['f'].sum() * 100:.1f} %")
     return D
 
 
-def hyperliquid(coin, n=1500):
+def hyperliquid(coin, n=1500, tf=None):
     """Aktuelle 4h-Kerzen und Funding von Hyperliquid (wo man handeln würde) – für das Signal „jetzt“."""
     ende = int(time.time() * 1000)
-    roh = krypto._hl({"type": "candleSnapshot", "req": {"coin": coin, "interval": E.TF, "startTime": ende - n * 4 * 3_600_000, "endTime": ende}}) or []
+    std = {"1h": 1, "4h": 4}[tf or E.TF]
+    roh = krypto._hl({"type": "candleSnapshot", "req": {"coin": coin, "interval": tf or E.TF, "startTime": ende - n * std * 3_600_000, "endTime": ende}}) or []
     roh = [k for k in roh if int(k["T"]) < ende]
     df = pd.DataFrame({"o": [float(k["o"]) for k in roh], "h": [float(k["h"]) for k in roh], "l": [float(k["l"]) for k in roh],
                        "c": [float(k["c"]) for k in roh]}, index=pd.to_datetime([int(k["t"]) for k in roh], unit="ms"))

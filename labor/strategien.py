@@ -7,11 +7,15 @@ entschieden zum Kerzenschluss, gehalten bis zum nächsten Schluss.
 Bar-Rendite:  r_t = pos_t · ln(c_{t+1}/c_t) − Kosten · |pos_t − pos_{t−1}| − pos_t · Funding_{t+1}
 """
 import itertools
+import os
+import sys
 
 import numpy as np
 import pandas as pd
 
 import einstellungen as E
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def _sma(c, n):
@@ -108,6 +112,31 @@ def tageszeit(D, p):
     return pos
 
 
+def _cs(D):
+    """Daten im Format von chartstrategien (ATR, EMAs) – je Datenreihe einmal berechnet."""
+    if "_cs" not in D:
+        import chartstrategien as CS
+        df = pd.DataFrame({k: D[k] for k in "ohlc"}, index=D["t"])
+        D["_cs"] = CS._ind(df)
+    return D["_cs"]
+
+
+def lsob(D, p):
+    """LSOB (Bootcamp-Regeln, siehe chartstrategien.setups_lsob) – liefert Trades statt Positionen:
+    Liste (Ausstiegs-Index, Rendite bei 1 % Risiko je Trade). Erkennung je Datenreihe zwischengespeichert."""
+    import chartstrategien as CS
+    import lsob_studie as LS
+    C = _cs(D)
+    cache = D.setdefault("_lsob", {})
+    key = (p["REAKTION"], p["SL"])
+    if key not in cache:
+        cache[key] = CS.setups_lsob(C, {"REAKTION": p["REAKTION"], "SL": p["SL"], "WAND": False}, inval=0.10)
+    sim = {"TP": p["TP"], "MGMT": p["MGMT"], "SESSION": False, "KOSTEN": "realistisch"}
+    tr = LS.simuliere(C, cache[key], sim)
+    ts = C["t"].values.astype("datetime64[ms]").astype(np.int64)
+    return [(int(np.searchsorted(ts, x[8])), 0.01 * x[3]) for x in tr]
+
+
 IDEEN = {
     "sma": {"name": "Kurs über Durchschnitt (SMA)", "fn": sma,
             "regel": "Long, solange der Schlusskurs über dem gleitenden Durchschnitt liegt – sonst flach bzw. short.",
@@ -141,6 +170,10 @@ IDEEN = {
                   "regel": "Long in einem bestimmten 4-Stunden-Fenster (UTC), optional Short in einem anderen.",
                   "verlierer": "Liquiditätsmuster: wer zu bestimmten Börsenzeiten regelmäßig kaufen oder verkaufen muss (z. B. Fonds-Zuflüsse zur US-Eröffnung).",
                   "grid": {"long": [0, 1, 2, 3, 4, 5], "short": [None, 0, 1, 2, 3, 4, 5]}},
+    "lsob": {"name": "LSOB · Liquidity Sweep Orderblock", "fn": lsob, "art": "trades", "tf": "1h", "perm": 300, "perm4": 100,
+             "regel": "Sweep eines Swing-Hochs/-Tiefs, Reaktionskerze(n), Orderblock-Box, Retest mit Ablehnungskerze → Einstieg, Stopp hinter dem Docht, festes Ziel (Bootcamp Tag 7). 1 % Risiko je Trade.",
+             "verlierer": "Händler, deren Stopps hinter offensichtlichen Hochs/Tiefs liegen und beim Sweep ausgelöst werden.",
+             "grid": {"REAKTION": [1, 2], "SL": ["docht", "block"], "TP": [1.5, 2.0, 3.0], "MGMT": ["fest", "be"]}},
 }
 
 
@@ -169,12 +202,20 @@ def bar_renditen(D, pos):
 
 
 def matrix(D, iid):
-    """Alle Einstellungen einer Idee: Bar-Renditen (k × n) und Wechsel (k × n)."""
+    """Alle Einstellungen einer Idee: Bar-Renditen (k × n) und Wechsel (k × n).
+    Trade-basierte Ideen: Ergebnis jedes Trades auf seiner Ausstiegs-Kerze, 2 Wechsel je Trade."""
     ks = kombinationen(iid)
-    R = np.empty((len(ks), len(D["c"])))
-    W = np.empty((len(ks), len(D["c"])))
+    n = len(D["c"])
+    R = np.zeros((len(ks), n))
+    W = np.zeros((len(ks), n))
     for j, p in enumerate(ks):
-        R[j], W[j] = bar_renditen(D, IDEEN[iid]["fn"](D, p))
+        if IDEEN[iid].get("art") == "trades":
+            for i, r in IDEEN[iid]["fn"](D, p):
+                if 0 <= i < n:
+                    R[j, i] += r
+                    W[j, i] += 2
+        else:
+            R[j], W[j] = bar_renditen(D, IDEEN[iid]["fn"](D, p))
     return ks, R, W
 
 

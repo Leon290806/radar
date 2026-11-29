@@ -48,21 +48,22 @@ def bester_pf(D, iid, a, b):
     return float(_pf_matrix(R, W, a, b, E.S1_MIN_WECHSEL).max())
 
 
-def walk_forward(R, W, start, n):
+def walk_forward(R, W, start, n, bars_tag=E.BARS_TAG):
     """Je Schritt die Einstellung mit dem besten PF auf den letzten WF_FENSTER Kerzen wählen und WF_SCHRITT Kerzen handeln.
     Rückgabe: Bar-Renditen außerhalb der Stichprobe und gewählte Einstellung je Schritt."""
     oos, wahl = [], []
-    min_w = E.S1_MIN_WECHSEL * E.WF_FENSTER / max(start, 1)        # gleiche Wechsel-Dichte wie im Entwicklungszeitraum
-    for t in range(start, n - 1, E.WF_SCHRITT):
-        j = int(np.argmax(_pf_matrix(R, W, max(0, t - E.WF_FENSTER), t, min_w)))
-        oos.append(R[j, t:min(n - 1, t + E.WF_SCHRITT)])
+    fenster, schritt = 4 * 365 * bars_tag, 30 * bars_tag
+    min_w = E.S1_MIN_WECHSEL * fenster / max(start, 1)              # gleiche Wechsel-Dichte wie im Entwicklungszeitraum
+    for t in range(start, n - 1, schritt):
+        j = int(np.argmax(_pf_matrix(R, W, max(0, t - fenster), t, min_w)))
+        oos.append(R[j, t:min(n - 1, t + schritt)])
         wahl.append((t, j))
     return (np.concatenate(oos) if oos else np.array([])), wahl
 
 
-def wf_pf(D, iid, start):
+def wf_pf(D, iid, start, bars_tag=E.BARS_TAG):
     _, R, W = ST.matrix(D, iid)
-    r, _ = walk_forward(R, W, start, len(D["c"]))
+    r, _ = walk_forward(R, W, start, len(D["c"]), bars_tag)
     return ST.pf(r)
 
 
@@ -79,7 +80,10 @@ def kennzahlen(r, bars_tag=E.BARS_TAG):
 def pruefe(D, iid, seed=0):
     """Eine Idee auf einem Coin durch alle Stufen. Stoppt an der ersten nicht bestandenen Stufe."""
     n = len(D["c"])
-    dev = min(n - 1, E.ENTWICKLUNG_JAHRE * 365 * E.BARS_TAG)
+    bt = D.get("bars_tag", E.BARS_TAG)
+    dev = min(n - 1, E.ENTWICKLUNG_JAHRE * 365 * bt)
+    I = ST.IDEEN[iid]
+    n2, n4 = I.get("perm", E.S2_PERMUTATIONEN), I.get("perm4", E.S4_PERMUTATIONEN)
     ks, R, W = ST.matrix(D, iid)
     pfs = _pf_matrix(R, W, 0, dev, E.S1_MIN_WECHSEL)
     j = int(np.argmax(pfs))
@@ -89,7 +93,7 @@ def pruefe(D, iid, seed=0):
     out = {"idee": iid, "bester": ks[j], "stufe": 0,
            "s1": {"pf": round(float(pfs[j]), 3), "plateau": round(plateau, 3), "wechsel": int(W[j, :dev].sum()),
                   "raster": [{"p": k, "pf": round(float(x), 3), "wechsel": int(W[i, :dev].sum())} for i, (k, x) in enumerate(zip(ks, roh))],
-                  **{"is_" + k: v for k, v in kennzahlen(R[j, :dev]).items()}}}
+                  **{"is_" + k: v for k, v in kennzahlen(R[j, :dev], bt).items()}}}
     s1 = pfs[j] >= E.S1_MIN_PF and pfs[j] <= E.S1_MAX_PF and plateau >= E.S1_MIN_PLATEAU
     out["s1"]["ok"] = bool(s1)
     if not s1:
@@ -99,8 +103,9 @@ def pruefe(D, iid, seed=0):
     out["stufe"] = 1
     rng = np.random.default_rng(seed)
     zufall = []
-    for _ in range(E.S2_PERMUTATIONEN):
-        P = permutieren({k: v[:dev + 1] if hasattr(v, "__len__") and len(v) == n else v for k, v in D.items()}, 0, rng)
+    for _ in range(n2):
+        P = permutieren({k: v[:dev + 1] if hasattr(v, "__len__") and not isinstance(v, (dict, str)) and len(v) == n else v
+                         for k, v in D.items() if not k.startswith("_")}, 0, rng)
         zufall.append(bester_pf(P, iid, 0, dev))
     zufall = np.array(zufall)
     p2 = float(((zufall >= pfs[j]).sum() + 1) / (len(zufall) + 1))
@@ -109,9 +114,9 @@ def pruefe(D, iid, seed=0):
         out["grund"] = "funktioniert im Zufall genauso"
         return out
     out["stufe"] = 2
-    r, wahl = walk_forward(R, W, dev, n)
-    k3 = kennzahlen(r)
-    out["s3"] = {**k3, "ok": bool(k3.get("pf", 0) >= E.S3_MIN_PF), "tage": int(len(r) / E.BARS_TAG),
+    r, wahl = walk_forward(R, W, dev, n, bt)
+    k3 = kennzahlen(r, bt)
+    out["s3"] = {**k3, "ok": bool(k3.get("pf", 0) >= E.S3_MIN_PF), "tage": int(len(r) / bt),
                  "wahl": [{"ab": int(t), "p": ks[jj]} for t, jj in wahl], "letzte_wahl": ks[wahl[-1][1]] if wahl else None,
                  "kurve": _kurve(D, dev, r), "halten": round(float(D["c"][-1] / D["c"][dev] - 1), 4)}
     if not out["s3"]["ok"]:
@@ -119,9 +124,9 @@ def pruefe(D, iid, seed=0):
         return out
     out["stufe"] = 3
     zufall4 = []
-    for _ in range(E.S4_PERMUTATIONEN):
-        P = permutieren(D, dev, rng)
-        zufall4.append(wf_pf(P, iid, dev))
+    for _ in range(n4):
+        P = permutieren({k: v for k, v in D.items() if not k.startswith("_")}, dev, rng)
+        zufall4.append(wf_pf(P, iid, dev, bt))
     zufall4 = np.array(zufall4)
     p4 = float(((zufall4 >= k3["pf"]).sum() + 1) / (len(zufall4) + 1))
     grenze = E.S4_MAX_P_LANG if out["s3"]["tage"] >= 730 else E.S4_MAX_P_KURZ

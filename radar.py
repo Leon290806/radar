@@ -31,6 +31,7 @@ import forschung
 import broker
 import krypto
 import chartstrategien
+import labor_aktien
 import trend
 
 
@@ -352,6 +353,11 @@ def main():
             print(trend.lauf(dep, cfg, aktien=trend_aktien))
         except Exception as e:
             print(f"Trend: Fehler ({str(e)[:150]})")
+    if not args.demo or os.environ.get("LABOR_TEST"):
+        try:                                                    # Strategie-Labor: Zufalls-Depot-Test (nur Statistik)
+            print(labor_aktien.pruefen(dep, s["C"], par.KOSTEN))
+        except Exception as e:
+            print(f"Labor Aktien: Fehler ({str(e)[:150]})")
     if pw:
         schutz.journal_speichern(dep, journal_pfad, pw)
     else:

@@ -76,9 +76,11 @@ const pz = x => ok(x) ? (x < 0.001 ? "< 0,001" : zahl(x, 3)) : "–";
 const paramTxt = p => p ? Object.entries(p).map(([k, v]) => `${k} ${v === null ? "–" : v}`).join(" · ") : "–";
 const urteil = x => x.stufe === 4 ? ["b-kauf", "bestanden"] : ["b-verk", "Stufe " + (x.stufe + 1) + " ✗"];
 const bestanden = E.filter(x => x.stufe === 4);
+const coinTxt = x => x.idee === "k15" ? "BTC · 15 Min" : x.idee === "lsob" ? x.coin + " · 1h" : x.coin;
 const posTxt = p => p === 1 ? '<span class="rt long">Long</span>' : p === -1 ? '<span class="rt short">Short</span>' : '<span class="mute">flach</span>';
 
-const tabs = [["uebersicht", "Übersicht"], ["detail", "Kandidat"], ["papier", "Papier-Test"], ["methode", "Methode"]];
+const tabs = [["uebersicht", "Übersicht"], ["detail", "Kandidat"], ["aktien", "Aktien-Radar"], ["papier", "Papier-Test"], ["methode", "Methode"]];
+const A = D.aktien;
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
   <div class="zeile1">
@@ -112,7 +114,8 @@ if (!wahl || !E.some(x => x.idee === wahl.idee && x.coin === wahl.coin)) { const
 function waehle(idee, coin) { wahl = { idee, coin }; try { localStorage.setItem("labor_wahl", JSON.stringify(wahl)); } catch (e) { } gerendert.detail = false; zeigeTab("detail"); }
 
 /* Histogramm der Zufallsergebnisse mit dem echten Wert */
-function histogramm(host, werte, echt, titel) {
+function histogramm(host, werte, echt, titel, fmt) {
+  fmt = fmt || (v => "PF " + pfz(v));
   CH.push(() => {
     if (!host.isConnected || !host.offsetParent) return;
     const W = host.clientWidth || 500, H = 200, pl = 8, pr = 8, pt = 14, pb = 26;
@@ -124,8 +127,8 @@ function histogramm(host, werte, echt, titel) {
     z.forEach((n, i) => { const x = X(lo + i * breite), w = X(lo + (i + 1) * breite) - x - 1, h = (H - pt - pb) * n / m;
       svg += `<rect x="${x}" y="${H - pb - h}" width="${Math.max(1, w)}" height="${h}" rx="2" fill="${cssv(lo + (i + 0.5) * breite >= echt ? "--bad" : "--s1")}" opacity="0.75"/>`; });
     svg += `<line x1="${X(echt)}" x2="${X(echt)}" y1="${pt - 6}" y2="${H - pb}" stroke="${cssv("--ink")}" stroke-width="2.5"/>
-      <text x="${Math.min(W - 70, X(echt) + 6)}" y="${pt + 4}" font-size="12" font-weight="700" fill="${cssv("--ink")}">echt ${pfz(echt)}</text>`;
-    [lo, (lo + hi) / 2, hi].forEach((v, k) => { svg += `<text x="${X(v)}" y="${H - 8}" font-size="11" fill="${cssv("--ink3")}" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">PF ${pfz(v)}</text>`; });
+      <text x="${Math.min(W - 70, X(echt) + 6)}" y="${pt + 4}" font-size="12" font-weight="700" fill="${cssv("--ink")}">echt ${fmt(echt)}</text>`;
+    [lo, (lo + hi) / 2, hi].forEach((v, k) => { svg += `<text x="${X(v)}" y="${H - 8}" font-size="11" fill="${cssv("--ink3")}" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">${fmt(v)}</text>`; });
     host.innerHTML = svg + "</svg>" + (titel ? `<div class="cs" style="margin-top:4px">${titel}</div>` : "");
   });
 }
@@ -158,38 +161,70 @@ const RENDER = {
     <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Alle Kandidaten</h3><div class="cs">Zeile antippen für Details · gestoppt wird an der ersten nicht bestandenen Stufe</div></div></div>
       <div class="tw"><table class="tbl karten"><thead><tr><th class="l">Idee</th><th class="l">Coin</th><th>1 · In-Sample ${tippI("Bester Profit-Faktor der Bar-Renditen nach Kosten und Funding in den ersten " + R0.jahre + " Jahren – und wie viele Einstellungen im Plus sind (Plateau).")}</th><th>2 · Permutation ${tippI("p = Anteil der Zufallsreihen, auf denen die neu optimierte Strategie mindestens so gut war. Bestanden unter " + zahl(R0.s2_p * 100) + " %.")}</th><th>3 · Walk-Forward ${tippI("Monatlich neu optimiert und nur auf den jeweils folgenden 30 Tagen gehandelt.")}</th><th>4 · WF-Permutation</th><th class="l">Ergebnis</th></tr></thead><tbody>
       ${zeilen.map(x => { const u = urteil(x);
-        return `<tr class="klick" data-i="${esc(x.idee)}" data-c="${esc(x.coin)}"><td class="l"><b>${esc(I[x.idee].name)}</b></td><td class="l">${esc(x.coin)}</td>
+        return `<tr class="klick" data-i="${esc(x.idee)}" data-c="${esc(x.coin)}"><td class="l"><b>${esc(I[x.idee].name)}</b></td><td class="l">${esc(coinTxt(x))}</td>
           <td class="${x.s1.ok ? "pos" : "neg"}">PF ${pfz(x.s1.pf)}<div class="firma">Plateau ${pct(x.s1.plateau, 0, false)}</div></td>
           <td class="${x.s2 ? (x.s2.ok ? "pos" : "neg") : "mute"}">${x.s2 ? "p " + pz(x.s2.p) : "–"}</td>
           <td class="${x.s3 ? (x.s3.ok ? "pos" : "neg") : "mute"}">${x.s3 ? "PF " + pfz(x.s3.pf) + `<div class="firma">${pct(x.s3.rendite, 0)} · Halten ${pct(x.s3.halten, 0)}</div>` : "–"}</td>
           <td class="${x.s4 ? (x.s4.ok ? "pos" : "neg") : "mute"}">${x.s4 ? "p " + pz(x.s4.p) : "–"}</td>
           <td class="l"><span class="badge ${u[0]}">${u[1]}</span><div class="firma">${esc(x.grund)}</div></td></tr>`; }).join("")}
       </tbody></table></div></div>
+    ${A ? `<div class="card klick" id="ue-aktien" style="margin-bottom:16px;cursor:pointer"><div class="ch"><div><h3 class="ct">Aktien-Radar (Einzelaktien + Kern) <span class="badge ${A.stufe === 4 ? "b-kauf" : A.stufe >= 2 ? "b-warn" : "b-verk"}">Stufe ${A.stufe}/4</span></h3><div class="cs">${esc(A.grund)} · Stand ${esc(datum(A.datum))} · antippen für Details</div></div></div>
+      <div class="kpis"><div class="kpi"><div class="k">Rückblick · Ø je Trade</div><div class="v ${kl(A.rueckblick.mittel)}">${pct(A.rueckblick.mittel, 1)}</div><div class="n">${zahl(A.rueckblick.n)} Trades · S&amp;P gleiche Zeit ${pct(A.rueckblick.spx, 1)}</div></div>
+        <div class="kpi"><div class="k">Zufalls-Depot</div><div class="v">p ${pz(A.rueckblick.p)}</div><div class="n">Zufallsaktien Ø ${pct(A.rueckblick.zufall_mittel, 1)}</div></div>
+        <div class="kpi"><div class="k">Live</div><div class="v ${kl(A.live.mittel)}">${A.live.n ? pct(A.live.mittel, 1) : "–"}</div><div class="n">${zahl(A.live.n || 0)} Trades seit ${esc(datum(A.live_seit))}</div></div></div></div>` : ""}
     <div class="card"><div class="ch"><div><h3 class="ct">Im Papier-Test</h3></div></div>
       ${D.papier.length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Strategie</th><th class="l">Coin</th><th class="l">Status</th><th class="l">Position jetzt</th><th>seit Start</th><th>Trades</th></tr></thead><tbody>
       ${D.papier.map(p => `<tr><td class="l"><b>${esc(I[p.idee].name)}</b></td><td class="l">${esc(p.coin)}</td><td class="l">${p.beobachtung ? '<span class="badge b-warn">Beobachtung</span>' : '<span class="badge b-kauf">bestanden</span>'}</td><td class="l">${posTxt(p.pos_jetzt)}</td>
         <td class="${kl(((p.live || {}).stat || {}).rendite)}">${pct(((p.live || {}).stat || {}).rendite, 1)}</td><td>${((p.live || {}).trades || []).length}</td></tr>`).join("")}</tbody></table></div>` : '<div class="leer">Noch nichts im Papier-Test.</div>'}</div>`;
     $$("[data-i]", el).forEach(z => z.addEventListener("click", () => waehle(z.dataset.i, z.dataset.c)));
+    if ($("#ue-aktien", el)) $("#ue-aktien", el).addEventListener("click", () => zeigeTab("aktien"));
+  },
+
+  aktien(el) {
+    if (!A) { el.innerHTML = '<div class="leer">Der Aktien-Test läuft im Abendlauf des Aktien-Radars (werktags) und erscheint danach hier.</div>'; return; }
+    const st = [["Rückblick", "Trades vor dem Live-Start im Schnitt im Plus und besser als der S&P 500 im selben Zeitraum (mind. 30 Trades)."],
+      ["Zufalls-Depot", "An genau denselben Tagen zufällige Aktien aus demselben Universum – " + zahl(A.n_sim) + "-mal. Bestanden, wenn höchstens 1 % der Zufalls-Depots im Schnitt so gut waren."],
+      ["Live", "Trades seit dem Live-Start (" + datum(A.live_seit) + ") – echt außerhalb der Stichprobe – besser als der S&P 500. Ab 20 Trades."],
+      ["Zufalls-Depot live", "Derselbe Zufallstest nur auf den Live-Trades, bestanden unter 5 %."]];
+    const teil = (T, id) => T && T.n ? `<div class="kpis"><div class="kpi"><div class="k">Ø je Trade</div><div class="v ${kl(T.mittel)}">${pct(T.mittel, 2)}</div><div class="n">${zahl(T.n)} Trades · Treffer ${pct(T.treffer, 0, false)}</div></div>
+        <div class="kpi"><div class="k">S&amp;P 500 gleiche Zeit</div><div class="v">${pct(T.spx, 2)}</div><div class="n">Vorsprung ${pct(T.ueber_spx, 2)} · t ${zahl(T.t_spx, 1)}</div></div>
+        <div class="kpi"><div class="k">Zufallsaktien</div><div class="v">${pct(T.zufall_mittel, 2)}</div><div class="n">p = ${pz(T.p)}</div></div></div><div id="${id}" style="margin-top:12px"></div>` : '<div class="leer">Noch keine abgeschlossenen Trades in diesem Teil.</div>';
+    const dep = (G, titel) => G ? `<div class="kpi"><div class="k">${titel}</div><div class="v ${kl(G.strategie - (G.spx || 0))}">${pct(G.strategie_jahr, 1)} <span class="klein mute">/ Jahr</span></div><div class="n">S&amp;P ${pct(G.spx_jahr, 1)} / Jahr · max. Rückgang ${pct(G.maxdd, 0)} · ${esc(datum(G.von))}–${esc(datum(G.bis))}</div></div>` : "";
+    el.innerHTML = `<div class="h-held" style="margin-bottom:16px"><div><div class="h-datum">Aktien-Radar · Stand ${esc(datum(A.datum))}</div>
+      <h2 class="h-titel">Wählt der Radar bessere Aktien als der Zufall? <span class="badge ${A.stufe === 4 ? "b-kauf" : A.stufe >= 2 ? "b-warn" : "b-verk"}" style="vertical-align:middle">Stufe ${A.stufe}/4</span></h2>
+      <p class="h-unter">${esc(A.grund)}. Für jeden abgeschlossenen Trade kauft der Test an denselben Tagen eine zufällige Aktie aus derselben Liste. Weil die Zufallsaktien aus denselben heutigen Indexmitgliedern stammen, gleicht das auch den „geschönten“ Rückblick aus.</p></div>
+      <div class="h-kpis">${dep(A.depot_rueckblick, "Ganze Strategie · Rückblick")}${dep(A.depot_live, "Ganze Strategie · Live")}</div></div>
+    ${st.map(([t, txt], i) => `<div class="card stufe ${A.ok[i] ? "ok" : (i === 0 || A.ok[i - 1]) ? "nein" : "offen"}" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct"><span class="snr">${i + 1}</span>${t} ${A.ok[i] ? '<span class="badge b-kauf">bestanden</span>' : (i === 0 || A.ok[i - 1]) ? '<span class="badge b-verk">nicht bestanden</span>' : '<span class="badge b-neutral">nicht erreicht</span>'}</h3><div class="cs">${esc(txt)}</div></div></div>
+      ${i === 1 ? teil(A.rueckblick, "a-h1") : i === 3 ? teil(A.live, "a-h2") : i === 0 ? `<div id="a-k1"></div>` : `<div id="a-k2"></div>`}</div>`).join("")}`;
+    if (A.rueckblick.zufall) histogramm($("#a-h1", el), A.rueckblick.zufall.map(v => v * 100), A.rueckblick.mittel * 100, "Ø Trade-Rendite der Zufalls-Depots – rot = mindestens so gut wie der Radar", v => zahl(v, 1) + " %");
+    if (A.live.zufall && $("#a-h2", el)) histogramm($("#a-h2", el), A.live.zufall.map(v => v * 100), A.live.mittel * 100, "Live-Trades gegen Zufallsaktien", v => zahl(v, 1) + " %");
+    [["#a-k1", A.depot_rueckblick], ["#a-k2", A.depot_live]].forEach(([h, G]) => { if (G && $(h, el)) chart($(h, el), { x: G.punkte.map(p => p[0]), serien: [{ name: "Strategie", farbe: "--s3", v: G.punkte.map(p => p[1]), breite: 2.4 }, { name: "S&P 500", farbe: "--ink3", v: G.punkte.map(p => p[2]), strich: true }], fmt: v => pct(v, 0), hlinien: [{ v: 0 }], hoehe: 240 }); else if ($(h, el)) $(h, el).innerHTML = '<div class="leer">Noch zu wenig Live-Tage.</div>'; });
   },
 
   detail(el) {
     if (!wahl) { el.innerHTML = '<div class="leer">Noch keine Prüfung.</div>'; return; }
-    const x = E.find(y => y.idee === wahl.idee && y.coin === wahl.coin), id = I[x.idee], u = urteil(x);
+    const x = E.find(y => y.idee === wahl.idee && y.coin === wahl.coin) || E.find(y => y.idee === wahl.idee) || E[0], id = I[x.idee], u = urteil(x);
+    const usdArt = x.s3 && x.s3.einheit === "usd", istK15 = x.idee === "k15";
     const stufe = (i, inhalt, ok_) => `<div class="card stufe ${ok_ === undefined ? "offen" : ok_ ? "ok" : "nein"}" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct"><span class="snr">${i}</span>${STUFEN[i - 1]} ${ok_ === undefined ? '<span class="badge b-neutral">nicht erreicht</span>' : ok_ ? '<span class="badge b-kauf">bestanden</span>' : '<span class="badge b-verk">nicht bestanden</span>'}</h3></div></div>${inhalt}</div>`;
     el.innerHTML = `<div class="seg unterreiter" style="margin-bottom:12px;flex-wrap:wrap">${D.coins.map(c => `<button data-c="${c}" class="${c === x.coin ? "an" : ""}">${c}</button>`).join("")}</div>
     <div class="seg unterreiter" style="margin-bottom:16px;flex-wrap:wrap">${Object.keys(I).map(k => { const y = E.find(z => z.idee === k && z.coin === x.coin); return `<button data-i="${k}" class="${k === x.idee ? "an" : ""}">${esc(I[k].name.split(" (")[0])}${y ? ` <span class="anz">${y.stufe}/4</span>` : ""}</button>`; }).join("")}</div>
     <div class="h-held" style="margin-bottom:16px"><div>
-      <div class="h-datum">${esc(x.coin)} · ${id.kombis} Einstellungen getestet</div>
+      <div class="h-datum">${esc(coinTxt(x))} · ${id.kombis} Einstellungen getestet${id.daten ? " · " + esc(id.daten) : ""}</div>
       <h2 class="h-titel">${esc(id.name)} <span class="badge ${u[0]}" style="vertical-align:middle">${u[1]}</span></h2>
       <p class="h-unter"><b>Regel:</b> ${esc(id.regel)}<br><b>Wer verliert?</b> ${esc(id.verlierer)}</p></div>
       <div class="h-kpis"><div><span>Ergebnis</span><b>${esc(x.grund)}</b><small>Stufe ${x.stufe} von 4</small></div><div><span>Beste Einstellung</span><b style="font-size:16px">${esc(paramTxt(x.bester))}</b><small>im Entwicklungszeitraum</small></div></div></div>
     ${stufe(1, `<div class="kpis"><div class="kpi"><div class="k">Bester PF</div><div class="v">${pfz(x.s1.pf)}</div><div class="n">nötig ${pfz(R0.s1_pf)}–${pfz(R0.s1_max)}</div></div>
         <div class="kpi"><div class="k">Plateau</div><div class="v">${pct(x.s1.plateau, 0, false)}</div><div class="n">der Einstellungen im Plus · nötig ${pct(R0.s1_plateau, 0, false)}</div></div>
-        <div class="kpi"><div class="k">Rendite (beste, ${R0.jahre} J.)</div><div class="v ${kl(x.s1.is_rendite)}">${pct(x.s1.is_rendite, 0)}</div><div class="n">pro Jahr ${pct(x.s1.is_jahr, 0)} · max. Rückgang ${pct(x.s1.is_maxdd, 0)}</div></div>
+        ${istK15 ? `<div class="kpi"><div class="k">Ø je Trade (beste Regel)</div><div class="v ${kl(x.s1.is_rendite)}">${pct(x.s1.is_rendite, 1)}</div><div class="n">${zahl(x.s1.trades)} Trades · bei 100 $ je Trade ${usd(x.s1.summe)}</div></div>`
+          : `<div class="kpi"><div class="k">Rendite (beste, ${R0.jahre} J.)</div><div class="v ${kl(x.s1.is_rendite)}">${pct(x.s1.is_rendite, 0)}</div><div class="n">pro Jahr ${pct(x.s1.is_jahr, 0)} · max. Rückgang ${pct(x.s1.is_maxdd, 0)}</div></div>`}
         <div class="kpi"><div class="k">Positionswechsel</div><div class="v">${zahl(x.s1.wechsel)}</div><div class="n">mind. ${R0.s1_wechsel}</div></div></div>
       <div id="d-plateau" style="margin-top:14px"></div><div class="cs">Jeder Balken = eine Einstellung (Reihenfolge wie im Raster), schwarz = beste, blass = zu wenig Wechsel. Ein echter Vorteil zeigt viele grüne Balken nebeneinander.</div>`, x.s1.ok)}
-    ${stufe(2, x.s2 ? `<p class="erkl">${zahl(x.s2.zufall.length)} Zufallsreihen mit denselben Kerzen in neuer Reihenfolge – auf jeder wurde die Strategie neu optimiert. <b>${zahl(Math.round(x.s2.p * (x.s2.zufall.length + 1) - 1))}</b> davon waren mindestens so gut wie die echten Daten → p = ${pz(x.s2.p)} (nötig unter ${zahl(R0.s2_p * 100)} %).</p><div id="d-s2"></div>` : '<div class="leer">Nicht erreicht.</div>', x.s2 ? x.s2.ok : undefined)}
-    ${stufe(3, x.s3 ? `<div class="kpis"><div class="kpi"><div class="k">PF vorwärts</div><div class="v">${pfz(x.s3.pf)}</div><div class="n">nötig ${pfz(R0.s3_pf)}</div></div>
+    ${stufe(2, x.s2 ? `<p class="erkl">${istK15 ? zahl(x.s2.zufall.length) + " faire Welten: jeder Ausgang neu als Münzwurf mit der Wahrscheinlichkeit, die der Preis zum Kaufzeitpunkt angibt" : zahl(x.s2.zufall.length) + " Zufallsreihen mit denselben Kerzen in neuer Reihenfolge"} – auf jeder wurde die Strategie neu optimiert. <b>${zahl(Math.round(x.s2.p * (x.s2.zufall.length + 1) - 1))}</b> davon waren mindestens so gut wie die echten Daten → p = ${pz(x.s2.p)} (nötig unter ${zahl(R0.s2_p * 100)} %).</p><div id="d-s2"></div>` : '<div class="leer">Nicht erreicht.</div>', x.s2 ? x.s2.ok : undefined)}
+    ${stufe(3, x.s3 && usdArt ? `<div class="kpis"><div class="kpi"><div class="k">PF vorwärts</div><div class="v">${pfz(x.s3.pf)}</div><div class="n">nötig ${pfz(R0.s3_pf)}</div></div>
+        <div class="kpi"><div class="k">bei 100 $ je Trade</div><div class="v ${kl(x.s3.summe)}">${usd(x.s3.summe)}</div><div class="n">${zahl(x.s3.trades)} Trades in ${zahl(x.s3.tage)} Tagen</div></div>
+        <div class="kpi"><div class="k">Ø je Trade</div><div class="v ${kl(x.s3.rendite)}">${pct(x.s3.rendite, 1)}</div><div class="n">Treffer ${pct(x.s3.treffer, 1, false)}</div></div>
+        <div class="kpi"><div class="k">größter Rückgang</div><div class="v neg">${usd(x.s3.maxdd_usd)}</div><div class="n">zuletzt gewählt: ${esc(paramTxt(x.s3.letzte_wahl))}</div></div></div>
+      <div id="d-s3" style="margin-top:14px"></div>` : x.s3 ? `<div class="kpis"><div class="kpi"><div class="k">PF vorwärts</div><div class="v">${pfz(x.s3.pf)}</div><div class="n">nötig ${pfz(R0.s3_pf)}</div></div>
         <div class="kpi"><div class="k">Rendite (${zahl(x.s3.tage)} Tage)</div><div class="v ${kl(x.s3.rendite)}">${pct(x.s3.rendite, 1)}</div><div class="n">Halten: ${pct(x.s3.halten, 1)}</div></div>
         <div class="kpi"><div class="k">pro Jahr</div><div class="v ${kl(x.s3.jahr)}">${pct(x.s3.jahr, 1)}</div><div class="n">Sharpe ${zahl(x.s3.sharpe, 2)}</div></div>
         <div class="kpi"><div class="k">größter Rückgang</div><div class="v neg">${pct(x.s3.maxdd, 0)}</div><div class="n">zuletzt gewählt: ${esc(paramTxt(x.s3.letzte_wahl))}</div></div></div>
@@ -197,10 +232,10 @@ const RENDER = {
     ${stufe(4, x.s4 ? `<p class="erkl">Die Kurse nach dem ersten Trainingsfenster wurden ${x.s4.zufall.length}-mal gemischt und der komplette Walk-Forward jedes Mal wiederholt → p = ${pz(x.s4.p)} (nötig unter ${zahl(x.s4.grenze * 100)} %).</p><div id="d-s4"></div>` : '<div class="leer">Nicht erreicht.</div>', x.s4 ? x.s4.ok : undefined)}`;
     plateau($("#d-plateau", el), x.s1.raster, x.bester);
     if (x.s2) histogramm($("#d-s2", el), x.s2.zufall, x.s2.echt, "Rot = Zufallsreihen mindestens so gut wie die echte Strategie");
-    if (x.s3) { const K = x.s3.kurve; chart($("#d-s3", el), { x: K.map(k => k[0]), serien: [{ name: "Strategie (vorwärts)", farbe: "--s3", v: K.map(k => k[1]), breite: 2.4 }, { name: x.coin + " halten", farbe: "--ink3", v: K.map(k => k[2]), strich: true }], fmt: v => pct(v, 0), hlinien: [{ v: 0 }] }); }
+    if (x.s3) { const K = x.s3.kurve; chart($("#d-s3", el), { x: K.map(k => k[0]), serien: [{ name: "Strategie (vorwärts)", farbe: "--s3", v: K.map(k => k[1]), breite: 2.4 }].concat(usdArt ? [] : [{ name: x.coin + " halten", farbe: "--ink3", v: K.map(k => k[2]), strich: true }]), fmt: v => usdArt ? usd(v) : pct(v, 0), hlinien: [{ v: 0 }] }); }
     if (x.s4) histogramm($("#d-s4", el), x.s4.zufall, x.s4.echt, "Walk-Forward-PF auf gemischten Daten");
     $$("[data-c]", el).forEach(b => b.addEventListener("click", () => waehle(x.idee, b.dataset.c)));
-    $$("[data-i]", el).forEach(b => b.addEventListener("click", () => waehle(b.dataset.i, x.coin)));
+    $$("[data-i]", el).forEach(b => b.addEventListener("click", () => { const i = b.dataset.i; waehle(i, E.some(y => y.idee === i && y.coin === x.coin) ? x.coin : (E.find(y => y.idee === i) || {}).coin); }));
   },
 
   papier(el) {
@@ -226,6 +261,9 @@ const RENDER = {
       <li><b>Stufe 3 – Walk-Forward:</b> alle ${R0.wf_tage} Tage auf den letzten ${R0.jahre} Jahren neu optimieren und nur die folgenden ${R0.wf_tage} Tage handeln. Bestanden bei PF ab ${pfz(R0.s3_pf)}.</li>
       <li><b>Stufe 4 – Walk-Forward-Permutation:</b> nur die Daten nach dem ersten Trainingsfenster ${R0.s4_n}-mal mischen und den kompletten Walk-Forward wiederholen. Bestanden bei p unter ${zahl(R0.s4_p_kurz * 100)} % (unter 2 Jahren Walk-Forward) bzw. ${zahl(R0.s4_p_lang * 100)} % (ab 2 Jahren).</li>
       <li><b>Papier zuerst:</b> wer alle Stufen schafft, läuft mit eingefrorener Regel auf Papier. Echtgeld wäre erst nach Wochen, in denen Papier und Walk-Forward zusammenpassen, ein Thema – und dann klein.</li>
+      <li><b>LSOB</b> läuft auf 1h-Kerzen und wird als Trades gerechnet (1 % Risiko je Trade, Ergebnis auf der Ausstiegskerze); wegen der Rechenzeit ${zahl(I.lsob ? 300 : 0)} statt 1.000 Permutationen.</li>
+      <li><b>Polymarket 15 Min:</b> statt Kerzen-Permutation eine faire Welt – jeder Ausgang wird als Münzwurf mit der Wahrscheinlichkeit gezogen, die der Preis beim Kauf angibt. Walk-Forward: täglich neu auf den letzten 30 Tagen gewählt.</li>
+      <li><b>Aktien-Radar:</b> Zufalls-Depot-Test im Abendlauf – dieselben Kauf- und Verkaufstage, zufällige Aktien aus demselben Universum.</li>
       <li><b>Daten:</b> Binance-Archiv (1h-Kerzen zu ${esc(R0.tf)} zusammengesetzt, Funding aus dem Futures-Archiv) für die Prüfung, Hyperliquid-Kerzen für das Signal „jetzt“. Prüfung alle ${R0.alle_tage} Tage mit den neuesten Daten.</li></ol></div>
       <div class="card c5"><h3 class="ct">Ideen-Bibliothek</h3><ul class="liste">${Object.values(I).map(i => `<li><b>${esc(i.name)}</b> <span class="mute klein">· ${i.kombis} Einstellungen</span><div class="klein">${esc(i.regel)}</div><div class="klein mute">Verlierer: ${esc(i.verlierer)}</div></li>`).join("")}</ul></div></div>
     <div class="card"><h3 class="ct">Protokoll</h3><ul class="liste" style="margin-top:8px">${(D.protokoll || []).length ? D.protokoll.map(p => `<li><span class="mute klein">${esc(zeit(p.zeit))}</span> · ${esc(p.text)}</li>`).join("") : '<li class="mute">Keine Meldungen.</li>'}</ul></div>`;

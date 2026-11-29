@@ -22,9 +22,10 @@ import daten  # noqa: E402
 import strategien as ST  # noqa: E402
 import pruefung as PR  # noqa: E402
 import seite  # noqa: E402
+import polymarket15 as PM15  # noqa: E402
 import schutz  # noqa: E402
 
-VERSION = 1   # Regeln/Ideen geändert -> Prüfung sofort neu
+VERSION = 2   # Regeln/Ideen geändert -> Prüfung sofort neu
 
 
 def laden():
@@ -57,16 +58,21 @@ def push(text, titel, dringend=False):
         pass
 
 
-def arrays(df, f):
+def arrays(df, f, tf="4h"):
     return {"o": df["o"].to_numpy(float), "h": df["h"].to_numpy(float), "l": df["l"].to_numpy(float), "c": df["c"].to_numpy(float),
-            "f": np.asarray(f, float), "stunde": df.index.hour.to_numpy(), "t": df.index}
+            "f": np.asarray(f, float), "stunde": df.index.hour.to_numpy(), "t": df.index, "bars_tag": {"1h": 24, "4h": 6}[tf]}
+
+
+def tf_von(iid):
+    return ST.IDEEN[iid].get("tf", E.TF)
 
 
 def pruefen(DS, prot):
     t0 = time.time()
     erg = []
-    for coin, D in DS.items():
+    for coin in E.COINS:
         for iid in ST.IDEEN:
+            D = DS[tf_von(iid)][coin]
             X = PR.pruefe(D, iid, seed=zlib.crc32(f"{coin}{iid}".encode()))
             X["coin"] = coin
             erg.append(X)
@@ -80,16 +86,25 @@ def pruefen(DS, prot):
 def papier_aktualisieren(J, DS, prot):
     """Verfolgte Strategien seit Start weiterrechnen – mit derselben Walk-Forward-Regel wie in Stufe 3."""
     for key, P in J.get("papier", {}).items():
-        D = DS.get(P["coin"])
+        if P["idee"] not in ST.IDEEN:
+            continue
+        tf = tf_von(P["idee"])
+        D = DS.get(tf, {}).get(P["coin"])
         if D is None:
             continue
+        trade_idee = ST.IDEEN[P["idee"]].get("art") == "trades"
         ks, R, W = ST.matrix(D, P["idee"])
         start = int(np.searchsorted(D["t"].values, np.datetime64(pd.Timestamp(P["start"], unit="ms"))))
         if start >= len(D["c"]) - 1:
             P["live"] = {"stat": {}, "kurve": [], "trades": [], "bars": 0}
+        elif trade_idee:
+            oos, wahl = PR.walk_forward(R, W, start, len(D["c"]), D["bars_tag"])
+            P["live"] = {"stat": PR.kennzahlen(oos, D["bars_tag"]), "kurve": PR._kurve(D, start, oos), "trades": [], "bars": int(len(oos)),
+                         "daten_bis": str(D["t"][-1])[:16], "n_trades": int(W[:, start:].sum() // 2 // max(1, len(ks)))}
+            P["param"] = ks[wahl[-1][1]] if wahl else P.get("param")
         else:
             # Walk-Forward ab Start: alle 30 Tage auf den letzten 4 Jahren neu wählen (wie in Stufe 3)
-            oos, wahl = PR.walk_forward(R, W, start, len(D["c"]))
+            oos, wahl = PR.walk_forward(R, W, start, len(D["c"]), D["bars_tag"])
             pos = np.zeros(len(D["c"]))
             for i, (t, j) in enumerate(wahl):
                 ende = wahl[i + 1][0] if i + 1 < len(wahl) else len(D["c"])
@@ -99,19 +114,23 @@ def papier_aktualisieren(J, DS, prot):
                 vor = pos[i - 1] if i > start else 0.0
                 if pos[i] != vor:
                     trades.append({"zeit": str(D["t"][i])[:16], "von": int(vor), "nach": int(pos[i]), "kurs": round(float(D["c"][i]), 2)})
-            P["live"] = {"stat": PR.kennzahlen(oos), "kurve": PR._kurve(D, start, oos), "trades": trades[-60:], "bars": int(len(oos)),
+            P["live"] = {"stat": PR.kennzahlen(oos, D["bars_tag"]), "kurve": PR._kurve(D, start, oos), "trades": trades[-60:], "bars": int(len(oos)),
                          "daten_bis": str(D["t"][-1])[:16]}
             P["param"] = ks[wahl[-1][1]] if wahl else P.get("param")
         # Signal jetzt: aktuelle Einstellung auf den neuesten Hyperliquid-Kerzen
         try:
-            hl = daten.hyperliquid(P["coin"])
-            H = arrays(hl, np.zeros(len(hl)))
+            hl = daten.hyperliquid(P["coin"], tf=tf)
+            H = arrays(hl, np.zeros(len(hl)), tf)
+            if trade_idee:
+                raise ValueError("Signal jetzt nur für Positions-Ideen")
             jetzt = int(ST.IDEEN[P["idee"]]["fn"](H, P["param"])[-1])
             P["kurs_jetzt"] = float(hl["c"].iloc[-1])
             P["kerze_jetzt"] = str(hl.index[-1])[:16]
+        except ValueError:
+            jetzt = P.get("pos_jetzt") or 0
         except Exception as ex:
             prot.append(f"Hyperliquid {P['coin']}: {type(ex).__name__}")
-            jetzt = P.get("pos_jetzt", 0)
+            jetzt = P.get("pos_jetzt") or 0
         alt = P.get("pos_jetzt")
         P["pos_jetzt"] = jetzt
         name = ST.IDEEN[P["idee"]]["name"]
@@ -128,7 +147,7 @@ def befoerdern(J, erg, prot):
     jetzt = int(time.time() * 1000)
     for X in erg:
         key = f"{X['idee']}|{X['coin']}"
-        if X["stufe"] == 4 and (key not in pap or pap[key].get("beobachtung")):
+        if X["stufe"] == 4 and X["idee"] in ST.IDEEN and (key not in pap or pap[key].get("beobachtung")):
             pap[key] = {"idee": X["idee"], "coin": X["coin"], "start": jetzt, "param": X["s3"]["letzte_wahl"], "beobachtung": False}
             name = ST.IDEEN[X["idee"]]["name"]
             prot.append(f"Bestanden: {name} auf {X['coin']} – ab jetzt im Papier-Test")
@@ -138,7 +157,7 @@ def befoerdern(J, erg, prot):
         X = next((x for x in erg if f"{x['idee']}|{x['coin']}" == key), None)
         P["aktuelle_stufe"] = X["stufe"] if X else None
     if not pap and erg:
-        X = max(erg, key=lambda x: (x["stufe"], x.get("s3", {}).get("pf", 0), x["s1"]["pf"]))
+        X = max([x for x in erg if x["idee"] in ST.IDEEN], key=lambda x: (x["stufe"], x.get("s3", {}).get("pf", 0), x["s1"]["pf"]))
         pap[f"{X['idee']}|{X['coin']}"] = {"idee": X["idee"], "coin": X["coin"], "start": jetzt, "beobachtung": True,
                                            "param": (X.get("s3") or {}).get("letzte_wahl") or X["bester"]}
         prot.append(f"Keine Idee hat alle Stufen geschafft – {ST.IDEEN[X['idee']]['name']} auf {X['coin']} läuft als Beobachtung mit")
@@ -149,15 +168,29 @@ def main():
     J = laden()
     prot = []
     print("Daten laden …")
-    roh = daten.alles()
-    DS = {c: arrays(v["df"], v["f"]) for c, v in roh.items()}
+    tfs = sorted({tf_von(i) for i in ST.IDEEN})
+    roh = daten.alles(tfs)
+    DS = {tf: {c: arrays(v["df"], v["f"], tf) for c, v in roh[tf].items()} for tf in tfs}
+    K15 = J.setdefault("k15", {"m": [], "cursor": None})
+    try:
+        neu = PM15.laden(K15, 900)
+        print(f"Polymarket 15 Min: {len(K15['m'])} Märkte ({neu} neu)")
+    except Exception as ex:
+        prot.append(f"Polymarket 15 Min: {type(ex).__name__}")
     alt = (J.get("pruefung") or {}).get("zeit", 0)
     faellig = (J.get("version") != VERSION or "--pruefen" in sys.argv or time.time() - alt / 1000 > E.PRUEFUNG_ALLE_TAGE * 86400 - 3600)
     if faellig:
         print("Prüfstufen laufen …")
         erg = pruefen(DS, prot)
+        try:
+            X = PM15.pruefe(K15)
+            erg.append(X)
+            print(f"  Polymarket 15 Min: Stufe {X['stufe']} · {X['grund']} · S1 PF {X['s1']['pf']:.2f} Plateau {X['s1']['plateau']:.0%}"
+                  + (f" · S2 p {X['s2']['p']:.3f}" if "s2" in X else ""))
+        except Exception as ex:
+            prot.append(f"Polymarket 15 Min Prüfung: {type(ex).__name__}: {str(ex)[:80]}")
         J["pruefung"] = {"zeit": int(time.time() * 1000), "ergebnisse": erg,
-                         "zeitraum": {c: [str(D["t"][0])[:10], str(D["t"][-1])[:10]] for c, D in DS.items()}}
+                         "zeitraum": {c: [str(D["t"][0])[:10], str(D["t"][-1])[:10]] for c, D in DS[E.TF].items()}}
         J["version"] = VERSION
         n4 = sum(1 for x in erg if x["stufe"] == 4)
         prot.append(f"Prüfung: {len(erg)} Kandidaten, {sum(1 for x in erg if x['stufe'] >= 1)} über Stufe 1, "
@@ -170,7 +203,7 @@ def main():
     for p in prot:
         print(" ", p)
     speichern(J)
-    D = seite.daten(J, {c: str(DS[c]["t"][-1])[:16] for c in DS})
+    D = seite.daten(J, {c: str(DS[E.TF][c]["t"][-1])[:16] for c in DS[E.TF]})
     html = seite.erstelle(D)
     if E.PASSWORT:
         html = schutz.dashboard_sperren(html, E.PASSWORT)
