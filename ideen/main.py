@@ -1,0 +1,403 @@
+# -*- coding: utf-8 -*-
+"""
+Ideen-Prüfstand: weitere Krypto-Ideen mit öffentlichen Daten testen. Nur Analyse und Papier-Test, keine Orders.
+
+1) Binance-Listings
+   - Ankündigung: Coin auf Gate kaufen, 1 Std. nachdem Binance „Will List …“ meldet; verkaufen, wenn der Handel auf Binance startet.
+   - Nach dem Start: Leerverkauf (Short) nach der 1. Stunde bzw. nach dem 1. Tag, 7 oder 30 Tage halten.
+   Quellen: Binance-Ankündigungen (öffentliche CMS-Schnittstelle), Binance-Kerzen (data-api.binance.vision), Gate-Kerzen.
+2) Uhrzeit-/Wochentag-Muster bei BTC, ETH, SOL (Binance-Stundenkerzen seit 2018):
+   beste Stunden/Tage bis Ende 2022 auswählen, ab 2023 prüfen, ob sie weiter funktionieren.
+3) Token-Freigaben: keine kostenlose Datenquelle -> nicht testbar (wird auf der Seite so ausgewiesen).
+"""
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+import time
+import zipfile
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import requests
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+WURZEL = os.path.dirname(HIER)
+sys.path.insert(0, WURZEL)
+PASSWORT = os.environ.get("RADAR_PASSWORT", "")
+NTFY = os.environ.get("NTFY_THEMA", "")
+URL = os.environ.get("DASHBOARD_URL", "")
+JOURNAL = os.path.join(WURZEL, "speicher", "ideen.enc")
+HASH = os.path.join(WURZEL, "speicher", "ideen.hash")
+CACHE = os.path.join(WURZEL, "cache", "ideen")
+UTC = timezone.utc
+S = requests.Session()
+S.headers["User-Agent"] = "Mozilla/5.0 (privater Backtest, nur lesend)"
+H = 3_600_000
+KOSTEN = 0.002          # je Trade (beide Seiten zusammen), Spot/Perp + Spread
+TEST_AB = datetime(2024, 1, 1, tzinfo=UTC)
+MUSTER_TEST_AB = datetime(2023, 1, 1, tzinfo=UTC)
+VERSION = 1
+
+
+def jetzt_ms():
+    return int(time.time() * 1000)
+
+
+def _json(url, params=None, versuche=3):
+    for v in range(versuche):
+        try:
+            r = S.get(url, params=params, timeout=30)
+            if r.status_code == 429:
+                time.sleep(10)
+                continue
+            if r.ok:
+                return r.json()
+            if r.status_code in (400, 404):
+                return None
+        except Exception:
+            pass
+        time.sleep(2 + 2 * v)
+    return None
+
+
+def _cache(name, fn):
+    os.makedirs(CACHE, exist_ok=True)
+    pfad = os.path.join(CACHE, name)
+    if os.path.exists(pfad):
+        return json.load(open(pfad))
+    x = fn()
+    if x:          # leere Ergebnisse nicht merken (Coin evtl. noch nicht gelistet)
+        json.dump(x, open(pfad, "w"))
+    return x
+
+
+# ---------------- Listings ----------------
+
+def ankuendigungen(seiten=40):
+    """Binance-Kategorie 48 „New Cryptocurrency Listing“. Liefert [{id, titel, ts, ticker:[...]}]."""
+    alle = {}
+    alt_pfad = os.path.join(CACHE, "ankuendigungen.json")
+    if os.path.exists(alt_pfad):
+        alle = {a["id"]: a for a in json.load(open(alt_pfad))}
+    neu_gesehen = 0
+    for p in range(1, seiten + 1):
+        d = _json("https://www.binance.com/bapi/composite/v1/public/cms/article/list/query", {"type": 1, "catalogId": 48, "pageNo": p, "pageSize": 50})
+        arts = (((d or {}).get("data") or {}).get("catalogs") or [{}])[0].get("articles") or []
+        if not arts:
+            break
+        bekannt = 0
+        for a in arts:
+            if a["id"] in alle:
+                bekannt += 1
+                continue
+            titel = a.get("title") or ""
+            ticker = []
+            if re.search(r"\bWill List\b|\bLists\b|\bWill Open Trading\b", titel) and not re.search(r"Futures|Margin|Perpetual|Earn|Convert|Pre-Market|Alpha|HODLer|Launchpool|Megadrop", titel):
+                ticker = re.findall(r"\(([A-Z0-9]{2,12})\)", titel)
+            alle[a["id"]] = {"id": a["id"], "titel": titel, "ts": int(a.get("releaseDate") or 0), "ticker": ticker}
+            neu_gesehen += 1
+        if bekannt == len(arts) and p > 2:
+            break
+        time.sleep(1.0)
+    liste = sorted(alle.values(), key=lambda a: a["ts"])
+    os.makedirs(CACHE, exist_ok=True)
+    json.dump(liste, open(alt_pfad, "w"))
+    print(f"Ankündigungen: {len(liste)} gesamt, {neu_gesehen} neu")
+    return liste
+
+
+def binance_start(ticker):
+    """Erste 1000 Stundenkerzen von TICKERUSDT auf Binance-Spot (oder None)."""
+    def holen():
+        d = _json("https://data-api.binance.vision/api/v3/klines", {"symbol": ticker + "USDT", "interval": "1h", "startTime": 0, "limit": 1000})
+        return d if d else []
+    k = _cache(f"bn_{ticker}.json", holen)
+    if k is not None and len(k) < 1000 and k and (jetzt_ms() - k[-1][0]) < 2 * H:
+        # Listing noch jung -> Cache nicht endgültig
+        try:
+            os.remove(os.path.join(CACHE, f"bn_{ticker}.json"))
+        except OSError:
+            pass
+    return [(int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4])) for x in (k or [])]
+
+
+def gate_stunden(ticker, von, bis):
+    """Gate-Stundenkerzen (t, o, h, l, c) zwischen von und bis (ms)."""
+    def holen():
+        out = []
+        a = von
+        while a < bis:
+            b = min(bis, a + 900 * H)
+            d = _json("https://api.gateio.ws/api/v4/spot/candlesticks", {"currency_pair": ticker + "_USDT", "interval": "1h", "from": a // 1000, "to": b // 1000})
+            if d is None:
+                return out if out else []
+            if isinstance(d, list):
+                out += [[int(x[0]) * 1000, float(x[5]), float(x[3]), float(x[4]), float(x[2])] for x in d]
+            a = b
+            time.sleep(0.15)
+        return out
+    fertig = bis < jetzt_ms() - 2 * H
+    k = _cache(f"gate_{ticker}_{von // H}_{bis // H}.json", holen) if fertig else holen()
+    return [tuple(x) for x in (k or [])]
+
+
+BTC_H = {}
+
+
+def btc_stunden():
+    """BTCUSDT-Stundenkerzen seit 2018 aus dem Binance-Archiv: {ts: close}."""
+    if BTC_H:
+        return BTC_H
+    for t, o, h, l, c in archiv_stunden("BTCUSDT"):
+        BTC_H[t] = c
+    return BTC_H
+
+
+def archiv_stunden(sym, ab=datetime(2018, 1, 1, tzinfo=UTC)):
+    out = []
+    d = ab
+    heute = datetime.now(UTC)
+    os.makedirs(CACHE, exist_ok=True)
+    while d < heute:
+        monat_fertig = (d + timedelta(days=32)).replace(day=1) <= heute.replace(day=1)
+        pfad = os.path.join(CACHE, f"{sym}-1h-{d:%Y-%m}.json")
+        if os.path.exists(pfad):
+            out += json.load(open(pfad))
+        elif monat_fertig:
+            url = f"https://data.binance.vision/data/spot/monthly/klines/{sym}/1h/{sym}-1h-{d:%Y-%m}.zip"
+            rows = []
+            try:
+                r = S.get(url, timeout=60)
+                if r.ok:
+                    z = zipfile.ZipFile(io.BytesIO(r.content))
+                    for line in z.read(z.namelist()[0]).decode().splitlines():
+                        f = line.split(",")
+                        if not f[0].isdigit():
+                            continue
+                        t = int(f[0])
+                        if t > 1e14:
+                            t //= 1000
+                        rows.append([t, float(f[1]), float(f[2]), float(f[3]), float(f[4])])
+            except Exception:
+                rows = None
+            if rows is not None:
+                json.dump(rows, open(pfad, "w"))
+                out += rows
+        else:   # laufender Monat über die Schnittstelle
+            a = int(d.timestamp() * 1000)
+            while a < jetzt_ms() - H:
+                k = _json("https://data-api.binance.vision/api/v3/klines", {"symbol": sym, "interval": "1h", "startTime": a, "limit": 1000})
+                if not k:
+                    break
+                out += [[int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4])] for x in k]
+                a = int(k[-1][0]) + H
+                if len(k) < 1000:
+                    break
+        d = (d + timedelta(days=32)).replace(day=1)
+    seen = {}
+    for r in out:
+        seen[r[0]] = r
+    return [tuple(seen[t]) for t in sorted(seen)]
+
+
+def btc_rendite(t0, t1):
+    B = btc_stunden()
+    a, b = B.get(t0 - t0 % H), B.get(t1 - t1 % H)
+    return (b / a - 1) if a and b else 0.0
+
+
+def listing_ereignisse(A):
+    ev = []
+    gesehen = set()
+    for a in A:
+        for tk in a["ticker"]:
+            if tk in gesehen or tk in ("USDT", "USDC", "FDUSD", "BTC", "ETH", "BNB"):
+                continue
+            k = binance_start(tk)
+            if not k:
+                continue
+            start = k[0][0]
+            if not (0 <= start - a["ts"] <= 14 * 86_400_000):
+                continue          # Kerzen passen nicht zu dieser Ankündigung (alter Coin, umbenannt, …)
+            gesehen.add(tk)
+            ev.append({"ticker": tk, "ank": a["ts"], "start": start, "k": k, "titel": a["titel"]})
+    return ev
+
+
+def listing_auswerten(ev):
+    zeilen = []
+    for e in ev:
+        k = e["k"]
+        z = {"ticker": e["ticker"], "ank": e["ank"], "start": e["start"], "vorlauf_h": round((e["start"] - e["ank"]) / H, 1)}
+        c = [x[4] for x in k]
+        t = [x[0] for x in k]
+        # Short nach 1. Stunde / 1. Tag
+        for name, ein_i in (("h1", 0), ("d1", 23)):
+            for tage in (7, 30):
+                aus_i = ein_i + tage * 24
+                if aus_i < len(c):
+                    r = -(c[aus_i] / c[ein_i] - 1) - KOSTEN
+                    z[f"short_{name}_{tage}"] = round(r, 4)
+                    z[f"short_{name}_{tage}_rel"] = round(r + btc_rendite(t[ein_i], t[aus_i]), 4)   # Short gegen BTC abgesichert
+        z["erste_stunde"] = round(c[0] / k[0][1] - 1, 4)
+        # Ankündigung: Gate kaufen 1 Std. nach Meldung, verkaufen zum Ende der ersten Binance-Handelsstunde
+        ein_t = e["ank"] - e["ank"] % H + 2 * H
+        if e["start"] - ein_t >= 2 * H:
+            g = gate_stunden(e["ticker"], e["ank"] - e["ank"] % H - 24 * H, e["start"] + 2 * H)
+            gm = {x[0]: x for x in g}
+            vor = [x for x in g if x[0] < e["ank"] - e["ank"] % H]
+            if gm.get(ein_t) and gm.get(e["start"]) and vor:
+                ein = gm[ein_t][1]                   # Eröffnung der Stunde = 1–2 Std. nach Meldung
+                aus = gm[e["start"]][4]              # Schluss der ersten Binance-Stunde, auf Gate
+                z["gate_sprung"] = round(gm[ein_t][1] / vor[-1][4] - 1, 4)    # schon in der ersten Stunde nach Meldung gestiegen
+                z["ank_kauf"] = round(aus / ein - 1 - KOSTEN, 4)
+        zeilen.append(z)
+    return zeilen
+
+
+def stat(werte):
+    w = np.array([x for x in werte if x is not None], float)
+    if len(w) == 0:
+        return {"n": 0}
+    t = float(w.mean() / (w.std(ddof=1) / np.sqrt(len(w)))) if len(w) > 2 and w.std() > 0 else None
+    return {"n": int(len(w)), "mittel": round(float(w.mean()), 4), "median": round(float(np.median(w)), 4), "quote": round(float((w > 0).mean()), 3),
+            "t": round(t, 2) if t is not None else None, "schlechtester": round(float(w.min()), 4), "bester": round(float(w.max()), 4)}
+
+
+def listing_zusammenfassung(Z):
+    testms = int(TEST_AB.timestamp() * 1000)
+    out = {}
+    for key in ("ank_kauf", "gate_sprung", "erste_stunde", "short_h1_7", "short_h1_30", "short_d1_7", "short_d1_30", "short_d1_30_rel", "short_h1_30_rel"):
+        out[key] = {"alle": stat([z.get(key) for z in Z]), "bis2023": stat([z.get(key) for z in Z if z["ank"] < testms]),
+                    "ab2024": stat([z.get(key) for z in Z if z["ank"] >= testms])}
+    return out
+
+
+# ---------------- Uhrzeit-/Wochentag-Muster ----------------
+
+def muster():
+    erg = {}
+    gesamt = {"stunde": [], "tag": []}
+    for sym in ("BTCUSDT", "ETHUSDT", "SOLUSDT"):
+        k = archiv_stunden(sym)
+        if len(k) < 5000:
+            continue
+        t = np.array([x[0] for x in k])
+        o = np.array([x[1] for x in k])
+        c = np.array([x[4] for x in k])
+        r = np.log(c / o)
+        dt = [datetime.fromtimestamp(x / 1000, UTC) for x in t]
+        std = np.array([d.hour for d in dt])
+        wt = np.array([d.weekday() for d in dt])
+        test = np.array([d >= MUSTER_TEST_AB for d in dt])
+        res = {}
+        for name, gruppe, anzahl in (("stunde", std, 24), ("tag", wt, 7)):
+            tr = np.array([r[(gruppe == g) & ~test].mean() for g in range(anzahl)])
+            te = np.array([r[(gruppe == g) & test].mean() for g in range(anzahl)])
+            te_t = np.array([r[(gruppe == g) & test].mean() / (r[(gruppe == g) & test].std() / np.sqrt(((gruppe == g) & test).sum())) for g in range(anzahl)])
+            korr = float(np.corrcoef(tr, te)[0, 1])
+            # Regel: nur in den Gruppen long, die bis 2022 im Schnitt positiv waren (Stunden: die besten 6, Tage: die besten 3)
+            best = np.argsort(-tr)[: (6 if name == "stunde" else 3)]
+            drin = np.isin(gruppe, best)
+            # Kosten: je zusammenhängendem Block ein Ein- und Ausstieg
+            wechsel = np.diff(np.concatenate([[0], drin.astype(int)])) == 1
+            netto = np.where(drin, r, 0.0) - np.where(wechsel, KOSTEN, 0.0)
+            jahre_test = test.sum() / (24 * 365)
+            jahre_train = (~test).sum() / (24 * 365)
+            res[name] = {"train": [round(float(x) * 1e4, 2) for x in tr], "test": [round(float(x) * 1e4, 2) for x in te], "test_t": [round(float(x), 2) for x in te_t],
+                         "korr": round(korr, 3), "beste": [int(x) for x in best],
+                         "regel_train_pa": round(float(netto[~test].sum() / jahre_train), 4), "regel_test_pa": round(float(netto[test].sum() / jahre_test), 4),
+                         "regel_test_brutto_pa": round(float(np.where(drin, r, 0)[test].sum() / jahre_test), 4),
+                         "halten_test_pa": round(float(r[test].sum() / jahre_test), 4), "anteil": round(float(drin.mean()), 3)}
+            gesamt[name].append(korr)
+        # Wochenende vs. Woche
+        we = (wt >= 5)
+        res["wochenende"] = {"train_we": round(float(r[we & ~test].mean() * 1e4), 2), "train_wo": round(float(r[~we & ~test].mean() * 1e4), 2),
+                             "test_we": round(float(r[we & test].mean() * 1e4), 2), "test_wo": round(float(r[~we & test].mean() * 1e4), 2)}
+        # Monatswechsel: letzte 2 + erste 3 Tage
+        mw = np.array([(d.day <= 3) or (d + timedelta(days=2)).month != d.month for d in dt])
+        res["monatswechsel"] = {"train": round(float(r[mw & ~test].mean() * 1e4), 2), "train_rest": round(float(r[~mw & ~test].mean() * 1e4), 2),
+                                "test": round(float(r[mw & test].mean() * 1e4), 2), "test_rest": round(float(r[~mw & test].mean() * 1e4), 2)}
+        res["von"] = int(t[0])
+        erg[sym.replace("USDT", "")] = res
+    return erg
+
+
+# ---------------- Papier-Test Listings ----------------
+
+def papier_listings(J, A, ts):
+    """Neue Ankündigungen seit Start: Gate-Kurs bei Entdeckung merken (Papier-Kauf), beim Binance-Start abrechnen;
+    danach Papier-Short nach dem 1. Tag, 30 Tage."""
+    P = J.setdefault("papier_listings", {"start": ts, "ereignisse": {}})
+    meldungen = []
+    for a in A:
+        if a["ts"] < P["start"] - 6 * H or not a["ticker"]:
+            continue
+        for tk in a["ticker"]:
+            key = f"{a['id']}|{tk}"
+            e = P["ereignisse"].get(key)
+            if e is None:
+                g = _json("https://api.gateio.ws/api/v4/spot/tickers", {"currency_pair": tk + "_USDT"})
+                preis = float(g[0]["last"]) if isinstance(g, list) and g else None
+                e = P["ereignisse"][key] = {"ticker": tk, "ank": a["ts"], "entdeckt": ts, "gate_kauf": preis, "titel": a["titel"][:120]}
+                meldungen.append(f"{tk}" + (f" (Gate {preis:g})" if preis else " (nicht auf Gate)"))
+            if e.get("start") is None:
+                k = binance_start(tk)
+                if k and k[0][0] >= a["ts"] - H:
+                    e["start"] = k[0][0]
+                    e["erste_stunde"] = round(k[0][4] / k[0][1] - 1, 4)
+                    if e.get("gate_kauf"):
+                        g = gate_stunden(tk, k[0][0] - H, k[0][0] + 2 * H)
+                        gm = {x[0]: x for x in g}
+                        if gm.get(k[0][0]):
+                            e["gate_verkauf"] = gm[k[0][0]][4]
+                            e["ank_kauf"] = round(e["gate_verkauf"] / e["gate_kauf"] - 1 - KOSTEN, 4)
+            if e.get("start") and e.get("short_d1_30") is None:
+                k = binance_start(tk)
+                if len(k) > 23 + 30 * 24:
+                    e["short_d1_30"] = round(-(k[23 + 30 * 24][4] / k[23][4] - 1) - KOSTEN, 4)
+                elif len(k) > 23:
+                    e["short_d1_offen"] = round(-(k[-1][4] / k[23][4] - 1), 4)
+    return meldungen
+
+
+def push(text, titel):
+    if not NTFY:
+        return
+    try:
+        S.post(f"https://ntfy.sh/{NTFY}", data=text.encode("utf-8"), timeout=20, headers={"Title": titel.encode("utf-8"), "Click": URL + "#ideen", "Tags": "bulb"})
+    except Exception:
+        pass
+
+
+def main():
+    import schutz
+    J = schutz.journal_laden(JOURNAL, PASSWORT) if os.path.exists(JOURNAL) and PASSWORT else {}
+    ts = jetzt_ms()
+    A = ankuendigungen()
+    rb = J.get("rueckblick") or {}
+    if "--rueckblick" in sys.argv or ts - rb.get("stand", 0) > 20 * H or rb.get("version") != VERSION:
+        t0 = time.time()
+        ev = listing_ereignisse(A)
+        Z = listing_auswerten(ev)
+        print(f"Listings mit Binance-Start: {len(Z)}, mit Gate-Daten vor Start: {sum(1 for z in Z if 'ank_kauf' in z)}")
+        J["rueckblick"] = {"stand": ts, "version": VERSION, "listings": Z[-400:], "listing_stat": listing_zusammenfassung(Z), "muster": muster(),
+                           "kosten": KOSTEN, "ankuendigungen": len(A)}
+        print(f"Rückblick in {time.time() - t0:.0f} s")
+    erster = "papier_listings" not in J
+    m = papier_listings(J, A, ts)
+    if m and not erster:
+        push("Binance kündigt Listing an: " + ", ".join(m) + ". Papier-Test merkt sich den Kurs (keine Order).", "Neues Binance-Listing")
+    J["stand"] = ts
+    if PASSWORT:
+        schutz.journal_speichern(J, JOURNAL, PASSWORT)
+    open(HASH, "w").write(hashlib.sha256(json.dumps({k: v for k, v in J.items() if k != "stand"}, sort_keys=True, default=str).encode()).hexdigest())
+    ls = (J["rueckblick"].get("listing_stat") or {})
+    print("Kurz:", {k: v["alle"] for k, v in ls.items()})
+
+
+if __name__ == "__main__":
+    main()
