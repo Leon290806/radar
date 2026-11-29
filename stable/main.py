@@ -48,6 +48,7 @@ HEBEL = [1, 3, 10]
 LIVE = {"USDT": ("tether", "USD"), "USDC": ("usd-coin", "USD"), "USD1": ("usd1-wlfi", "USD"), "FDUSD": ("first-digital-usd", "USD"),
         "USDe": ("ethena-usde", "USD"), "DAI": ("dai", "USD"), "PYUSD": ("paypal-usd", "USD"), "TUSD": ("true-usd", "USD"),
         "RLUSD": ("ripple-usd", "USD"), "EURC": ("euro-coin", "EUR"), "EURI": ("eurite", "EUR")}
+VERSION = 3   # erhöhen, wenn sich die Rückblick-Rechnung ändert
 PAPIER = {"einstieg": 0.005, "ausstieg": 0.001, "max_tage": 180}
 # durch Bankguthaben/Staatsanleihen gedeckt (keine Algorithmus- oder Derivate-Konstruktion)
 GEDECKT = {"USDC", "BUSD", "TUSD", "USDP", "FDUSD", "USD1", "XUSD", "RLUSD", "EURI", "USDT", "PYUSD", "EURC"}
@@ -305,7 +306,7 @@ def rueckblick():
     for boden in (0.88, 0.70, 0.50):
         stress[str(boden)] = {str(L): (round(max(-1.0, ((boden / 0.995) - 1) * L), 3)) for L in (1, 3, 5, 10)}
     return {"raster": raster, "je_coin": je_coin, "groesste": ereignisse[:8] + ereignisse[-8:], "short": short, "tiefst": tiefst, "kurve": kurve,
-            "jahre": round(jahre, 1), "gedeckt": sorted(GEDECKT), "depots": depots, "stress": stress,
+            "jahre": round(jahre, 1), "gedeckt": sorted(GEDECKT), "depots": depots, "stress": stress, "version": VERSION,
             "regel": PAPIER, "stand": jetzt_ms()}
 
 
@@ -373,7 +374,7 @@ def main():
     J = schutz.journal_laden(JOURNAL, PASSWORT) if os.path.exists(JOURNAL) and PASSWORT else (json.load(open(JOURNAL)) if os.path.exists(JOURNAL) else {})
     ts = jetzt_ms()
     rb = J.get("rueckblick") or {}
-    if "--rueckblick" in sys.argv or ts - rb.get("stand", 0) > 20 * 3_600_000 or "depots" not in rb or rb.get("regel") != PAPIER:
+    if "--rueckblick" in sys.argv or ts - rb.get("stand", 0) > 20 * 3_600_000 or rb.get("version") != VERSION or rb.get("regel") != PAPIER:
         t0 = time.time()
         J["rueckblick"] = rueckblick()
         print(f"Rückblick neu gerechnet in {time.time() - t0:.0f} s")
