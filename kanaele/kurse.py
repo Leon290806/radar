@@ -268,3 +268,80 @@ def stunden(paar, von_ms, bis_ms):
     r = verbinden(teile)
     msk = (r["t"] >= von_ms - 3_600_000) & (r["t"] <= bis_ms)
     return {k: v[msk] for k, v in r.items()}, markt
+
+
+# ---------- Futures (Perpetuals) mehrerer Börsen, für die Leerverkaufs-Simulation ----------
+def _json(url, params):
+    for v in range(3):
+        try:
+            r = _S.get(url, params=params, timeout=30)
+            if r.status_code == 200:
+                ZAEHLER["geladen"] += 1
+                return r.json()
+            if r.status_code in (400, 404):
+                return None
+        except (requests.RequestException, ValueError):
+            pass
+        time.sleep(2 + 2 * v)
+    ZAEHLER["fehler"] += 1
+    return None
+
+
+def _reihe(zeilen):
+    """zeilen: [t_ms, o, h, l, c, umsatz] -> Reihe (sortiert, ohne Doppelte)."""
+    if not zeilen:
+        return None
+    a = np.array(sorted({int(z[0]): z for z in zeilen}.values(), key=lambda z: z[0]), dtype=float)
+    return {"t": a[:, 0], "o": a[:, 1], "h": a[:, 2], "l": a[:, 3], "c": a[:, 4], "ao": a[:, 1], "ah": a[:, 2], "al": a[:, 3], "ac": a[:, 4], "v": a[:, 5]}
+
+
+def perp_minuten(boerse, coin, von_ms, bis_ms):
+    """Minutenkerzen eines USDT-Perpetuals. None = an der Börse nicht vorhanden (oder nicht mehr abrufbar)."""
+    c = coin.upper()
+    if boerse == "Binance":
+        teile = []
+        for d in tage(von_ms, bis_ms):
+            x, m = binance_tag(c + "USDT", d, maerkte=("futures/um",))
+            if x is None or not len(x["t"]):
+                return None
+            teile.append(x)
+        return verbinden(teile)
+    zeilen = []
+    if boerse == "OKX":
+        nach = bis_ms
+        for _ in range(30):
+            d = _json("https://www.okx.com/api/v5/market/history-candles", {"instId": f"{c}-USDT-SWAP", "bar": "1m", "after": nach, "limit": 100})
+            daten = (d or {}).get("data") or []
+            if not daten:
+                break
+            zeilen += [[float(z[0]), float(z[1]), float(z[2]), float(z[3]), float(z[4]), float(z[7]) if len(z) > 7 else 0.0] for z in daten]
+            nach = int(daten[-1][0])
+            if nach <= von_ms:
+                break
+            time.sleep(0.15)
+    elif boerse == "Gate":
+        d = _json("https://api.gateio.ws/api/v4/futures/usdt/candlesticks", {"contract": f"{c}_USDT", "interval": "1m", "from": von_ms // 1000, "to": bis_ms // 1000})
+        if isinstance(d, list):
+            zeilen = [[z["t"] * 1000.0, float(z["o"]), float(z["h"]), float(z["l"]), float(z["c"]), float(z.get("sum", 0) or 0)] for z in d]
+    elif boerse == "MEXC":
+        d = _json(f"https://contract.mexc.com/api/v1/contract/kline/{c}_USDT", {"interval": "Min1", "start": von_ms // 1000, "end": bis_ms // 1000})
+        x = (d or {}).get("data") or {}
+        if x.get("time"):
+            zeilen = [[x["time"][i] * 1000.0, x["open"][i], x["high"][i], x["low"][i], x["close"][i], x.get("amount", [0] * len(x["time"]))[i]] for i in range(len(x["time"]))]
+    elif boerse == "KuCoin-Futures":
+        sym = ("XBT" if c == "BTC" else c) + "USDTM"
+        a = von_ms
+        while a < bis_ms:
+            b = min(a + 200 * 60_000, bis_ms)
+            d = _json("https://api-futures.kucoin.com/api/v1/kline/query", {"symbol": sym, "granularity": 1, "from": a, "to": b})
+            daten = (d or {}).get("data") or []
+            zeilen += [[float(z[0]), float(z[1]), float(z[2]), float(z[3]), float(z[4]), float(z[5]) if len(z) > 5 else 0.0] for z in daten]
+            if not daten and a == von_ms:
+                break
+            a = b
+            time.sleep(0.2)
+    r = _reihe(zeilen)
+    if r is None:
+        return None
+    m = (r["t"] >= von_ms - 60_000) & (r["t"] <= bis_ms)
+    return {k: v[m] for k, v in r.items()} if m.any() else None

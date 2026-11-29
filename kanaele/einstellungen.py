@@ -50,5 +50,14 @@ PUMP_SHORT_AUS_MIN = [10, 30, 60, 180, 1440]
 PUMP_SHORT_STOP = 0.5           # Variante mit Stop: Rückkauf, wenn der Kurs 50 % über den Verkaufskurs steigt
 AUFRUF_HORIZONTE_STD = [1, 24, 72, 168, 720]
 
+# Leerverkauf über Futures (nur Papier): Börsen mit öffentlicher Kurshistorie. Bybit sperrt Server in den USA (GitHub) aus.
+PERP_BOERSEN = ["Binance", "OKX", "Gate", "MEXC", "KuCoin-Futures"]
+PERP_SLIPPAGE = 0.005           # je Seite, dünne Futures-Orderbücher
+PERP_GEBUEHR = 0.0006           # je Seite (Taker)
+
+NTFY_THEMA = os.environ.get("NTFY_THEMA", "")
+DASHBOARD_URL = os.environ.get("DASHBOARD_URL", "")
+
+
 def env(n, d=""):
     return os.environ.get(n, d)

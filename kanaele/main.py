@@ -48,7 +48,18 @@ def speichern(daten, pfad):
         json.dump(daten, open(pfad, "w", encoding="utf-8"), ensure_ascii=False)
 
 
-VERSION = 3   # erhöhen, wenn sich die Nachspiel-Logik ändert -> alles wird neu gerechnet (Kursdateien bleiben im Cache)
+VERSION = 4   # erhöhen, wenn sich die Nachspiel-Logik ändert -> alles wird neu gerechnet (Kursdateien bleiben im Cache)
+
+
+def push(text, titel):
+    if not E.NTFY_THEMA:
+        return
+    try:
+        import requests
+        requests.post(f"https://ntfy.sh/{E.NTFY_THEMA}", data=text.encode("utf-8"), timeout=20,
+                      headers={"Title": titel.encode("utf-8"), "Click": (E.DASHBOARD_URL or "") + "#kanaele", "Tags": "rocket"})
+    except Exception:
+        pass
 
 
 def _schluessel(kanal, mid, obj):
@@ -229,6 +240,25 @@ def pumps(J, kanaele, prot):
         e["sim"] = erg or {"status": "wartet"}
         beh = [x for x in ergebnisse if 0 <= x["ts"] - e["ts"] < 6 * 3_600_000]
         e["behauptet"] = beh[0] if beh else None
+    neu_gemeldet = J.setdefault("gemeldet", [])
+    for e in events:
+        sim = e.get("sim") or {}
+        kennung = f"{e['coin']}:{e['ts']}"
+        if kennung in neu_gemeldet or time.time() * 1000 - e["ts"] > 3 * 86_400_000 or sim.get("status") not in ENDGUELTIG:
+            continue
+        neu_gemeldet.append(kennung)
+        if sim.get("status") == "fertig":
+            k1 = next((r for r in sim["tabelle"] if r["einstieg"] == "30 s"), {}).get("aus", {}).get("2", [None])[0]
+            sp = sim.get("short_perp") or []
+            s2 = next((r for r in sp if r["einstieg"] == 2), {}).get("aus", {}).get("30", [None])[0] if sp else None
+            txt = (f"{e['coin']} ({e.get('boerse')}): Gipfel {sim['gipfel'] * 100:+.0f} % nach {str(round(sim['gipfel_min'], 1)).replace('.', ',')} Min., vorher {(sim.get('vorlauf_1h') or 0) * 100:+.0f} % in 1 Std.\n"
+                   f"Kauf nach 30 s, Verkauf nach 2 Min.: {k1 * 100:+.0f} %\n" if k1 is not None else f"{e['coin']}: Gipfel {sim['gipfel'] * 100:+.0f} %\n")
+            txt += (f"Short über {sim['perp_boerse']}-Future nach 2 Min., zurück nach 30 Min.: {s2 * 100:+.0f} % (nur Papier)" if s2 is not None
+                    else "Kein Future gefunden – Leerverkauf wäre nicht möglich gewesen.")
+        else:
+            txt = f"{e['coin']}: {sim.get('grund') or 'keine Kursdaten'}"
+        push(txt, "Neuer Pump erkannt (Papier-Test)")
+    J["gemeldet"] = neu_gemeldet[-300:]
     B = None
     for a in aufrufe:
         key = _schluessel("aufruf", a["id"], {"c": a["coin"]})
@@ -269,7 +299,17 @@ def zus_pumps(events, aufrufe):
                          "schlecht": _stat([r["aus"][str(m)][1] for r in zeilen if r and r["aus"].get(str(m))]),
                          "stop": _stat([r["stop"].get(str(m)) for r in zeilen if r and r["stop"].get(str(m)) is not None])}
         out["short"][str(d)] = z
-    out["perp"] = {"ja": sum(1 for e in gut if e["sim"].get("perp")), "nein": sum(1 for e in gut if e["sim"].get("perp") is False)}
+    out["perp"] = {"ja": sum(1 for e in gut if e["sim"].get("perp")), "nein": sum(1 for e in gut if e["sim"].get("perp") is False),
+                   "boersen": sorted({b for e in gut for b in (e["sim"].get("perps") or [])})}
+    mit = [e for e in gut if e["sim"].get("short_perp")]
+    out["short_perp"] = {}
+    for d in E.PUMP_SHORT_EIN_MIN:
+        z = {}
+        for m in E.PUMP_SHORT_AUS_MIN:
+            zeilen = [next((r for r in e["sim"]["short_perp"] if r["einstieg"] == d), None) for e in mit]
+            z[str(m)] = {"mitte": _stat([r["aus"][str(m)][0] for r in zeilen if r and r["aus"].get(str(m))]),
+                         "stop": _stat([r["stop"].get(str(m)) for r in zeilen if r and r["stop"].get(str(m)) is not None])}
+        out["short_perp"][str(d)] = z
     out["vorlauf_1h"] = _stat([e["sim"].get("vorlauf_1h") for e in gut])
     out["aufrufe"] = {h: _stat([(a.get("sim") or {}).get("r", {}).get(str(h)) for a in aufrufe]) for h in E.AUFRUF_HORIZONTE_STD}
     out["aufrufe_rel"] = {h: _stat([((a.get("sim") or {}).get("r", {}).get(str(h)) or 0) - ((a.get("sim") or {}).get("btc", {}).get(str(h)) or 0)
@@ -347,7 +387,7 @@ def main():
     TL.lesen(J, prot)
     seite = {"stand": int(time.time() * 1000), "kanaele": [], "regeln": {
         "max_tage": E.MAX_TAGE, "warte_std": E.WARTE_STD, "kosten_krypto": E.KOSTEN_KRYPTO, "pump_slippage": E.PUMP_SLIPPAGE,
-        "pump_gebuehr": E.PUMP_GEBUEHR, "min_urteil": E.MIN_SIGNALE_URTEIL, "vorher_tage": E.VORHER_TAGE}}
+        "pump_gebuehr": E.PUMP_GEBUEHR, "perp_kosten": E.PERP_SLIPPAGE + E.PERP_GEBUEHR, "min_urteil": E.MIN_SIGNALE_URTEIL, "vorher_tage": E.VORHER_TAGE}}
     for name, kanal, art in E.KANAELE:
         K = J["kanaele"].get(kanal)
         if not K:

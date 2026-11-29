@@ -5,7 +5,7 @@ name: Signal-Kanäle
 # Nur Simulation – es wird nie gehandelt.
 on:
   schedule:
-    - cron: "41 */3 * * *"
+    - cron: "41 * * * *"
   workflow_dispatch:
     inputs:
       neu_lesen:
@@ -42,6 +42,8 @@ jobs:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
           TG_SESSION: ${{ secrets.TG_SESSION }}
+          NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
+          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/smart/
           KANAELE_NEU_LESEN: ${{ github.event.inputs.neu_lesen == 'true' && '1' || '0' }}
         run: python kanaele/main.py
       - uses: actions/cache/save@v4

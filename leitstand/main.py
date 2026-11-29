@@ -35,7 +35,7 @@ RADARE = [
     {"id": "bitcoin", "name": "Bitcoin-Radar", "wf": "bitcoin.yml", "link": "bitcoin/", "max_h": 28, "journal": "bitcoin.enc", "takt": "täglich 7:23"},
     {"id": "smart", "name": "Smart-Money-Radar", "wf": "smart.yml", "link": "smart/", "max_h": 2, "journal": "smart.enc", "takt": "alle 15 Min."},
     {"id": "labor", "name": "Strategie-Labor", "wf": "labor.yml", "link": "labor/", "max_h": 28, "journal": "labor.enc", "takt": "täglich 22:07"},
-    {"id": "kanaele", "name": "Signal-Kanäle", "wf": "kanaele.yml", "link": "smart/#kanaele", "max_h": 7, "journal": "kanaele_ergebnis.enc", "takt": "alle 3 Std."},
+    {"id": "kanaele", "name": "Signal-Kanäle", "wf": "kanaele.yml", "link": "smart/#kanaele", "max_h": 4, "journal": "kanaele_ergebnis.enc", "takt": "stündlich"},
     {"id": "lsob", "name": "LSOB-Studie", "wf": "lsob.yml", "link": "", "max_h": 28, "takt": "täglich 6:47"},
     {"id": "sicherung", "name": "Datensicherung", "wf": "sicherung.yml", "link": "", "max_h": 28, "takt": "täglich 4:17"},
 ]
