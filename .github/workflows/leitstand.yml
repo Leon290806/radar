@@ -1,0 +1,72 @@
+name: Leitstand
+
+# Übersicht aller Radare: Läufe, Fehler, Auffälligkeiten. Liest nur – ändert an keinem Radar etwas.
+on:
+  schedule:
+    - cron: "52 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: leitstand
+  cancel-in-progress: false
+
+jobs:
+  leitstand:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      geaendert: ${{ steps.speichern.outputs.geaendert }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42"
+      - name: Leitstand bauen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python leitstand/main.py ${{ github.event_name == 'workflow_dispatch' && '--immer' || '' }}
+      - name: Speichern
+        id: speichern
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add docs/leitstand/index.html speicher/leitstand.hash 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Leitstand $(date -u +'%F %H:%M')"
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && echo "geaendert=true" >> "$GITHUB_OUTPUT" && exit 0
+            sleep 15
+          done
+          exit 1
+
+  deploy:
+    needs: leitstand
+    if: github.ref == 'refs/heads/main' && needs.leitstand.outputs.geaendert == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy1
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deploy1.outcome == 'failure'
+        run: sleep 45
+      - id: deploy2
+        if: steps.deploy1.outcome == 'failure'
+        uses: actions/deploy-pages@v4

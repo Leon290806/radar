@@ -2,6 +2,7 @@
 window.radarMenue = function (aktiv, titel) {
   var vor = aktiv === "aktien" ? "" : "../";
   var L = [
+    ["leitstand", "Leitstand", "Alle Radare: läuft alles? Auffälligkeiten, Sicherungen", vor + "leitstand/"],
     ["aktien", "Aktien-Radar", "Strategie, Portfolio, Insider", vor || "./"],
     ["auftraege", "Auftrags-Radar", "Aufträge finden und bieten", vor + "auftraege/"],
     ["bitcoin", "Bitcoin-Radar", "Langfrist-Bewertung: Power Law, On-Chain, Zyklus", vor + "bitcoin/"],

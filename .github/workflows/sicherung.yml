@@ -1,0 +1,61 @@
+name: Datensicherung
+
+# Jede Nacht alle Journale, Analysen und Dashboards als ZIP in das Release „datensicherung“ (90 Tage).
+# Die Journale bleiben dabei mit dem Radar-Passwort verschlüsselt.
+on:
+  schedule:
+    - cron: "17 3 * * *"          # ~4:17 Uhr Berlin
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: sicherung
+  cancel-in-progress: false
+
+jobs:
+  sichern:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Neuester Smart-Money-Zwischenstand aus dem Cache
+        uses: actions/cache/restore@v4
+        with:
+          path: speicher/smart_cache.enc
+          key: sicherung-${{ github.run_id }}
+          restore-keys: smart-
+      - name: ZIP bauen
+        run: |
+          TAG=$(TZ=Europe/Berlin date +%F)
+          mkdir -p /tmp/s && cat > /tmp/s/LIESMICH.txt <<TXT
+          Datensicherung Radar – ${TAG}
+
+          speicher/   Journale aller Radare (verschlüsselt mit dem Radar-Passwort) und Analyse-Ergebnisse
+                      journal.enc = Aktien-Radar · auftraege.enc = Auftrags-Radar · bitcoin.enc = Bitcoin-Radar
+                      smart.enc / smart_cache.enc = Smart-Money-Radar (Cache = neuester Stand) · labor.enc = Strategie-Labor
+                      lsob.json = LSOB-Studie · labor_aktien.json = Zufalls-Depot-Test Aktien
+          docs/       alle Dashboards so, wie sie an diesem Tag aussahen – index.html im Browser öffnen, Passwort eingeben
+
+          Wiederherstellen: GitHub -> Actions -> "Daten wiederherstellen" -> Datum ${TAG} und Radar wählen.
+          TXT
+          sed -i 's/^          //' /tmp/s/LIESMICH.txt
+          ls speicher
+          zip -q -r "/tmp/sicherung-${TAG}.zip" speicher docs -x "speicher/journal_demo.json" -x "*.pkl"
+          (cd /tmp/s && zip -q "/tmp/sicherung-${TAG}.zip" LIESMICH.txt)
+          ls -la "/tmp/sicherung-${TAG}.zip"
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
+      - name: Hochladen und alte Sicherungen löschen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view datensicherung >/dev/null 2>&1 || gh release create datensicherung --title "Datensicherung" \
+            --notes "Tägliche Sicherung aller Radar-Daten (90 Tage). Journale verschlüsselt mit dem Radar-Passwort." --latest=false
+          gh release upload datensicherung "/tmp/sicherung-${TAG}.zip" --clobber
+          GRENZE=$(date -d '90 days ago' +%F)
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/datensicherung" --jq '.assets[] | "\(.id) \(.name)"' | while read id name; do
+            d=$(echo "$name" | sed -E 's/sicherung-([0-9-]+)\.zip/\1/')
+            if [[ "$d" < "$GRENZE" ]]; then gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/$id" && echo "gelöscht: $name"; fi
+          done

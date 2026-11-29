@@ -1,0 +1,58 @@
+name: Daten wiederherstellen
+
+# Holt die Daten eines Radars aus einer nächtlichen Sicherung zurück (nur von Hand starten).
+on:
+  workflow_dispatch:
+    inputs:
+      datum:
+        description: "Datum der Sicherung (JJJJ-MM-TT)"
+        required: true
+      bereich:
+        description: "Welche Daten"
+        type: choice
+        options: [aktien, auftraege, bitcoin, smart, labor, lsob, alle]
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: wiederherstellen
+  cancel-in-progress: false
+
+jobs:
+  zurueck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sicherung holen und Dateien zurücklegen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DATUM: ${{ inputs.datum }}
+          BEREICH: ${{ inputs.bereich }}
+        run: |
+          set -e
+          gh release download datensicherung -p "sicherung-${DATUM}.zip" -D /tmp
+          mkdir -p /tmp/z && unzip -q -o "/tmp/sicherung-${DATUM}.zip" -d /tmp/z
+          declare -A DATEIEN=( [aktien]="journal.enc labor_aktien.json" [auftraege]="auftraege.enc" [bitcoin]="bitcoin.enc"
+                               [smart]="smart.enc" [labor]="labor.enc" [lsob]="lsob.json" )
+          if [ "$BEREICH" = "alle" ]; then LISTE="aktien auftraege bitcoin smart labor lsob"; else LISTE="$BEREICH"; fi
+          for b in $LISTE; do
+            for f in ${DATEIEN[$b]}; do
+              if [ "$b" = "smart" ] && [ -f /tmp/z/speicher/smart_cache.enc ]; then
+                cp /tmp/z/speicher/smart_cache.enc speicher/smart.enc; echo "smart.enc <- smart_cache.enc (neuester Stand)"; continue
+              fi
+              [ -f "/tmp/z/speicher/$f" ] && cp "/tmp/z/speicher/$f" "speicher/$f" && echo "zurück: $f"
+            done
+            if [ "$b" = "smart" ]; then   # Zwischenstand im Cache wäre neuer und würde gewinnen -> löschen
+              gh cache list --key smart- --limit 100 --json id --jq '.[].id' | while read id; do gh cache delete "$id" || true; done
+            fi
+          done
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher
+          git diff --cached --quiet && { echo "Nichts zu ändern."; exit 0; }
+          git commit -m "Wiederhergestellt: ${BEREICH} vom ${DATUM}"
+          git pull --rebase -X theirs origin main && git push origin HEAD:main
