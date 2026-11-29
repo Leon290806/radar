@@ -223,7 +223,7 @@ def pump_sim(ev):
     if not quelle:
         return {"status": "keine_kurse", "grund": "Börse ohne freie Kursdaten (" + str(ev.get("boerse")) + ")"}
     ts = ev["ts"]
-    von, bis = ts - 7 * STD, ts + 3 * STD
+    von, bis = ts - 7 * STD, ts + 25 * STD
     if quelle == "kucoin":
         R = KU.kucoin(paar, von, bis)
         info = "KuCoin"
@@ -273,13 +273,42 @@ def pump_sim(ev):
             aus_tief = R["l"][j] * (1 - kost)
             zeile["aus"][str(m)] = [_r(aus_mitte / ein_mitte - 1, 4), _r(aus_tief / ein_hoch - 1, 4)]
         tabelle.append(zeile)
+    # Leerverkauf nach dem Gipfel: Verkauf zur Mitte aus Eröffnung und Tief (vorsichtig: Tief),
+    # Rückkauf zur Mitte aus Eröffnung und Hoch (vorsichtig: Hoch); optional Stop bei +50 %
+    short = []
+    for d in E.PUMP_SHORT_EIN_MIN:
+        k = k_bei(ts + d * MIN)
+        vk = (R["o"][k] + R["l"][k]) / 2 * (1 - kost)
+        vk_schlecht = R["l"][k] * (1 - kost)
+        zeile = {"einstieg": d, "aus": {}, "stop": {}}
+        for m in E.PUMP_SHORT_AUS_MIN:
+            ziel = ts + (d + m) * MIN
+            if ziel > t[-1]:
+                continue
+            j = k_bei(ziel)
+            rk = (R["o"][j] + R["h"][j]) / 2 * (1 + kost)
+            rk_schlecht = R["h"][j] * (1 + kost)
+            zeile["aus"][str(m)] = [_r(1 - rk / vk, 4), _r(1 - rk_schlecht / vk_schlecht, 4)]
+            # mit Stop: erstes Hoch über Verkaufskurs * (1 + Stop) zwischen k+1 und j
+            hoch = R["h"][k + 1:j + 1]
+            ueber = np.where(hoch >= vk * (1 + E.PUMP_SHORT_STOP))[0]
+            zeile["stop"][str(m)] = _r(1 - (vk * (1 + E.PUMP_SHORT_STOP) * (1 + kost)) / vk, 4) if len(ueber) else zeile["aus"][str(m)][0]
+        short.append(zeile)
+    # gab es damals einen Perpetual-Future (= Leerverkauf für jeden möglich) bei Binance?
+    perp = None
+    try:
+        from datetime import datetime as _dt
+        x, _ = KU.binance_tag(ev["coin"] + "USDT", _dt.fromtimestamp(ts / 1000, KU.UTC).date(), maerkte=("futures/um",))
+        perp = None if x is None else bool(len(x["t"]))
+    except Exception:
+        perp = None
     nach = {}
     for h in (1, 3, 24):
         j = k_bei(ts + h * STD)
         nach[str(h)] = _r(R["c"][j] / basis - 1, 4) if j < len(t) and t[j] >= ts + (h - 0.2) * STD else None
     return {"status": "fertig", "daten": info, "paar": paar, "basis": _r(basis, 8), "vorlauf_1h": vor(1), "vorlauf_6h": vor(6),
             "gipfel": _r(gipfel / basis - 1, 4), "gipfel_min": round((t[ig] - ts) / MIN, 1), "umsatz_5min": round(umsatz5), "umsatz_6h_vor": round(umsatz_vor),
-            "tabelle": tabelle, "nach": nach, "quote": "BTC" if paar.endswith("BTC") else "USDT"}
+            "tabelle": tabelle, "short": short, "perp": perp, "nach": nach, "quote": "BTC" if paar.endswith("BTC") else "USDT"}
 
 
 # ---------- Aufrufe / Analysen (ohne Stop) ----------

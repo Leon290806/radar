@@ -48,7 +48,7 @@ def speichern(daten, pfad):
         json.dump(daten, open(pfad, "w", encoding="utf-8"), ensure_ascii=False)
 
 
-VERSION = 2   # erhöhen, wenn sich die Nachspiel-Logik ändert -> alles wird neu gerechnet (Kursdateien bleiben im Cache)
+VERSION = 3   # erhöhen, wenn sich die Nachspiel-Logik ändert -> alles wird neu gerechnet (Kursdateien bleiben im Cache)
 
 
 def _schluessel(kanal, mid, obj):
@@ -259,6 +259,17 @@ def zus_pumps(events, aufrufe):
             z[str(m)] = _stat(werte)
         out["einstiege"][name] = z
     out["gipfel"] = _stat([e["sim"].get("gipfel") for e in gut])
+    out["gipfel_min"] = sorted(e["sim"].get("gipfel_min") for e in gut if e["sim"].get("gipfel_min") is not None)
+    out["short"] = {}
+    for d in E.PUMP_SHORT_EIN_MIN:
+        z = {}
+        for m in E.PUMP_SHORT_AUS_MIN:
+            zeilen = [next((r for r in e["sim"].get("short", []) if r["einstieg"] == d), None) for e in gut]
+            z[str(m)] = {"mitte": _stat([r["aus"][str(m)][0] for r in zeilen if r and r["aus"].get(str(m))]),
+                         "schlecht": _stat([r["aus"][str(m)][1] for r in zeilen if r and r["aus"].get(str(m))]),
+                         "stop": _stat([r["stop"].get(str(m)) for r in zeilen if r and r["stop"].get(str(m)) is not None])}
+        out["short"][str(d)] = z
+    out["perp"] = {"ja": sum(1 for e in gut if e["sim"].get("perp")), "nein": sum(1 for e in gut if e["sim"].get("perp") is False)}
     out["vorlauf_1h"] = _stat([e["sim"].get("vorlauf_1h") for e in gut])
     out["aufrufe"] = {h: _stat([(a.get("sim") or {}).get("r", {}).get(str(h)) for a in aufrufe]) for h in E.AUFRUF_HORIZONTE_STD}
     out["aufrufe_rel"] = {h: _stat([((a.get("sim") or {}).get("r", {}).get(str(h)) or 0) - ((a.get("sim") or {}).get("btc", {}).get(str(h)) or 0)

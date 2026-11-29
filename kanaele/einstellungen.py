@@ -44,6 +44,10 @@ PUMP_SLIPPAGE = 0.01            # je Seite, dünne Orderbücher
 PUMP_GEBUEHR = 0.001            # je Seite (Spot)
 PUMP_EINSTIEGE = [("30 s", 0.5), ("1 Min.", 1), ("2 Min.", 2)]
 PUMP_AUSSTIEGE_MIN = [1, 2, 3, 5, 10, 30]
+# Leerverkauf nach dem Gipfel (nur Theorie/Papier): Verkauf X Min. nach der Enthüllung, Rückkauf Y Min. danach
+PUMP_SHORT_EIN_MIN = [1, 2, 3, 5]
+PUMP_SHORT_AUS_MIN = [10, 30, 60, 180, 1440]
+PUMP_SHORT_STOP = 0.5           # Variante mit Stop: Rückkauf, wenn der Kurs 50 % über den Verkaufskurs steigt
 AUFRUF_HORIZONTE_STD = [1, 24, 72, 168, 720]
 
 def env(n, d=""):
