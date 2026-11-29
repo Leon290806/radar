@@ -1,0 +1,297 @@
+# -*- coding: utf-8 -*-
+"""
+Stablecoin-Abweichungen: Lohnt es sich, einen Stablecoin zu kaufen, wenn er unter seinen Sollwert (1 $ bzw. 1 €) fällt,
+und zu verkaufen, wenn er zurückkommt? Nur Analyse und Papier-Test, keine Orders.
+
+Rückblick: Binance-Stundenkerzen (Schlusskurse, keine Dochte) aller Stablecoin-Paare seit 2020, gemessen gegen USDT;
+Euro-Stablecoins gegen den Euro-Kurs (EUR/USDT). Kauf zum Stundenschluss, wenn die Abweichung unter -x liegt,
+Verkauf, sobald sie wieder über -y ist (oder nach max. Haltedauer). Kosten 0,05 % je Seite.
+Live: stündlich Kurse von CoinGecko (Durchschnitt vieler Börsen) und Kraken (USDT/USD), Papier-Trades mit festen Regeln,
+Push bei Abweichungen ab 1 %.
+"""
+import hashlib
+import io
+import json
+import os
+import sys
+import time
+import zipfile
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import requests
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+WURZEL = os.path.dirname(HIER)
+sys.path.insert(0, WURZEL)
+PASSWORT = os.environ.get("RADAR_PASSWORT", "")
+NTFY = os.environ.get("NTFY_THEMA", "")
+URL = os.environ.get("DASHBOARD_URL", "")
+JOURNAL = os.path.join(WURZEL, "speicher", "stable.enc")
+HASH = os.path.join(WURZEL, "speicher", "stable.hash")
+CACHE = os.path.join(WURZEL, "cache", "stable")
+UTC = timezone.utc
+S = requests.Session()
+S.headers["User-Agent"] = "Mozilla/5.0 (privater Backtest, nur lesend)"
+
+# Name -> Binance-Paare (gegen USDT), Sollwert-Währung
+COINS = {"USDC": (["USDCUSDT"], "USD"), "BUSD": (["BUSDUSDT"], "USD"), "TUSD": (["TUSDUSDT"], "USD"), "USDP": (["PAXUSDT", "USDPUSDT"], "USD"),
+         "FDUSD": (["FDUSDUSDT"], "USD"), "UST": (["USTUSDT"], "USD"), "USD1": (["USD1USDT"], "USD"), "USDe": (["USDEUSDT"], "USD"),
+         "XUSD": (["XUSDUSDT"], "USD"), "RLUSD": (["RLUSDUSDT"], "USD"), "BFUSD": (["BFUSDUSDT"], "USD"),
+         "EURI": (["EURIUSDT"], "EUR"), "AEUR": (["AEURUSDT"], "EUR")}
+START = "2020-01"
+KOSTEN = 0.0005
+EINSTIEG = [0.003, 0.005, 0.01, 0.02, 0.05]       # Abweichung nach unten
+AUSSTIEG = [0.001, 0.0]                             # verkaufen, sobald Abweichung wieder über -y
+MAX_TAGE = [30, 180]
+HEBEL = [1, 3, 10]
+LIVE = {"USDT": ("tether", "USD"), "USDC": ("usd-coin", "USD"), "USD1": ("usd1-wlfi", "USD"), "FDUSD": ("first-digital-usd", "USD"),
+        "USDe": ("ethena-usde", "USD"), "DAI": ("dai", "USD"), "PYUSD": ("paypal-usd", "USD"), "TUSD": ("true-usd", "USD"),
+        "RLUSD": ("ripple-usd", "USD"), "EURC": ("euro-coin", "EUR"), "EURI": ("eurite", "EUR"), "EURS": ("stasis-eurs", "EUR")}
+PAPIER = {"einstieg": 0.005, "ausstieg": 0.001, "max_tage": 30}
+
+
+def jetzt_ms():
+    return int(time.time() * 1000)
+
+
+# ---------- Rückblick ----------
+def _zip(url, pfad, fertig):
+    if os.path.exists(pfad):
+        return open(pfad, "rb").read()
+    for v in range(3):
+        try:
+            r = S.get(url, timeout=60)
+            if r.status_code == 404:
+                if fertig:
+                    open(pfad, "wb").close()
+                return b""
+            if r.ok:
+                if fertig:
+                    open(pfad, "wb").write(r.content)
+                return r.content
+        except requests.RequestException:
+            pass
+        time.sleep(3 + 3 * v)
+    return None
+
+
+def stunden(sym):
+    """Stunden-Schlusskurse {ts_ms: close} aus Monats- und (laufender Monat) Tagesdateien."""
+    os.makedirs(CACHE, exist_ok=True)
+    out = {}
+    heute = datetime.now(UTC).date()
+    m = datetime.strptime(START, "%Y-%m").date()
+    while m <= heute:
+        naechster = (m.replace(day=28) + timedelta(days=4)).replace(day=1)
+        if naechster <= heute.replace(day=1):
+            roh = _zip(f"https://data.binance.vision/data/spot/monthly/klines/{sym}/1h/{sym}-1h-{m:%Y-%m}.zip",
+                       os.path.join(CACHE, f"{sym}_{m:%Y%m}.zip"), True)
+            teile = [roh]
+        else:
+            teile = []
+            d = m
+            while d < heute:
+                teile.append(_zip(f"https://data.binance.vision/data/spot/daily/klines/{sym}/1h/{sym}-1h-{d:%Y-%m-%d}.zip",
+                                  os.path.join(CACHE, f"{sym}_{d:%Y%m%d}.zip"), True))
+                d += timedelta(days=1)
+        for roh in teile:
+            if not roh:
+                continue
+            try:
+                z = zipfile.ZipFile(io.BytesIO(roh))
+                for zeile in z.read(z.namelist()[0]).decode().splitlines():
+                    f = zeile.split(",")
+                    if not f[0].isdigit():
+                        continue
+                    t = int(f[0])
+                    t = t // 1000 if t > 1e14 else t
+                    out[t] = float(f[4])
+            except (zipfile.BadZipFile, IndexError, ValueError):
+                continue
+        m = naechster
+    return out
+
+
+def reihen():
+    eur = stunden("EURUSDT")
+    R = {}
+    for name, (paare, waehrung) in COINS.items():
+        kurse = {}
+        for p in paare:
+            kurse.update(stunden(p))
+        if not kurse:
+            continue
+        ts = np.array(sorted(kurse))
+        px = np.array([kurse[t] for t in ts])
+        if waehrung == "EUR":
+            ref = np.array([eur.get(t, np.nan) for t in ts])
+            ok = np.isfinite(ref) & (ref > 0)
+            ts, px = ts[ok], px[ok] / ref[ok]
+        R[name] = (ts, px)
+    return R
+
+
+def handeln(ts, px, x, y, max_tage, seite=1):
+    """seite=1: kaufen unter 1-x, verkaufen über 1-y.  seite=-1 (nur Theorie): leerverkaufen über 1+x, eindecken unter 1+y."""
+    trades = []
+    i, n = 0, len(px)
+    while i < n - 1:
+        abw = px[i] - 1.0
+        if (seite == 1 and abw <= -x) or (seite == -1 and abw >= x):
+            ein, t0 = px[i], ts[i]
+            j = i + 1
+            while j < n:
+                a = px[j] - 1.0
+                if (seite == 1 and a >= -y) or (seite == -1 and a <= y) or ts[j] - t0 > max_tage * 86_400_000 or ts[j] - ts[j - 1] > 7 * 86_400_000:
+                    break
+                j += 1
+            j = min(j, n - 1)
+            r = seite * (px[j] / ein - 1) - 2 * KOSTEN
+            tief = float(px[i:j + 1].min() / ein - 1) if seite == 1 else float(1 - px[i:j + 1].max() / ein)
+            zurueck = (seite == 1 and px[j] - 1 >= -y) or (seite == -1 and px[j] - 1 <= y)
+            trades.append({"ein_ts": int(t0), "aus_ts": int(ts[j]), "ein": round(float(ein), 5), "aus": round(float(px[j]), 5), "r": round(float(r), 5),
+                           "tief": round(tief, 4), "std": int((ts[j] - t0) / 3_600_000), "offen": bool(j == n - 1 and not zurueck)})
+            i = j + 1
+            if not zurueck:   # nach Zeitlimit erst wieder einsteigen, wenn der Kurs zwischendurch zurück war
+                while i < n and ((seite == 1 and px[i] - 1 <= -x) or (seite == -1 and px[i] - 1 >= x)):
+                    i += 1
+        else:
+            i += 1
+    return trades
+
+
+def statistik(trades):
+    if not trades:
+        return {"n": 0}
+    r = np.array([t["r"] for t in trades])
+    out = {"n": len(r), "summe": round(float(r.sum()), 4), "mittel": round(float(r.mean()), 5), "quote": round(float((r > 0).mean()), 3),
+           "schlechtester": round(float(r.min()), 4), "bester": round(float(r.max()), 4), "median_std": int(np.median([t["std"] for t in trades])),
+           "tiefster_zwischenstand": round(float(min(t["tief"] for t in trades)), 4)}
+    for L in HEBEL:   # mit Hebel: Totalverlust, sobald der Zwischenstand -1/L erreicht
+        rl = [(-1.0 if t["tief"] * L <= -1 else t["r"] * L) for t in trades]
+        out[f"x{L}"] = {"summe": round(float(sum(rl)), 3), "totalverluste": sum(1 for t in trades if t["tief"] * L <= -1)}
+    return out
+
+
+def rueckblick():
+    R = reihen()
+    raster, je_coin, ereignisse = [], {}, []
+    for x in EINSTIEG:
+        for y in AUSSTIEG:
+            for mt in MAX_TAGE:
+                alle, ohne_ust, haelfte = [], [], {"a": [], "b": []}
+                for name, (ts, px) in R.items():
+                    tr = handeln(ts, px, x, y, mt)
+                    for t in tr:
+                        t["coin"] = name
+                    alle += tr
+                    if name != "UST":
+                        ohne_ust += tr
+                for t in alle:
+                    haelfte["a" if t["ein_ts"] < 1_688_169_600_000 else "b"].append(t)   # bis / ab Juli 2023
+                raster.append({"x": x, "y": y, "max_tage": mt, "alle": statistik(alle), "ohne_ust": statistik(ohne_ust),
+                               "bis_2023": statistik(haelfte["a"]), "ab_2023": statistik(haelfte["b"])})
+                if (x, y, mt) == (PAPIER["einstieg"], PAPIER["ausstieg"], PAPIER["max_tage"]):
+                    ereignisse = sorted(alle, key=lambda t: t["r"])
+                    for name in R:
+                        je_coin[name] = statistik([t for t in alle if t["coin"] == name])
+    # Theorie: Leerverkauf über dem Sollwert
+    short = []
+    for x in EINSTIEG:
+        tr = []
+        for name, (ts, px) in R.items():
+            tr += handeln(ts, px, x, 0.001, 30, seite=-1)
+        short.append({"x": x, **statistik(tr)})
+    # tiefste Stände je Coin (Schlusskurs)
+    tiefst = {n: {"min": round(float(px.min()), 4), "wann": int(ts[int(np.argmin(px))]), "von": int(ts[0]), "bis": int(ts[-1]),
+                  "unter_0995": round(float((px < 0.995).mean()), 4)} for n, (ts, px) in R.items()}
+    return {"raster": raster, "je_coin": je_coin, "groesste": ereignisse[:8] + ereignisse[-8:], "short": short, "tiefst": tiefst,
+            "regel": PAPIER, "stand": jetzt_ms()}
+
+
+# ---------- Live + Papier ----------
+def live():
+    ids = ",".join(v[0] for v in LIVE.values())
+    out = {}
+    try:
+        d = S.get("https://api.coingecko.com/api/v3/simple/price", params={"ids": ids, "vs_currencies": "usd,eur"}, timeout=25).json()
+        for name, (cid, w) in LIVE.items():
+            p = (d.get(cid) or {}).get(w.lower())
+            if p:
+                out[name] = {"preis": float(p), "waehrung": w, "quelle": "CoinGecko"}
+    except Exception as ex:
+        print("CoinGecko:", type(ex).__name__)
+    try:   # USDT gegen echten US-Dollar (Kraken)
+        d = S.get("https://api.kraken.com/0/public/Ticker", params={"pair": "USDTUSD,USDCUSD,EURCEUR,PYUSDUSD,RLUSDUSD,USD1USD"}, timeout=20).json().get("result", {})
+        for k, v in d.items():
+            name = {"USDTZUSD": "USDT", "USDTUSD": "USDT", "USDCUSD": "USDC", "EURCEUR": "EURC", "PYUSDUSD": "PYUSD", "RLUSDUSD": "RLUSD", "USD1USD": "USD1"}.get(k)
+            if name:
+                out.setdefault(name, {"waehrung": "EUR" if name == "EURC" else "USD"})
+                out[name]["kraken"] = float(v["c"][0])
+    except Exception as ex:
+        print("Kraken:", type(ex).__name__)
+    for v in out.values():
+        p = v.get("kraken") or v.get("preis")
+        v["abw"] = round(p - 1.0, 5) if p else None
+    return out
+
+
+def papier(J, L, ts):
+    P = J.setdefault("papier", {"start": ts, "offen": {}, "trades": [], "summe": 0.0})
+    for name, v in L.items():
+        a = v.get("abw")
+        if a is None:
+            continue
+        p = 1.0 + a
+        o = P["offen"].get(name)
+        if o:
+            if a >= -PAPIER["ausstieg"] or ts - o["ts"] > PAPIER["max_tage"] * 86_400_000:
+                r = p / o["ein"] - 1 - 2 * KOSTEN
+                P["trades"].append({"coin": name, "ein_ts": o["ts"], "aus_ts": ts, "ein": o["ein"], "aus": round(p, 5), "r": round(r, 5)})
+                P["summe"] = round(P["summe"] + r, 6)
+                del P["offen"][name]
+                push(f"{name} zurück bei {p:.4f} – Papier-Trade geschlossen: {r * 100:+.2f} %", "Stablecoin wieder am Sollwert")
+            else:
+                o["tief"] = min(o.get("tief", 0), p / o["ein"] - 1)
+        elif a <= -PAPIER["einstieg"]:
+            P["offen"][name] = {"ts": ts, "ein": round(p, 5)}
+            push(f"{name} steht bei {p:.4f} ({a * 100:+.2f} % vom Sollwert). Papier-Kauf – nur Simulation.", "Stablecoin unter Sollwert")
+    P["trades"] = P["trades"][-300:]
+
+
+def push(text, titel):
+    if not NTFY:
+        return
+    try:
+        S.post(f"https://ntfy.sh/{NTFY}", data=text.encode("utf-8"), timeout=20, headers={"Title": titel.encode("utf-8"), "Click": URL + "#stable", "Tags": "coin"})
+    except Exception:
+        pass
+
+
+def main():
+    import schutz
+    J = schutz.journal_laden(JOURNAL, PASSWORT) if os.path.exists(JOURNAL) and PASSWORT else (json.load(open(JOURNAL)) if os.path.exists(JOURNAL) else {})
+    ts = jetzt_ms()
+    if "--rueckblick" in sys.argv or ts - (J.get("rueckblick") or {}).get("stand", 0) > 20 * 3_600_000:
+        t0 = time.time()
+        J["rueckblick"] = rueckblick()
+        print(f"Rückblick neu gerechnet in {time.time() - t0:.0f} s")
+    L = live()
+    papier(J, L, ts)
+    J["live"] = L
+    verlauf = J.setdefault("verlauf", [])
+    verlauf.append([ts] + [L.get(n, {}).get("abw") for n in LIVE])
+    J["verlauf"] = verlauf[-24 * 90:]
+    J["live_namen"] = list(LIVE)
+    J["stand"] = ts
+    if PASSWORT:
+        schutz.journal_speichern(J, JOURNAL, PASSWORT)
+    else:
+        json.dump(J, open(JOURNAL, "w"))
+    open(HASH, "w").write(hashlib.sha256(json.dumps({k: v for k, v in J.items() if k != "stand"}, sort_keys=True, default=str).encode()).hexdigest())
+    print("Live:", {k: v.get("abw") for k, v in L.items()})
+
+
+if __name__ == "__main__":
+    main()

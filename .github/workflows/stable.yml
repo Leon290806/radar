@@ -1,0 +1,54 @@
+name: Stablecoins
+
+# Stündlich: Stablecoin-Kurse gegen ihren Sollwert prüfen, Papier-Test fortschreiben, Push bei Abweichungen.
+# Einmal am Tag: Rückblick seit 2020 neu rechnen (Binance-Archiv). Nur Analyse, keine Orders.
+on:
+  schedule:
+    - cron: "37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stable
+  cancel-in-progress: false
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42" "numpy>=1.26"
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache/stable
+          key: stable-${{ github.run_id }}
+          restore-keys: stable-
+      - name: Prüfen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+          NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
+          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/smart/
+        run: python -u stable/main.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache/stable
+          key: stable-${{ github.run_id }}
+      - name: Ergebnis speichern
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher/stable.enc speicher/stable.hash 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Stablecoins $(date -u +'%F %H:%M')"
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep 15
+          done
+          exit 1
