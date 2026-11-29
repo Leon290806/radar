@@ -5,18 +5,9 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - run: git fetch -q origin main && git checkout origin/main -- labor krypto.py schutz.py chartstrategien.py lsob_studie.py speicher/labor.enc
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install "requests>=2.31" "pandas>=2.1" "numpy>=1.26" "numba>=0.59" cryptography
-      - uses: actions/cache/restore@v4
-        with:
-          path: cache/krypto
-          key: labor-kurse-probe-${{ github.run_id }}
-          restore-keys: labor-kurse-
+      - run: pip install requests
       - run: python -u probe_pm.py
-        env:
-          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
