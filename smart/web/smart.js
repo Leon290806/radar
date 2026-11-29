@@ -48,7 +48,7 @@ function vergleichsReihen() {
 }
 
 /* ---------- Kopf ---------- */
-const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
+const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
   ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Konsens-Trades", zu.length || null], ["methode", "Methode", null]];
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
@@ -788,6 +788,87 @@ RENDER.meme = function (el) {
   <p class="fuss"><b>Night Desk</b> (zweiter Artikel): gleiche Coins und Filter wie „3 Filter“, aber dessen Ausstiege – Stop −5 %, je ein Drittel bei +25 / +60 / +120 %, nach dem ersten Drittel Stop auf Einstieg, danach 15 % Trailing; raus bei Liquidität −2 %, −10 % in 60 Sek., sobald der Pool nicht mehr lesbar ist oder der Entwickler verkauft; höchstens 3 offen, nach 3 Verlusten 30 Min. Pause. Feste 25 $ statt 35 % des Kapitals, damit die Depots vergleichbar bleiben. Die Herkunft der Entwickler-Gelder, das Wallet-Alter und der simulierte Verkauf aus dem Artikel sind nicht eingebaut; geprüft wird alle 15 Sek. statt jede Sekunde.</p>
   <p class="fuss">Abweichungen von der Anleitung: Die X-Suche des „BRAIN“ fehlt (keine freie Schnittstelle). Filter 3 (WHALE) braucht eine Liste guter Wallets – ${M.wallets ? `${zahl(M.wallets)} Wallets hinterlegt` : "noch keine hinterlegt, deshalb läuft das Depot „3 Filter“ als Hauptversion"}. Coins auf der pump.fun-Startkurve haben noch keine messbare Liquidität und fallen deshalb, wie in der Anleitung („liq unter 20k: skip“), erst nach dem Wechsel auf eine echte Börse in den Test. Entwickler- und Wal-Verkäufe werden alle 2 Min. über Rugcheck geprüft, Preis und Liquidität alle 15 Sek. über DexScreener; zwischen zwei Läufen werden Minutenkerzen nachgespielt. Papier-Kurse sind immer besser als echte Ausführungen – das Ergebnis ist eine Obergrenze.</p>`;
   if (zeitpunkte.length >= 2) linie($("#meme-kurve", el), zeitpunkte, [{ name: namen.ohne_whale, farbe: "--acc", v: serie("ohne_whale") }, { name: "Night Desk", farbe: "--warn", v: serie("desk") }, { name: "ohne Filter", farbe: "--ink3", strich: true, v: serie("kontrolle") }].concat(M.wallets ? [{ name: "4 Filter", farbe: "--pos", v: serie("schwarm") }] : []), v => usd(v));
+};
+
+/* ---------- Liquidationen: echte Hyperliquid-Karte, Modell-Heatmap, Papier-Test, Labor-Ergebnis ---------- */
+RENDER.liq = function (el) {
+  const Q = D.liq;
+  if (!Q || (!Q.karte && !Q.modell)) { el.innerHTML = '<div class="leer">Die Liquidationskarte wird gerade zum ersten Mal gebaut (stündlich). Die Modell-Heatmap kommt mit dem nächsten Lauf des Strategie-Labors.</div>'; return; }
+  const coins = ["BTC", "ETH", "SOL"];
+  const usdK = x => !ok(x) ? "–" : Math.abs(x) >= 1e9 ? zahl(x / 1e9, 2) + " Mrd. $" : Math.abs(x) >= 1e6 ? zahl(x / 1e6, 1) + " Mio. $" : zahl(x / 1e3, 0) + " Tsd. $";
+  const regelName = { magnet3: "Magnet ±3 % (12 Std.)", magnet6: "Magnet ±6 % (24 Std.)", magnet10: "Magnet ±10 % (24 Std.)" };
+  const ideeName = { liq_magnet: "Magnet", liq_sweep: "Sweep" };
+  let coin = lies("liq_coin", "BTC");
+  function balken(stufen, kurs, spanne, titel) {
+    if (!stufen || !stufen.length) return '<div class="leer">keine Daten</div>';
+    const st = stufen.filter(s => Math.abs(s[0]) <= spanne + 1e-9);
+    const zus = {};
+    st.forEach(s => { const k = Math.round(s[0] / 0.01) * 0.01; const z = zus[k.toFixed(2)] || (zus[k.toFixed(2)] = [k, 0, 0]); z[1] += s[1]; z[2] += s[2]; });
+    const rows = Object.values(zus).sort((a, b) => b[0] - a[0]);
+    const max = Math.max(1, ...rows.map(r => Math.max(r[1], r[2])));
+    const H = 14, B = 560, mitte = B / 2;
+    const svg = rows.map((r, i) => { const y = i * H; const wl = r[1] / max * (mitte - 60), ws = r[2] / max * (mitte - 60);
+      return `<text x="${mitte}" y="${y + 10}" text-anchor="middle" font-size="9" fill="var(--ink3)">${(r[0] * 100).toFixed(0)}%</text>
+        ${wl > 0.5 ? `<rect x="${mitte - 22 - wl}" y="${y + 2}" width="${wl}" height="${H - 4}" fill="var(--neg)" opacity=".75"><title>Long-Liquidationen bei ${(r[0] * 100).toFixed(0)} %: ${usdK(r[1])}</title></rect>` : ""}
+        ${ws > 0.5 ? `<rect x="${mitte + 22}" y="${y + 2}" width="${ws}" height="${H - 4}" fill="var(--pos)" opacity=".75"><title>Short-Liquidationen bei ${(r[0] * 100).toFixed(0)} %: ${usdK(r[2])}</title></rect>` : ""}`; }).join("");
+    const y0 = rows.findIndex(r => Math.abs(r[0]) < 0.005) * H + H / 2;
+    return `<div class="klein mute" style="margin-bottom:4px">${esc(titel)} · Kurs ${preis(kurs)} · links Long-Liquidationen (Kurs fällt dorthin), rechts Short-Liquidationen (Kurs steigt dorthin)</div>
+      <svg viewBox="0 0 ${B} ${rows.length * H}" style="width:100%;max-width:${B}px;height:auto">${svg}<line x1="0" x2="${B}" y1="${y0}" y2="${y0}" stroke="var(--ink)" stroke-dasharray="3 3" stroke-width=".8"/></svg>`;
+  }
+  function zeige() {
+    merke("liq_coin", coin);
+    const K = (Q.karte || {})[coin], Mo = (Q.modell || {})[coin], P = (Q.papier || {})[coin] || {}, L = (Q.liq_okx || {})[coin] || {};
+    const nah = (K || {}).nah || {};
+    const imb = (nah["0.06"] || {}).imb;
+    const richtung = !ok(imb) ? "–" : imb > 0.3 ? "nach oben (mehr Short-Liquidationen darüber)" : imb < -0.3 ? "nach unten (mehr Long-Liquidationen darunter)" : "ausgeglichen";
+    const pr = (Q.pruefung || []);
+    const bestes = pr.reduce((m, x) => Math.max(m, x.stufe || 0), 0);
+    const stundenForward = Math.max(0, ...Object.values(P).map(x => x.start ? (Q.stand - x.start) / 36e5 : 0));
+    const fazit = !pr.length ? ["b-neutral", "Die Labor-Prüfung der Heatmap-Ideen läuft noch – Ergebnis nach dem nächsten Labor-Lauf."]
+      : bestes >= 4 ? ["b-kauf", "Mindestens eine Heatmap-Idee hat alle 4 Prüfstufen bestanden – sie läuft im Papier-Test weiter."]
+      : bestes >= 2 ? ["b-warn", `Beste Heatmap-Idee kam bis Stufe ${bestes}: im Rückblick mehr als Zufall, aber nicht durchgehend stabil.`]
+      : ["b-verk", `Im Rückblick (seit 2020) kein Vorteil: keine Heatmap-Idee kam über Stufe ${bestes} hinaus. Die echte Hyperliquid-Karte läuft trotzdem als Papier-Test weiter (${zahl(stundenForward, 0)} Std. bisher).`];
+    $("#liq-inhalt", el).innerHTML = `
+      <div class="card" style="margin-bottom:16px;border:2px solid var(--line)"><div class="ch"><div><h3 class="ct">Stand jetzt</h3></div></div><p style="margin:0"><span class="badge ${fazit[0]}">${fazit[0] === "b-kauf" ? "Vorteil" : fazit[0] === "b-verk" ? "kein Vorteil" : fazit[0] === "b-warn" ? "unklar" : "läuft"}</span> ${esc(fazit[1])}</p></div>
+      <div class="grid">
+        <div class="card c6"><div class="ch"><div><h3 class="ct">Echte Karte: Hyperliquid-Wale</h3><div class="cs">${zahl(Q.abgefragt)} der ${zahl(Q.konten)} größten Konten · ${zahl((K || {}).positionen)} ${coin}-Positionen · ${esc(zeit(Q.stand))}</div></div></div>
+          ${K ? balken(K.stufen, K.preis, 0.15, "Liquidationspreise offener Positionen") : '<div class="leer">noch keine Daten</div>'}</div>
+        <div class="card c6"><div class="ch"><div><h3 class="ct">Modell-Heatmap (wie CoinGlass)</h3><div class="cs">aus dem Binance-Open-Interest geschätzt · Stand ${esc((Mo || {}).zeit || "–")}</div></div></div>
+          ${Mo ? balken(Mo.stufen, Mo.kurs, 0.15, "geschätzte Liquidationsniveaus") : '<div class="leer">kommt mit dem nächsten Labor-Lauf</div>'}</div>
+      </div>
+      <div class="grid">
+        <div class="card c6"><div class="ch"><div><h3 class="ct">Wohin zieht es den Kurs?</h3><div class="cs">echte Karte, Liquidationen in der Nähe</div></div></div>
+          <div class="tw"><table class="tbl"><thead><tr><th class="l">Abstand</th><th>Long darunter</th><th>Short darüber</th><th>Übergewicht</th></tr></thead><tbody>
+          ${["0.03", "0.06", "0.1"].map(x => { const n = nah[x] || {}; return `<tr><td class="l">±${(x * 100).toFixed(0)} %</td><td class="neg">${usdK(n.unten)}</td><td class="pos">${usdK(n.oben)}</td><td class="${kl(n.imb)}">${ok(n.imb) ? zahl(n.imb, 2) : "–"}</td></tr>`; }).join("")}
+          </tbody></table></div>
+          <p class="klein" style="margin:8px 0 0">Magnet-Regel (±6 %): <b>${esc(richtung)}</b>. Tatsächliche Liquidationen seit dem letzten Lauf (OKX): Long ${usdK(L.long)}, Short ${usdK(L.short)}.</p></div>
+        <div class="card c6"><div class="ch"><div><h3 class="ct">Größte Liquidationsniveaus</h3><div class="cs">einzelne Wal-Positionen (gekürzte Adresse)</div></div></div>
+          ${K && K.groesste && K.groesste.length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Konto</th><th class="l">Seite</th><th>Größe</th><th>Liquidation</th><th>Abstand</th><th>Hebel</th></tr></thead><tbody>
+          ${K.groesste.map(p => `<tr><td class="l mute">${esc(p.a)}</td><td class="l">${richt(p.szi > 0 ? 1 : -1)}</td><td>${usdK(p.wert)}</td><td>${preis(p.liq)}</td><td class="${kl(-Math.abs(p.abstand))}">${pct(p.abstand, 1)}</td><td>${esc(p.hebel || "–")}x</td></tr>`).join("")}</tbody></table></div>` : '<div class="leer">keine Daten</div>'}</div>
+      </div>
+      <div class="grid">
+        <div class="card c6"><div class="ch"><div><h3 class="ct">Papier-Test ab jetzt (echte Karte)</h3><div class="cs">stündlich, ${pct(0.00065, 3, false)} Kosten je Wechsel · ${coin}</div></div></div>
+          <div class="tw"><table class="tbl"><thead><tr><th class="l">Regel</th><th>seit</th><th>Ergebnis</th><th>Wechsel</th><th>jetzt</th></tr></thead><tbody>
+          ${Object.keys(regelName).map(n => { const x = P[n] || {}; return `<tr><td class="l">${regelName[n]}</td><td>${x.start ? esc(datum(x.start)) : "–"}</td><td class="${kl(x.summe)}"><b>${ok(x.summe) ? pct(x.summe, 2) : "–"}</b></td><td>${zahl(x.wechsel || 0)}</td><td>${ok(x.pos) ? richt(x.pos) : "–"}</td></tr>`; }).join("")}
+          </tbody></table></div><div class="chart" id="liq-kurve"></div></div>
+        <div class="card c6"><div class="ch"><div><h3 class="ct">Rückblick im Strategie-Labor</h3><div class="cs">Modell-Heatmap seit 2020, 4 Prüfstufen · ${Q.pruefung_zeit ? esc(datum(Q.pruefung_zeit)) : "läuft noch"}</div></div></div>
+          ${pr.length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Idee</th><th class="l">Coin</th><th>Stufe</th><th>Rückblick PF</th><th>Zufall p</th><th class="l">Ergebnis</th></tr></thead><tbody>
+          ${pr.sort((a, b) => (b.stufe - a.stufe)).map(x => `<tr><td class="l">${esc(ideeName[x.idee] || x.idee)}</td><td class="l">${esc(x.coin)}</td><td><b>${x.stufe}</b>/4</td><td>${ok((x.s1 || {}).pf) ? zahl(x.s1.pf, 2) : "–"}<div class="firma">Plateau ${ok((x.s1 || {}).plateau) ? pct(x.s1.plateau, 0, false) : "–"}</div></td><td>${x.s2 ? zahl(x.s2.p, 3) : "–"}</td><td class="l klein">${esc(x.grund || "")}</td></tr>`).join("")}</tbody></table></div>
+          <p class="fuss">Details, Raster und Zufallsverteilung im Strategie-Labor unter „Kandidat“.</p>` : '<div class="leer">Die Heatmap-Ideen werden im nächsten Labor-Lauf geprüft.</div>'}</div>
+      </div>
+      <p class="fuss">Echte Karte: Auf Hyperliquid sind alle Positionen öffentlich. Abgefragt werden die größten Konten nach Kontowert (Liste täglich neu); kleine Konten fehlen, ebenso alle anderen Börsen. Modell-Heatmap: Steigt das Binance-Open-Interest, werden neue Positionen zum Schlusskurs angenommen (halb Long, halb Short, Hebel 10x/25x/50x/100x), Liquidationsniveaus verblassen mit der Zeit und verschwinden, wenn der Kurs sie erreicht – dieselbe Idee wie bei CoinGlass, aber nicht deren Zahlen. Beide Karten sind Hinweise, keine Gewissheit: Niemand kennt alle Positionen und Hebel.</p>`;
+    $$("#liq-coins button", el).forEach(b => b.classList.toggle("an", b.dataset.c === coin));
+    const k = (P.magnet6 || {}).kurve || [];
+    if (k.length > 1) linie($("#liq-kurve", el), k.map(p => p[0]), Object.keys(regelName).filter(n => (P[n] || {}).kurve).map((n, i) => ({ name: regelName[n], farbe: ["--acc", "--warn", "--ink3"][i], v: (P[n].kurve || []).map(p => p[1]) })), v => pct(v, 2));
+    zeichneCharts();
+  }
+  el.innerHTML = `<div class="h-held" style="margin-bottom:16px"><div><div class="h-datum">Echte Karte stündlich · Modell täglich · nur Analyse, keine Orders</div>
+      <h2 class="h-titel">Liquidationen: Jagt der Kurs die Liquidität?</h2>
+      <p class="h-unter">Die Idee hinter Heatmaps: Wo sich Liquidationen ballen, warten garantierte Zwangsorders – große Händler laufen solche Zonen an, danach dreht der Kurs oft. Hier wird das gemessen: eine echte Karte aus den öffentlichen Hyperliquid-Positionen der größten Konten (ab jetzt, stündlich, mit Papier-Test) und eine Modell-Heatmap aus dem Binance-Open-Interest, mit der die Idee seit 2020 im Strategie-Labor geprüft wird.</p></div></div>
+    <div class="seg unterreiter" id="liq-coins" style="margin-bottom:16px">${coins.map(c => `<button data-c="${c}">${c}</button>`).join("")}</div>
+    <div id="liq-inhalt"></div>`;
+  $$("#liq-coins button", el).forEach(b => b.addEventListener("click", () => { coin = b.dataset.c; zeige(); }));
+  zeige();
 };
 
 const start = (location.hash || "").slice(1);

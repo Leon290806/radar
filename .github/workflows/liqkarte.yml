@@ -1,0 +1,42 @@
+name: Liquidationskarte
+
+# Stündlich: Positionen der größten Hyperliquid-Konten (öffentlich) zu einer Liquidationskarte zusammenfassen,
+# tatsächliche Liquidationen (OKX) mitschreiben und den Papier-Test „Magnet“ fortschreiben. Nur lesend.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: liqkarte
+  cancel-in-progress: false
+
+jobs:
+  karte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42"
+      - name: Karte bauen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+        run: python -u liqkarte/main.py
+      - name: Ergebnis speichern
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher/liqkarte.enc speicher/liqkarte.hash 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Liquidationskarte $(date -u +'%F %H:%M')"
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep 15
+          done
+          exit 1

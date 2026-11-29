@@ -101,6 +101,36 @@ def memecoin_daten():
         return None
 
 
+def liq_daten():
+    """Liquidationskarte (Hyperliquid, stündlich) + Modell-Heatmap und Prüfergebnisse aus dem Strategie-Labor."""
+    import schutz
+    def lade(name):
+        pfad = os.path.join(E.REPO_WURZEL, "speicher", name)
+        if not os.path.exists(pfad):
+            return None
+        try:
+            return schutz.journal_laden(pfad, E.PASSWORT) if E.PASSWORT else json.load(open(pfad, encoding="utf-8"))
+        except Exception as ex:
+            print("nicht lesbar:", name, type(ex).__name__)
+            return None
+    K = lade("liqkarte.enc") or {}
+    L = lade("labor.enc") or {}
+    if not K and not L:
+        return None
+    duenn = lambda liste, n: liste[::max(1, len(liste) // n)] + (liste[-1:] if liste else [])   # noqa: E731
+    papier = {}
+    for c, regeln in (K.get("papier") or {}).items():
+        papier[c] = {n: {"summe": X.get("summe"), "pos": X.get("pos"), "start": X.get("start"), "kurve": duenn(X.get("kurve") or [], 300),
+                         "trades": (X.get("trades") or [])[-20:], "wechsel": len(X.get("trades") or [])} for n, X in regeln.items()}
+    pruef = [x for x in ((L.get("pruefung") or {}).get("ergebnisse") or []) if x.get("idee") in ("liq_magnet", "liq_sweep")]
+    pruef = [{k: x.get(k) for k in ("idee", "coin", "stufe", "grund", "bester")} | {"s1": {k: (x.get("s1") or {}).get(k) for k in ("pf", "plateau", "wechsel")},
+             "s2": {"p": (x.get("s2") or {}).get("p")} if x.get("s2") else None, "s3": {k: (x.get("s3") or {}).get(k) for k in ("pf", "rendite", "tage")} if x.get("s3") else None,
+             "s4": {"p": (x.get("s4") or {}).get("p")} if x.get("s4") else None} for x in pruef]
+    return {"stand": K.get("stand"), "karte": K.get("karte"), "verlauf": {c: duenn(v, 500) for c, v in (K.get("verlauf") or {}).items()},
+            "liq_okx": K.get("liq_okx"), "papier": papier, "konten": K.get("konten_n"), "abgefragt": K.get("abgefragt"), "konten_gesamt": K.get("konten_gesamt"),
+            "modell": L.get("heatmap"), "pruefung": pruef, "pruefung_zeit": (L.get("pruefung") or {}).get("zeit")}
+
+
 def daten(S):
     P = S.get("portfolio") or {}
     preise = {c: {"px": px, "funding": 0} for c, px in (S.get("preise") or {}).items()}
@@ -158,7 +188,7 @@ def daten(S):
         "portfolio": {"start": P.get("start"), "wert": round(SG.portfolio_wert(P, preise), 2) if P else E.START_KAPITAL, "start_kapital": E.START_KAPITAL, "cash": round(P.get("cash", 0), 2),
                       "gebuehren": round(P.get("gebuehren", 0), 2), "funding": round(P.get("funding", 0), 2), "pos": pos,
                       "trades": list(reversed(P.get("trades", [])))[:200], "verlauf": P.get("verlauf", []), "btc_start": P.get("btc_start")},
-        "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "kanaele": kanaele_daten(), "meme": memecoin_daten(), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
+        "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "kanaele": kanaele_daten(), "meme": memecoin_daten(), "liq": liq_daten(), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
         "kopien": alle_kopien[:150], "abgelehnt": [{k: t.get(k) for k in TRADER_FELDER + ("gruende",)} for t in S.get("abgelehnt", [])[:25]],
         "auswahl": S.get("auswahl_info"), "protokoll": (S.get("protokoll") or [])[:40], "laeufe": (S.get("laeufe") or [])[-120:],
         "preise": S.get("preise") or {},

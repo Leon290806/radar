@@ -37,6 +37,7 @@ RADARE = [
     {"id": "labor", "name": "Strategie-Labor", "wf": "labor.yml", "link": "labor/", "max_h": 28, "journal": "labor.enc", "takt": "täglich 22:07"},
     {"id": "kanaele", "name": "Signal-Kanäle", "wf": "kanaele.yml", "link": "smart/#kanaele", "max_h": 4, "journal": "kanaele_ergebnis.enc", "takt": "stündlich"},
     {"id": "meme", "name": "Memecoin-Test", "wf": "memecoin.yml", "link": "smart/#meme", "max_h": 8, "journal": "memecoin_ergebnis.enc", "takt": "durchgehend (Läufe à 6 Std.)"},
+    {"id": "liq", "name": "Liquidationskarte", "wf": "liqkarte.yml", "link": "smart/#liq", "max_h": 3, "journal": "liqkarte.enc", "takt": "stündlich"},
     {"id": "lsob", "name": "LSOB-Studie", "wf": "lsob.yml", "link": "", "max_h": 28, "takt": "täglich 6:47"},
     {"id": "sicherung", "name": "Datensicherung", "wf": "sicherung.yml", "link": "", "max_h": 28, "takt": "täglich 4:17"},
 ]
@@ -209,6 +210,15 @@ def meme(J):
     return z, [], J.get("stand")
 
 
+def liq(J):
+    z = []
+    for c, K in (J.get("karte") or {}).items():
+        n = (K.get("nah") or {}).get("0.06") or {}
+        z.append([c, f"{K.get('positionen', 0)} Wal-Positionen · Übergewicht ±6 %: {n.get('imb', 0):+.2f}"])
+    a = [] if (J.get("abgefragt") or 0) > 0.5 * (J.get("konten_n") or 1) else [["mittel", "Liquidationskarte: weniger als die Hälfte der Konten abgefragt"]]
+    return z, a, J.get("stand")
+
+
 def sicherung():
     try:
         rel = gh("releases/tags/datensicherung")
@@ -220,7 +230,7 @@ def sicherung():
     return z, [], None, liste[:60]
 
 
-AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme}
+AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme, "liq": liq}
 
 
 def main():
