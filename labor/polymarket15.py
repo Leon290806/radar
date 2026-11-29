@@ -52,7 +52,7 @@ def _markt(e):
     if ausg[0] != "Up":
         return {"skip": True}
     if sorted(preise) != [0.0, 1.0]:
-        return None
+        return {"offen": True, "s": st}                    # noch nicht (oder nie) aufgelöst
     return {"s": st, "u": 1 if preise[0] == 1.0 else 0, "f": float((m.get("feeSchedule") or {}).get("rate") or 0), "tok": tok[0]}
 
 
@@ -78,24 +78,25 @@ def laden(K, budget_s=600):
         recs, offen = [], False
         for e in ev:
             r = _markt(e)
-            if r is None:
-                offen = True
-                break
+            if r.get("offen"):
+                if r["s"] + 900 > time.time() - 6 * 3600:   # frisch geschlossen, Auflösung kommt noch -> hier anhalten
+                    offen = True
+                    break
+                continue                                    # alt und nie aufgelöst (z. B. annulliert) -> überspringen
             if not r.get("skip") and r["s"] not in gesehen:
                 recs.append(r)
         with ThreadPoolExecutor(6) as pool:
             verl = list(pool.map(lambda r: _sicher(_verlauf, r), recs))
         for r, p in zip(recs, verl):
-            if p is None:
-                offen = True
-                break
+            if p is None:                                   # Kursverlauf nicht abrufbar -> Markt ohne Preise übernehmen (zählt nicht)
+                p = [None] * len(ZEITEN)
             r.pop("tok")
             r["p"] = p
             K["m"].append(r)
             gesehen.add(r["s"])
             K["cursor"] = max(K["cursor"], r["s"] + 900)
             neu += 1
-        if not recs and not offen and ev:
+        if not offen and ev:
             K["cursor"] = max(K["cursor"], _ts(ev[-1]["endDate"]))
         if offen or len(ev) < 100:
             break
@@ -104,10 +105,12 @@ def laden(K, budget_s=600):
 
 
 def _sicher(f, x):
-    try:
-        return f(x)
-    except (requests.RequestException, ValueError):
-        return None
+    for versuch in range(3):
+        try:
+            return f(x)
+        except (requests.RequestException, ValueError):
+            time.sleep(1 + versuch)
+    return None
 
 
 def kombinationen():
