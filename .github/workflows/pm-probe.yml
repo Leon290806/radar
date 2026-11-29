@@ -5,7 +5,7 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - run: git fetch -q origin main && git checkout origin/main -- speicher/kanaele.enc schutz.py kanaele
@@ -17,6 +17,6 @@ jobs:
           path: cache/kanaele
           key: kanaele-probe-${{ github.run_id }}
           restore-keys: kanaele-
-      - run: python probe_pm.py
+      - run: python -u probe_pm.py
         env:
           RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}

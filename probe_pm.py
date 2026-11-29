@@ -2,6 +2,7 @@ import os, sys, math, json
 sys.path.insert(0, "kanaele"); sys.path.insert(1, ".")
 import numpy as np, schutz
 import einstellungen as E, parser as PA, auswertung as AW, kurse as KU
+E.MAX_TAGE = {'gold': 1.5, 'forex': 1.5, 'krypto': 1.5}   # nur bereits geladene Tage nutzen (Haltedauer max. 36 Std.)
 J = schutz.journal_laden("speicher/kanaele.enc", os.environ["RADAR_PASSWORT"])
 MIN, STD, TAG = 60000, 3600000, 86400000
 def st(w):
@@ -21,7 +22,7 @@ for kanal in ("wolfx", "greengold", "wsq", "binancepumps"):
     grid = {}   # (inv, msl, ktp) -> list of (ts, R)
     for ts, s in sig:
         art = AW._art(s)
-        R, _ = AW._daten(s, ts, ts + (E.WARTE_STD[art] + E.MAX_TAGE[art] * 24) * STD)
+        R, _ = AW._daten(s, ts, ts + 2 * TAG - 2 * STD)
         if R is None or not len(R["t"]): continue
         t = R["t"]; i0 = AW._erstes(t >= (ts // MIN + 1) * MIN)
         if i0 is None: continue
