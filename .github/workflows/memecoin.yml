@@ -1,0 +1,52 @@
+name: Memecoin-Test
+
+# Papier-Test der "7-Agenten-Schwarm"-Anleitung: neue Solana-Memecoins prüfen, auf Papier kaufen und verkaufen.
+# Kein Handel, keine Wallet. Ein Lauf dauert knapp 6 Stunden, danach startet der nächste.
+on:
+  schedule:
+    - cron: "7 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      sekunden:
+        description: "Laufzeit in Sekunden (leer = knapp 6 Std.)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: memecoin
+  cancel-in-progress: false
+
+jobs:
+  papier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42"
+      - run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+      - name: Papier-Test laufen lassen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+          NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
+          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/smart/
+          MEME_LAUFZEIT_S: ${{ github.event.inputs.sekunden }}
+        run: python -u memecoin/main.py
+      - name: Ergebnis speichern
+        if: always()
+        run: |
+          git add speicher/memecoin.enc speicher/memecoin_ergebnis.enc speicher/memecoin.hash 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Memecoin-Test $(date -u +'%F %H:%M')"
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep 15
+          done
+          exit 1

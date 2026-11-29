@@ -1,0 +1,3 @@
+# Smart-Wallets für Filter 3 (WHALE), eine Solana-Adresse pro Zeile.
+# Die Anleitung empfiehlt 20–50 Wallets beständiger Memecoin-Trader aus öffentlichen Bestenlisten.
+# Solange die Liste leer ist, kann die Strategie "4 Filter" nichts kaufen; "3 Filter" läuft ohne diesen Filter.

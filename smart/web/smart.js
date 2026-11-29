@@ -48,7 +48,7 @@ function vergleichsReihen() {
 }
 
 /* ---------- Kopf ---------- */
-const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
+const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
   ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Konsens-Trades", zu.length || null], ["methode", "Methode", null]];
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
@@ -726,6 +726,67 @@ RENDER.kanaele = function (el) {
   $$("#kn-wahl button", el).forEach(b => b.addEventListener("click", () => zeige(b.dataset.kanal)));
   $$("tr[data-kanal]", el).forEach(r => r.addEventListener("click", () => { zeige(r.dataset.kanal); $("#kn-wahl", el).scrollIntoView({ behavior: "smooth", block: "start" }); }));
   zeige(wahlStart);
+};
+
+/* ---------- Memecoin-Papier-Test ---------- */
+RENDER.meme = function (el) {
+  const M = D.meme;
+  if (!M || !M.zaehler) { el.innerHTML = '<div class="leer">Der Memecoin-Test ist gerade gestartet. Die ersten Ergebnisse erscheinen nach der ersten Stunde.</div>'; return; }
+  const Z = M.zaehler, ST = M.strategien || {}, RG = M.regeln || {};
+  const namen = { ohne_whale: "3 Filter (ohne Smart-Wallets)", schwarm: "4 Filter (wie Anleitung)", kontrolle: "Kontrolle: ohne jeden Filter" };
+  const usd = x => ok(x) ? (x > 0 ? "+" : "") + zahl(x, 2) + " $" : "–";
+  const tage = M.start ? Math.max(0, (M.stand || Date.now()) - M.start) / 864e5 : 0;
+  const kills = M.kills || {}, killSumme = Object.values(kills).reduce((a, b) => a + b, 0);
+  const sk = M.schicksal || {};
+  const fazit = () => {
+    const a = (ST.ohne_whale || {}).stat || {}, k = (ST.kontrolle || {}).stat || {};
+    if ((a.n || 0) < 30) return ["b-neutral", `Noch zu wenig Trades für ein Urteil (${zahl(a.n || 0)} mit Filtern, ${zahl(k.n || 0)} ohne). Ab etwa 30 abgeschlossenen Trades je Depot wird es aussagekräftig.`];
+    const besser = (a.roi || 0) - (k.roi || 0);
+    if (a.roi > 0) return ["b-kauf", `Mit Filtern im Plus: ${pct(a.roi, 1)} je Trade nach Kosten (ohne Filter ${pct(k.roi || 0, 1)}). Papier-Kurse sind besser als echte – als Obergrenze lesen.`];
+    return ["b-verk", `Mit Filtern im Minus: ${pct(a.roi, 1)} je Trade nach Kosten. Die Filter ${besser > 0 ? `verlieren ${pct(Math.abs(besser), 1)} weniger als blindes Kaufen` : "helfen gegenüber blindem Kaufen nicht"} – vor Betrug schützen sie, Gewinn bringen sie nicht.`];
+  };
+  const [fk, ft] = fazit();
+  const zeitpunkte = [...new Set(Object.values(ST).flatMap(s => (s.kurve || []).map(p => p[0])))].sort((a, b) => a - b);
+  const serie = s => { let i = 0, v = 0; const k = (ST[s] || {}).kurve || []; return zeitpunkte.map(t => { while (i < k.length && k[i][0] <= t) { v = k[i][1]; i++; } return v; }); };
+  el.innerHTML = `<div class="box warn" style="margin-bottom:16px">Reiner Papier-Test: Es wird nichts gekauft, keine Wallet, kein Schlüssel. Nachgebaut ist die „7-Agenten-Schwarm“-Anleitung aus dem Tweet, Regel für Regel.</div>
+  <div class="h-held" style="margin-bottom:16px">
+    <div><div class="h-datum">Stand ${esc(zeit(M.stand))} · läuft seit ${esc(datum(M.start))} (${zahl(tage, 1)} Tage)</div>
+      <h2 class="h-titel">Memecoin-Schwarm: Hält die Anleitung, was der Tweet verspricht?</h2>
+      <p class="h-unter">Behauptet: 1.300 Coins in einer Nacht, 9 Käufe, 83 % Gewinner, aus 110 $ wurden 9.384 $. Hier läuft dieselbe Regelkette mit echten Kursen: neue Solana-Coins ab ${esc(RG.min_alter)} Min. Alter und ${zahl(RG.min_liq)} $ Liquidität, vier Filter, ${zahl(RG.ticket)} $ je Kauf, höchstens ${esc(RG.max_offen)} offene Positionen, Ausstiege alle 15 Sekunden geprüft, ${pct(RG.kosten || 0, 0, false)} Kosten je Seite plus Kurswirkung. Zum Vergleich kauft ein Kontroll-Depot jeden Coin ohne Filter.</p></div>
+    <div class="h-kpis">
+      <div><span>Neue Pools gesehen</span><b>${zahl(Z.pools)}</b><small>${zahl(Z.bonding)} noch auf der Startkurve (z. B. pump.fun)</small></div>
+      <div><span>Geprüft (Scout)</span><b>${zahl(Z.gescoutet)}</b><small>auf echter Börse, alt und liquide genug</small></div>
+      <div><span>Getötet</span><b>${zahl(killSumme)}</b><small>von mindestens einem Filter</small></div>
+    </div></div>
+  <div class="card" style="margin-bottom:16px;border:2px solid var(--line)"><div class="ch"><div><h3 class="ct">Stand jetzt</h3></div></div><p style="margin:0"><span class="badge ${fk}">${fk === "b-kauf" ? "im Plus" : fk === "b-verk" ? "im Minus" : "sammelt Daten"}</span> ${esc(ft)}</p></div>
+  <div class="grid">
+    <div class="card c6"><div class="ch"><div><h3 class="ct">Papier-Depots</h3><div class="cs">abgeschlossene Trades, nach Kosten</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Depot</th><th>Trades</th><th>Gewinner</th><th>Ergebnis</th><th>je Trade</th><th>offen</th></tr></thead><tbody>
+      ${["ohne_whale", "schwarm", "kontrolle"].map(s => { const x = (ST[s] || {}).stat || {}; return `<tr><td class="l"><b>${namen[s]}</b>${s === "schwarm" && !M.wallets ? '<div class="firma">kauft nichts: keine Wallet-Liste</div>' : ""}</td><td>${zahl(x.n || 0)}</td><td>${x.n ? pct(x.quote, 0, false) : "–"}</td><td class="${kl(x.pnl)}"><b>${x.n ? usd(x.pnl) : "–"}</b></td><td class="${kl(x.roi)}">${x.n ? pct(x.roi, 1) : "–"}</td><td>${zahl(((ST[s] || {}).offen || []).length)}</td></tr>`; }).join("")}
+      </tbody></table></div></div>
+    <div class="card c6"><div class="ch"><div><h3 class="ct">Ergebnis kumuliert</h3><div class="cs">in $ bei ${zahl(RG.ticket)} $ je Trade</div></div></div><div class="chart" id="meme-kurve">${zeitpunkte.length < 2 ? '<div class="leer">Noch zu wenige Trades.</div>' : ""}</div></div>
+  </div>
+  <div class="grid">
+    <div class="card c6"><div class="ch"><div><h3 class="ct">Wer tötet die Coins?</h3><div class="cs">erster Filter, der Nein sagt</div></div></div>
+      <div class="tw"><table class="tbl"><tbody>${["GUARD", "BUNDLE", "WHALE", "HEAT"].map(g => `<tr><td class="l"><b>${g}</b> <span class="mute klein">${{ GUARD: "Vertrag, LP-Sperre, Honeypot", BUNDLE: "Insider, Entwickler, Top 10", WHALE: "Smart-Wallets drin?", HEAT: "Umsatz und Kaufdruck" }[g]}</span></td><td>${zahl(kills[g] || 0)}</td><td>${killSumme ? pct((kills[g] || 0) / killSumme, 0, false) : "–"}</td></tr>`).join("")}</tbody></table></div>
+      <div class="tw" style="margin-top:8px"><table class="tbl"><thead><tr><th class="l">häufigste Gründe</th><th>Anzahl</th></tr></thead><tbody>${Object.entries(M.gruende || {}).map(([g, n]) => `<tr><td class="l">${esc(g)}</td><td>${zahl(n)}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="card c6"><div class="ch"><div><h3 class="ct">Was wurde aus den Coins?</h3><div class="cs">Kurs nach 1 / 6 / 24 Std. gegenüber dem Prüfzeitpunkt</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Gruppe</th>${[1, 6, 24].map(h => `<th>nach ${h} Std.</th>`).join("")}</tr></thead><tbody>
+      ${Object.entries(sk).map(([n, z]) => `<tr><td class="l">${esc(n)}</td>${[1, 6, 24].map(h => { const x = z[h] || {}; return x.n ? `<td><span class="neg">${pct(x.rug, 0, false)} tot</span> · <span class="pos">${pct(x.x2, 0, false)} ≥2x</span><div class="firma">${zahl(x.n)} Coins · Median ${zahl(x.median, 2)}x</div></td>` : "<td>–</td>"; }).join("")}</tr>`).join("")}
+      </tbody></table></div><p class="fuss">„Tot“ = Kurs unter 10 % oder Liquidität unter 10 % des Prüfzeitpunkts. Zeigt, ob die Filter wirklich die späteren Rugs aussortieren – und ob sie dabei auch die Gewinner wegwerfen.</p></div>
+  </div>
+  <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Offene Papier-Positionen</h3></div></div>
+    ${Object.entries(ST).some(([, v]) => (v.offen || []).length) ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Depot</th><th class="l">Coin</th><th>seit</th><th>Stand</th><th>Stufe</th></tr></thead><tbody>
+    ${Object.entries(ST).flatMap(([s, v]) => (v.offen || []).map(p => `<tr><td class="l">${namen[s]}</td><td class="l"><b>${esc(p.sym)}</b></td><td>${esc(zeit(p.ts))}</td><td class="${kl(p.pct)}">${pct(p.pct, 0)}</td><td>${p.stufe ? p.stufe + " · Rest " + pct(p.rest, 0, false) : "–"}</td></tr>`)).join("")}
+    </tbody></table></div>` : '<div class="leer">Keine offenen Positionen.</div>'}</div>
+  <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Abgeschlossene Trades</h3><div class="cs">neueste zuerst</div></div></div>
+    ${(() => { const T = Object.entries(ST).flatMap(([s, v]) => (v.trades || []).map(t => ({ ...t, s }))).sort((a, b) => b.aus - a.aus).slice(0, 100);
+      return T.length ? `<div class="tw"><table class="tbl karten"><thead><tr><th class="l">Depot</th><th class="l">Coin</th><th>gekauft</th><th>Dauer</th><th>Hoch</th><th>Ergebnis</th><th class="l">Ausstieg</th></tr></thead><tbody>
+      ${T.map(t => `<tr><td class="l">${namen[t.s]}</td><td class="l"><b>${esc(t.sym)}</b></td><td>${esc(zeit(t.ein))}</td><td>${dauer(t.aus - t.ein)}</td><td>${pct(t.hoch, 0)}</td><td class="${kl(t.pnl)}"><b>${usd(t.pnl)}</b> <span class="mute klein">${pct(t.pct, 0)}</span></td><td class="l">${esc(t.grund)}</td></tr>`).join("")}</tbody></table></div>` : '<div class="leer">Noch keine abgeschlossenen Trades.</div>'; })()}</div>
+  <div class="card"><div class="ch"><div><h3 class="ct">Protokoll</h3><div class="cs">wie der SWARM-Chat der Anleitung, neueste zuerst</div></div></div>
+    <pre style="font-size:12px;line-height:1.5;max-height:420px;overflow:auto;white-space:pre-wrap;margin:0">${(M.log || []).map(esc).join("\n")}</pre></div>
+  <p class="fuss">Abweichungen von der Anleitung: Die X-Suche des „BRAIN“ fehlt (keine freie Schnittstelle). Filter 3 (WHALE) braucht eine Liste guter Wallets – ${M.wallets ? `${zahl(M.wallets)} Wallets hinterlegt` : "noch keine hinterlegt, deshalb läuft das Depot „3 Filter“ als Hauptversion"}. Coins auf der pump.fun-Startkurve haben noch keine messbare Liquidität und fallen deshalb, wie in der Anleitung („liq unter 20k: skip“), erst nach dem Wechsel auf eine echte Börse in den Test. Entwickler- und Wal-Verkäufe werden alle 2 Min. über Rugcheck geprüft, Preis und Liquidität alle 15 Sek. über DexScreener; zwischen zwei Läufen werden Minutenkerzen nachgespielt. Papier-Kurse sind immer besser als echte Ausführungen – das Ergebnis ist eine Obergrenze.</p>`;
+  if (zeitpunkte.length >= 2) linie($("#meme-kurve", el), zeitpunkte, [{ name: namen.ohne_whale, farbe: "--acc", v: serie("ohne_whale") }, { name: "ohne Filter", farbe: "--ink3", strich: true, v: serie("kontrolle") }].concat(M.wallets ? [{ name: "4 Filter", farbe: "--pos", v: serie("schwarm") }] : []), v => usd(v));
 };
 
 const start = (location.hash || "").slice(1);

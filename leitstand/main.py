@@ -36,6 +36,7 @@ RADARE = [
     {"id": "smart", "name": "Smart-Money-Radar", "wf": "smart.yml", "link": "smart/", "max_h": 2, "journal": "smart.enc", "takt": "alle 15 Min."},
     {"id": "labor", "name": "Strategie-Labor", "wf": "labor.yml", "link": "labor/", "max_h": 28, "journal": "labor.enc", "takt": "täglich 22:07"},
     {"id": "kanaele", "name": "Signal-Kanäle", "wf": "kanaele.yml", "link": "smart/#kanaele", "max_h": 4, "journal": "kanaele_ergebnis.enc", "takt": "stündlich"},
+    {"id": "meme", "name": "Memecoin-Test", "wf": "memecoin.yml", "link": "smart/#meme", "max_h": 8, "journal": "memecoin_ergebnis.enc", "takt": "durchgehend (Läufe à 6 Std.)"},
     {"id": "lsob", "name": "LSOB-Studie", "wf": "lsob.yml", "link": "", "max_h": 28, "takt": "täglich 6:47"},
     {"id": "sicherung", "name": "Datensicherung", "wf": "sicherung.yml", "link": "", "max_h": 28, "takt": "täglich 4:17"},
 ]
@@ -197,6 +198,17 @@ def kanaele(J):
     return z, a, J.get("stand")
 
 
+def meme(J):
+    z = []
+    for s, name in (("ohne_whale", "3 Filter"), ("schwarm", "4 Filter"), ("kontrolle", "ohne Filter")):
+        st = ((J.get("strategien") or {}).get(s) or {}).get("stat") or {}
+        if st.get("n"):
+            z.append([name, f"{st['n']} Trades · {st['pnl']:+.2f} $"])
+    zz = J.get("zaehler") or {}
+    z.insert(0, ["geprüft", f"{zz.get('gescoutet', 0)} Coins von {zz.get('pools', 0)} neuen Pools"])
+    return z, [], J.get("stand")
+
+
 def sicherung():
     try:
         rel = gh("releases/tags/datensicherung")
@@ -208,7 +220,7 @@ def sicherung():
     return z, [], None, liste[:60]
 
 
-AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele}
+AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme}
 
 
 def main():
