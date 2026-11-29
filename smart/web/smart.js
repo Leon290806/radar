@@ -48,7 +48,7 @@ function vergleichsReihen() {
 }
 
 /* ---------- Kopf ---------- */
-const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["stable", "Stablecoins", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
+const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["stable", "Stablecoins", null], ["funding", "Funding-Carry", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
   ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Konsens-Trades", zu.length || null], ["methode", "Methode", null]];
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
@@ -887,6 +887,36 @@ RENDER.liq = function (el) {
 };
 
 /* ---------- Stablecoins: Abweichung vom Sollwert ---------- */
+RENDER.funding = function (el) {
+  const X = D.funding;
+  if (!X || !X.rueckblick) { el.innerHTML = '<div class="leer">Die Funding-Prüfung läuft gerade zum ersten Mal.</div>'; return; }
+  const R = X.rueckblick, E = R.ergebnisse || [], P = X.papier || {};
+  const by = n => E.find(e => e.name === n) || {};
+  const pap = by(R.papier_regel), best = by(R.best_train), bb = by("immer_btc_eth");
+  const jahre = Object.keys(pap.jahre || {});
+  const zeile = e => `<tr><td class="l">${esc(e.text)}</td>${jahre.map(j => `<td class="${kl((e.jahre || {})[j])}">${pct((e.jahre || {})[j], 1)}</td>`).join("")}<td class="${kl(e.test_pa)}"><b>${pct(e.test_pa, 1)}</b></td><td class="neg">${pct(e.maxdd, 1)}</td></tr>`;
+  const live = X.live || {}, coins = Array.from(new Set([...Object.keys(live.hyperliquid || {}), ...Object.keys(live.okx || {})]));
+  el.innerHTML = `
+  <div class="card" style="margin-bottom:16px;border:2px solid var(--line)"><div class="ch"><div><h3 class="ct">Stand jetzt</h3></div></div>
+    <p style="margin:0">Idee: Coin kaufen und gleich viel per Future leerverkaufen – der Kurs ist egal, man kassiert die Finanzierungsrate, die Long-Trader an Short-Trader zahlen. Seit 2020 mit der Papier-Regel (${esc(pap.text)}): <b>${pct(pap.pa, 1)} pro Jahr</b> aufs Kapital, schlimmster Rückgang nur ${pct(pap.maxdd, 1)}. <b>Aber:</b> Der Ertrag ist stark geschrumpft – 2021 ${pct((pap.jahre || {})["2021"], 0)}, seit 2025 kaum noch etwas. Seit Firmen und Fonds (z. B. Ethena mit USDe) genau das im großen Stil machen, ist das Funding meist niedrig. Lohnend wird es nur in euphorischen Phasen – dann steigt der Papier-Test automatisch ein und du bekommst eine Push-Nachricht.</p></div>
+  <div class="grid">
+    <div class="card"><div class="ch"><div><h3 class="ct">Rückblick pro Jahr</h3><div class="cs">aufs Kapital (2/3 Spot, 1/3 Sicherheit), nach ${pct(R.kosten, 1, false)} Kosten je Ein-/Ausstieg · Binance-Funding seit 2020 · Test = ab 2024</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Regel</th>${jahre.map(j => `<th>${j}</th>`).join("")}<th>ab 2024 / Jahr</th><th>Rückgang</th></tr></thead><tbody>
+      ${zeile(bb)}${zeile(by("immer_alle"))}${zeile(by("top3"))}${zeile(pap)}${best.name !== pap.name ? zeile(best) : ""}${zeile(by("regel_14_0.1"))}</tbody></table></div>
+      <p class="klein" style="margin:8px 0 0">„Top 3 mit dem höchsten Funding“ klingt schlau, ist ab 2024 aber im Minus: hohes Funding bei kleinen Coins kippt schnell und kostet bei jedem Wechsel. Nicht eingerechnet: Kursabstand zwischen Spot und Future beim Ein- und Ausstieg, Zinsen auf freies Geld.</p>
+      <div id="ch-funding" style="margin-top:10px"></div></div>
+    <div class="card c6"><div class="ch"><div><h3 class="ct">Papier-Test</h3><div class="cs">Regel fest: ${esc(pap.text)} · stündlich geprüft</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Börse</th><th>seit</th><th>Ergebnis</th><th>pro Jahr</th><th class="l">gehalten</th></tr></thead><tbody>
+      ${Object.entries(P).map(([b, p]) => `<tr><td class="l">${esc(b === "okx" ? "OKX" : "Hyperliquid")}</td><td>${esc(datum(p.start))}</td><td class="${kl(p.summe)}">${pct(p.summe, 3)}</td><td>${p.pa == null ? "ab 7 Tagen" : pct(p.pa, 1)}</td><td class="l">${(p.drin || []).length ? esc(p.drin.join(", ")) : "nichts – Funding zu niedrig"}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="card c6"><div class="ch"><div><h3 class="ct">Funding jetzt</h3><div class="cs">aktuelle Rate, hochgerechnet pro Jahr · positiv = Short bekommt Geld</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Coin</th><th>Hyperliquid</th><th>OKX</th><th>7-Tage-Schnitt (OKX)</th></tr></thead><tbody>
+      ${coins.map(c => { const s7 = ((P.okx || {}).schnitt || {})[c]; return `<tr><td class="l">${esc(c)}</td><td class="${kl((live.hyperliquid || {})[c])}">${pct((live.hyperliquid || {})[c], 1)}</td><td class="${kl((live.okx || {})[c])}">${pct((live.okx || {})[c], 1)}</td><td class="${kl(s7)}">${pct(s7, 1)}</td></tr>`; }).join("")}</tbody></table></div>
+      <p class="klein" style="margin:8px 0 0">Hyperliquid hat einen eingebauten Grundzins von rund 11 %/Jahr – darum stehen dort oft genau 10,9 %. Wirklich bezahlt wurde im 7-Tage-Schnitt meist weniger.</p></div>
+  </div>`;
+  const K = R.kurve || {};
+  if (K.ts) linie($("#ch-funding", el), K.ts, [{ name: "immer BTC + ETH", farbe: "--s4", v: K.immer_btc_eth, strich: true }, { name: "Papier-Regel", farbe: "--s3", v: K[R.papier_regel], breite: 2.2 }, { name: "alle Coins immer", farbe: "--s1", v: K.immer_alle }], v => pct(v, 0));
+};
+
 RENDER.stable = function (el) {
   const X = D.stable;
   if (!X || !X.live) { el.innerHTML = '<div class="leer">Die Stablecoin-Prüfung läuft gerade zum ersten Mal.</div>'; return; }
