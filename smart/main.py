@@ -191,7 +191,7 @@ def push_bewegungen(bew, namen):
     push("\n".join(zeilen), f"👀 Top-Trader: {len(bew)} Bewegung{'en' if len(bew) > 1 else ''}")
 
 
-SEITEN_VERSION = 17   # erhöhen, wenn sich das Dashboard ändert -> Seite wird beim nächsten Lauf sofort neu gebaut
+SEITEN_VERSION = 18   # erhöhen, wenn sich das Dashboard ändert -> Seite wird beim nächsten Lauf sofort neu gebaut
 
 
 def main():
@@ -296,7 +296,7 @@ def main():
     kanaele_hash = open(kh_pfad).read().strip() if os.path.exists(kh_pfad) else ""
     mh_pfad = os.path.join(E.REPO_WURZEL, "speicher", "memecoin.hash")
     kanaele_hash += open(mh_pfad).read().strip() if os.path.exists(mh_pfad) else ""
-    for extra in ("liqkarte.hash", "labor.enc", "stable.hash", "funding.hash"):
+    for extra in ("liqkarte.hash", "labor.enc", "stable.hash", "funding.hash", "ideen.hash"):
         xp = os.path.join(E.REPO_WURZEL, "speicher", extra)
         if os.path.exists(xp):
             kanaele_hash += hashlib.md5(open(xp, "rb").read()).hexdigest()[:12] if extra.endswith(".enc") else open(xp).read().strip()

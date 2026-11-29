@@ -150,6 +150,23 @@ def funding_daten():
     return {"stand": J.get("stand"), "live": J.get("live"), "papier": P, "rueckblick": J.get("rueckblick")}
 
 
+def ideen_daten():
+    pfad = os.path.join(E.REPO_WURZEL, "speicher", "ideen.enc")
+    if not os.path.exists(pfad) or not E.PASSWORT:
+        return None
+    try:
+        import schutz
+        J = schutz.journal_laden(pfad, E.PASSWORT)
+    except Exception as ex:
+        print("Ideen-Daten nicht lesbar:", type(ex).__name__)
+        return None
+    R = J.get("rueckblick") or {}
+    felder = ("ticker", "ank", "start", "vorlauf_h", "erste_stunde", "gate_sprung", "ank_kauf", "perp", "funding_30", "short_d1_30", "short_d1_30_stop50", "short_d1_30_stop50_perp")
+    L = [{k: z.get(k) for k in felder} for z in (R.get("listings") or [])][-40:]
+    return {"stand": J.get("stand"), "listing_stat": R.get("listing_stat"), "muster": R.get("muster"), "listings": L, "anzahl": len(R.get("listings") or []),
+            "papier": J.get("papier_listings"), "kosten": R.get("kosten")}
+
+
 def stable_daten():
     pfad = os.path.join(E.REPO_WURZEL, "speicher", "stable.enc")
     if not os.path.exists(pfad):
@@ -222,7 +239,7 @@ def daten(S):
         "portfolio": {"start": P.get("start"), "wert": round(SG.portfolio_wert(P, preise), 2) if P else E.START_KAPITAL, "start_kapital": E.START_KAPITAL, "cash": round(P.get("cash", 0), 2),
                       "gebuehren": round(P.get("gebuehren", 0), 2), "funding": round(P.get("funding", 0), 2), "pos": pos,
                       "trades": list(reversed(P.get("trades", [])))[:200], "verlauf": P.get("verlauf", []), "btc_start": P.get("btc_start")},
-        "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "kanaele": kanaele_daten(), "meme": memecoin_daten(), "liq": liq_daten(), "stable": stable_daten(), "funding": funding_daten(), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
+        "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "kanaele": kanaele_daten(), "meme": memecoin_daten(), "liq": liq_daten(), "stable": stable_daten(), "funding": funding_daten(), "ideen": ideen_daten(), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
         "kopien": alle_kopien[:150], "abgelehnt": [{k: t.get(k) for k in TRADER_FELDER + ("gruende",)} for t in S.get("abgelehnt", [])[:25]],
         "auswahl": S.get("auswahl_info"), "protokoll": (S.get("protokoll") or [])[:40], "laeufe": (S.get("laeufe") or [])[-120:],
         "preise": S.get("preise") or {},

@@ -39,6 +39,7 @@ RADARE = [
     {"id": "meme", "name": "Memecoin-Test", "wf": "memecoin.yml", "link": "smart/#meme", "max_h": 8, "journal": "memecoin_ergebnis.enc", "takt": "durchgehend (Läufe à 6 Std.)"},
     {"id": "liq", "name": "Liquidationskarte", "wf": "liqkarte.yml", "link": "smart/#liq", "max_h": 3, "journal": "liqkarte.enc", "takt": "stündlich"},
     {"id": "stable", "name": "Stablecoins", "wf": "stable.yml", "link": "smart/#stable", "max_h": 3, "journal": "stable.enc", "takt": "stündlich"},
+    {"id": "ideen", "name": "Ideen-Prüfstand", "wf": "ideen.yml", "link": "smart/#ideen", "max_h": 3, "journal": "ideen.enc", "takt": "stündlich"},
     {"id": "funding", "name": "Funding-Carry", "wf": "funding.yml", "link": "smart/#funding", "max_h": 3, "journal": "funding.enc", "takt": "stündlich"},
     {"id": "lsob", "name": "LSOB-Studie", "wf": "lsob.yml", "link": "", "max_h": 28, "takt": "täglich 6:47"},
     {"id": "sicherung", "name": "Datensicherung", "wf": "sicherung.yml", "link": "", "max_h": 28, "takt": "täglich 4:17"},
@@ -237,6 +238,12 @@ def funding(J):
     return z, a, J.get("stand")
 
 
+def ideen(J):
+    E = (J.get("papier_listings") or {}).get("ereignisse") or {}
+    z = [["Listings im Papier-Test", str(len(E))]]
+    return z, [], J.get("stand")
+
+
 def sicherung():
     try:
         rel = gh("releases/tags/datensicherung")
@@ -248,7 +255,7 @@ def sicherung():
     return z, [], None, liste[:60]
 
 
-AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme, "liq": liq, "stable": stable, "funding": funding}
+AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme, "liq": liq, "stable": stable, "funding": funding, "ideen": ideen}
 
 
 def main():

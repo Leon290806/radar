@@ -48,7 +48,7 @@ function vergleichsReihen() {
 }
 
 /* ---------- Kopf ---------- */
-const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["stable", "Stablecoins", null], ["funding", "Funding-Carry", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
+const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["stable", "Stablecoins", null], ["funding", "Funding-Carry", null], ["ideen", "Ideen-Prüfstand", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
   ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Konsens-Trades", zu.length || null], ["methode", "Methode", null]];
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
@@ -915,6 +915,45 @@ RENDER.funding = function (el) {
   </div>`;
   const K = R.kurve || {};
   if (K.ts) linie($("#ch-funding", el), K.ts, [{ name: "immer BTC + ETH", farbe: "--s4", v: K.immer_btc_eth, strich: true }, { name: "Papier-Regel", farbe: "--s3", v: K[R.papier_regel], breite: 2.2 }, { name: "alle Coins immer", farbe: "--s1", v: K.immer_alle }], v => pct(v, 0));
+};
+
+RENDER.ideen = function (el) {
+  const X = D.ideen;
+  if (!X || !X.listing_stat) { el.innerHTML = '<div class="leer">Der Ideen-Prüfstand rechnet gerade zum ersten Mal.</div>'; return; }
+  const LS = X.listing_stat, M = X.muster || {};
+  const st = (k, p) => (LS[k] || {})[p] || {};
+  const zeile = (txt, k) => { const a = st(k, "alle"), b = st(k, "bis2023"), c = st(k, "ab2024"); return `<tr><td class="l">${txt}</td><td>${zahl(a.n)}</td><td class="${kl(a.median)}">${pct(a.median, 1)}</td><td class="${kl(a.mittel)}"><b>${pct(a.mittel, 1)}</b></td><td>${ok(a.quote) ? pct(a.quote, 0, false) : "–"}</td><td class="neg">${pct(a.schlechtester, 0)}</td><td class="${kl(b.mittel)}">${pct(b.mittel, 1)}</td><td class="${kl(c.mittel)}">${pct(c.mittel, 1)}</td></tr>`; };
+  const P = X.papier || {}, PE = Object.values(P.ereignisse || {}).sort((a, b) => b.ank - a.ank);
+  const tage = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  el.innerHTML = `
+  <div class="card" style="margin-bottom:16px;border:2px solid var(--line)"><div class="ch"><div><h3 class="ct">Stand jetzt: Fazit</h3></div></div>
+    <ul style="margin:0;padding-left:18px;line-height:1.6">
+      <li><b>Bei Binance-Listing-Ankündigung kaufen: nein.</b> In der ersten Stunde nach der Meldung ist der Coin schon im Mittel ${pct(st("gate_sprung", "alle").median, 0)} gestiegen (Median). Wer danach kauft und zum Binance-Start verkauft, liegt im Schnitt bei ${pct(st("ank_kauf", "alle").mittel, 1)}, nur ${ok(st("ank_kauf", "alle").quote) ? pct(st("ank_kauf", "alle").quote, 0, false) : "–"} Gewinner. Bots sind schneller.</li>
+      <li><b>Neue Listings leerverkaufen: verlockend, aber nicht gesichert.</b> Die meisten neuen Coins fallen im ersten Monat (Median ${pct(st("short_d1_30", "alle").median, 0)} für den Short). Einzelne Raketen steigen aber um das 3- bis 5-Fache und fressen alles auf. Mit Future-Kosten (Funding, oft zahlen Shorts drauf) und 50 %-Stop bleibt im Schnitt ${pct(st("short_d1_30_stop50_perp", "alle").mittel, 1)} pro Trade, seit 2024 nur ${pct(st("short_d1_30_stop50_perp", "ab2024").mittel, 1)} – statistisch nicht von Zufall zu unterscheiden. Läuft weiter im Papier-Test.</li>
+      <li><b>Uhrzeit-Muster: nein.</b> Welche Stunden bis 2022 gut waren, sagt danach nichts mehr (Zusammenhang ≈ 0). Wochentage halten etwas besser, aber Ein- und Ausstiegskosten fressen den Vorteil – einfach halten war besser.</li>
+      <li><b>Token-Freigaben: nicht testbar.</b> Alle Datenquellen für Freigabe-Termine (DefiLlama, Tokenomist, Mobula, CryptoRank) sind kostenpflichtig oder gesperrt.</li>
+    </ul></div>
+  <div class="grid">
+    <div class="card"><div class="ch"><div><h3 class="ct">Binance-Listings seit 2020</h3><div class="cs">${zahl(X.anzahl)} neue Coins mit Binance-Handelsstart · Kosten ${pct(X.kosten, 1, false)} je Trade · Ergebnis je Trade</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Regel</th><th>Fälle</th><th>Median</th><th>Schnitt</th><th>Gewinner</th><th>schlechtester</th><th>Schnitt bis 2023</th><th>ab 2024</th></tr></thead><tbody>
+      ${zeile("Kauf auf Gate 1 Std. nach Ankündigung, Verkauf zum Binance-Start", "ank_kauf")}
+      ${zeile("Short nach 1. Stunde, 7 Tage", "short_h1_7")}
+      ${zeile("Short nach 1. Tag, 30 Tage", "short_d1_30")}
+      ${zeile("… mit Stop bei +50 %", "short_d1_30_stop50")}
+      ${zeile("… nur mit Binance-Future, inkl. Funding", "short_d1_30_perp")}
+      ${zeile("… Future + Funding + Stop 50 %", "short_d1_30_stop50_perp")}
+      </tbody></table></div>
+      <p class="klein" style="margin:8px 0 0">Der Median zeigt den typischen Fall, der Schnitt das, was am Ende übrig bleibt. Großer Abstand = wenige extreme Ausreißer entscheiden. Einen Binance-Future gab es nur bei ${zahl(st("short_d1_30_perp", "alle").n)} der Coins (fast alle ab 2023); vorher konnte man meist gar nicht leerverkaufen.</p></div>
+    <div class="card c6"><div class="ch"><div><h3 class="ct">Papier-Test: neue Ankündigungen</h3><div class="cs">ab ${esc(datum(P.start))} · Kurs bei Entdeckung (Gate), Abrechnung beim Binance-Start, danach Short-Verlauf</div></div></div>
+      ${PE.length ? `<div class="tw"><table class="tbl"><thead><tr><th class="l">Coin</th><th>gemeldet</th><th>Kauf→Start</th><th>1. Stunde</th><th>Short 30 T.</th></tr></thead><tbody>${PE.slice(0, 15).map(e => `<tr><td class="l">${esc(e.ticker)}</td><td>${esc(zeit(e.ank))}</td><td class="${kl(e.ank_kauf)}">${pct(e.ank_kauf, 1)}</td><td class="${kl(e.erste_stunde)}">${pct(e.erste_stunde, 0)}</td><td class="${kl(e.short_d1_30 ?? e.short_d1_offen)}">${ok(e.short_d1_30) ? pct(e.short_d1_30, 1) : ok(e.short_d1_offen) ? pct(e.short_d1_offen, 1) + " (läuft)" : "–"}</td></tr>`).join("")}</tbody></table></div>` : '<div class="leer klein">Noch keine neue Ankündigung seit Start – Binance meldet etwa 3–8 neue Coins im Monat. Bei jeder kommt eine Push-Nachricht.</div>'}</div>
+    <div class="card c6"><div class="ch"><div><h3 class="ct">Letzte Listings im Rückblick</h3></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Coin</th><th>Start</th><th>1. Stunde</th><th>Short 30 T. (Future, Stop)</th></tr></thead><tbody>${(X.listings || []).slice().reverse().slice(0, 12).map(z => `<tr><td class="l">${esc(z.ticker)}</td><td>${esc(datum(z.start))}</td><td class="${kl(z.erste_stunde)}">${pct(z.erste_stunde, 0)}</td><td class="${kl(z.short_d1_30_stop50_perp)}">${pct(z.short_d1_30_stop50_perp, 1)}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="card"><div class="ch"><div><h3 class="ct">Uhrzeit- und Wochentag-Muster</h3><div class="cs">Auswahl der besten Stunden/Tage bis Ende 2022, Prüfung ab 2023 · pro Jahr</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Coin</th><th class="l">Regel</th><th>Zusammenhang alt→neu</th><th>bis 2022</th><th>ab 2023 vor Kosten</th><th>ab 2023 nach Kosten</th><th>einfach halten</th></tr></thead><tbody>
+      ${Object.entries(M).map(([c, m]) => ["stunde", "tag"].map(n => { const x = m[n]; const beste = n === "stunde" ? x.beste.map(h => h + " Uhr").join(", ") : x.beste.map(d => tage[d]).join(", "); return `<tr><td class="l">${esc(c)}</td><td class="l">${n === "stunde" ? "beste 6 Stunden (UTC)" : "beste 3 Tage"}: ${esc(beste)}</td><td>${zahl(x.korr, 2)}</td><td class="${kl(x.regel_train_pa)}">${pct(x.regel_train_pa, 0)}</td><td class="${kl(x.regel_test_brutto_pa)}">${pct(x.regel_test_brutto_pa, 0)}</td><td class="${kl(x.regel_test_pa)}"><b>${pct(x.regel_test_pa, 0)}</b></td><td class="${kl(x.halten_test_pa)}">${pct(x.halten_test_pa, 0)}</td></tr>`; }).join("")).join("")}
+      </tbody></table></div>
+      <p class="klein" style="margin:8px 0 0">Zusammenhang 1 = die guten Zeiten blieben gut, 0 = reiner Zufall. Bei Stunden kostet das ständige Rein und Raus mehr als jeder Vorteil. Auch der oft genannte Monatswechsel-Effekt hat sich ab 2023 umgedreht.</p></div>
+  </div>`;
 };
 
 RENDER.stable = function (el) {
