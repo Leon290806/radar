@@ -2,6 +2,14 @@ import os, re, asyncio, lzma, struct, requests, datetime as dt
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 S = requests.Session(); S.headers["User-Agent"] = "Mozilla/5.0 (privat)"
+_get = S.get
+def sicher(u, **k):
+    for v in range(3):
+        try: return _get(u, timeout=60, **{x: y for x, y in k.items() if x != "timeout"})
+        except Exception as e: print("FEHLER", u[:80], type(e).__name__)
+    class R: ok = False; status_code = 0; content = b""; text = ""
+    return R()
+S.get = sicher
 # 1) Dukascopy Gold Minutenkerzen
 for art in ("BID", "ASK"):
     u = "https://datafeed.dukascopy.com/datafeed/XAUUSD/2026/10/19/%s_candles_min_1.bi5" % art   # Monat 0-basiert -> 19.11.2026
