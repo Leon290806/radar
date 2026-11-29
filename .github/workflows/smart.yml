@@ -24,6 +24,9 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: smart
     timeout-minutes: 25
     outputs:
       geaendert: ${{ steps.speichern.outputs.geaendert }}
@@ -57,6 +60,7 @@ jobs:
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
           git add speicher/smart.enc docs/smart/index.html 2>/dev/null || true
+          git add speicher/zaehler 2>/dev/null || true
           git diff --cached --quiet && exit 0
           git commit -m "Smart-Money-Radar $(date -u +'%F %H:%M')"
           for i in 1 2 3; do

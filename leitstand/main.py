@@ -46,6 +46,69 @@ RADARE = [
 ]
 
 
+# Was jeder Radar durchforstet (für den Überblick)
+BESCHREIBUNG = {
+    "aktien": "Kurse und Kennzahlen für die Aktien-Strategie, Abgleich mit dem Papier-Depot",
+    "auftraege": "Auftragsplattformen nach Aufträgen durchsuchen, die Claude lösen kann – voller Scan alle 90 Min., dazwischen Schnellscan",
+    "bitcoin": "Bitcoin-Tageswerte (On-Chain, Kurs) für das Bitcoin-Radar",
+    "smart": "Positionen der Top-Trader auf Hyperliquid, Spiegel-Portfolio, Markt-Scanner, 15-Minuten-Krypto-Test",
+    "labor": "Kurs- und Open-Interest-Archive laden, alle Strategie-Ideen mit Zufalls- und Vorwärtstests prüfen",
+    "kanaele": "10 Telegram-Signalkanäle lesen und jedes Signal gegen Minutenkurse von bis zu 8 Börsen nachrechnen",
+    "meme": "Neue Memecoin-Pools, Sicherheitschecks, 4 Papier-Depots mit Kursprüfung alle 15 Sekunden",
+    "liq": "Positionen der 1.200 größten Hyperliquid-Konten → Liquidationskarte, OKX-Liquidationen",
+    "stable": "Stablecoin-Kurse gegen ihren Sollwert, Papier-Tests mit Kauf-Orders",
+    "ideen": "Binance-Listing-Ankündigungen, Rückblick Listings und Uhrzeit-Muster",
+    "funding": "Funding-Raten von Hyperliquid und OKX, Rückblick seit 2020",
+    "lsob": "LSOB-Studie: tägliche Vorwärts-Simulation",
+}
+VIERTELSTUNDE = [
+    ["Smart-Money-Radar", "alle 15 Min., rund um die Uhr", "smart"],
+    ["Auftrags-Radar (Schnellscan)", "alle 15 Min. von 6 bis 23 Uhr", "auftraege"],
+    ["Memecoin-Test", "durchgehend, Kurse alle 15 Sek.", "meme"],
+]
+
+
+def zaehler_daten():
+    ordner = os.path.join(WURZEL, "speicher", "zaehler")
+    heute = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    out, hosts_ges = {}, {}
+    if not os.path.isdir(ordner):
+        return {"radare": {}, "hosts": [], "heute": heute}
+    for f in sorted(os.listdir(ordner)):
+        if not f.endswith(".json"):
+            continue
+        try:
+            Z = json.load(open(os.path.join(ordner, f), encoding="utf-8"))
+        except Exception:
+            continue
+        rid = f[:-5]
+        tage = Z.get("tage") or {}
+        def summe(t):
+            T = tage.get(t) or {}
+            H = T.get("hosts") or {}
+            return {"laeufe": T.get("laeufe", 0), "anfragen": sum(v[0] for v in H.values()), "bytes": sum(v[1] for v in H.values()),
+                    "werte": sum(v[2] for v in H.values()), "hosts": len(H)}
+        fertig = sorted(t for t in tage if t < heute)[-7:]
+        schnitt = {}
+        if fertig:
+            for k in ("laeufe", "anfragen", "bytes", "werte", "hosts"):
+                schnitt[k] = round(sum(summe(t)[k] for t in fertig) / len(fertig))
+        tag = fertig[-1] if fertig else None
+        for t in ([tag] if tag else []) + [heute]:
+            for h, v in ((tage.get(t) or {}).get("hosts") or {}).items():
+                x = hosts_ges.setdefault(h, {"anfragen": 0, "werte": 0, "bytes": 0, "radare": set()})
+                if t == (tag or heute):
+                    x["anfragen"] += v[0]
+                    x["werte"] += v[2]
+                    x["bytes"] += v[1]
+                x["radare"].add(rid)
+        out[rid] = {"heute": summe(heute), "gestern": summe(tag) if tag else None, "gestern_tag": tag, "schnitt7": schnitt, "tage_gezaehlt": len(tage),
+                    "letzter_lauf": Z.get("letzter_lauf"), "seit": min(tage) if tage else None}
+    H = sorted(({"host": h, **{k: v for k, v in x.items() if k != "radare"}, "radare": sorted(x["radare"])} for h, x in hosts_ges.items()),
+               key=lambda x: -x["anfragen"])
+    return {"radare": out, "hosts": H, "heute": heute}
+
+
 def laden(datei):
     pfad = os.path.join(WURZEL, "speicher", datei)
     try:
@@ -288,8 +351,14 @@ def main():
         out.append(e)
         print(f"  {R['name']}: {len(e.get('kennzahlen') or [])} Kennzahlen, {len(a)} Auffälligkeiten")
     la = laden("labor_aktien.json")
+    try:
+        ZD = zaehler_daten()
+    except Exception as ex:
+        print("Zähler nicht lesbar:", type(ex).__name__)
+        ZD = None
     D = {"radare": out, "auffaellig": alle_a, "repo": REPO, "basis": BASIS_URL, "erzeugt": jetzt.isoformat(),
          "labor_aktien": {k: la.get(k) for k in ("stufe", "grund", "datum")} if la else None,
+         "zaehler": ZD, "beschreibung": BESCHREIBUNG, "viertelstunde": VIERTELSTUNDE,
          "release_url": f"https://github.com/{REPO}/releases/tag/datensicherung", "actions_url": f"https://github.com/{REPO}/actions"}
     roh = json.dumps({k: v for k, v in D.items() if k != "erzeugt"}, sort_keys=True, default=str)
     neu_hash = hashlib.sha256(roh.encode()).hexdigest()

@@ -105,6 +105,11 @@ async def _lesen(J, protokoll):
                         if i >= lo and i not in da and str(i) not in K["geloescht"] and str(i) not in K["msgs"]:
                             K["geloescht"][str(i)] = {"entdeckt": int(time.time() * 1000), "ts": None, "x": None}
                     neu += nach
+            try:
+                import radar_zaehler
+                radar_zaehler.zaehle("telegram.org", 1, 0, len(neu))
+            except Exception:
+                pass
             for m in neu:
                 gesehen.add(m.id)
                 x = _msg(m)

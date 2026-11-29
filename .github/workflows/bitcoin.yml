@@ -19,6 +19,9 @@ concurrency:
 jobs:
   analyse:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: bitcoin
     timeout-minutes: 15
     outputs:
       geaendert: ${{ steps.speichern.outputs.geaendert }}
@@ -40,6 +43,7 @@ jobs:
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
           git add speicher/bitcoin.enc docs/bitcoin/index.html
+          git add speicher/zaehler 2>/dev/null || true
           git diff --cached --quiet && exit 0
           git commit -m "Bitcoin-Radar $(date -u +'%F %H:%M')"
           for i in 1 2 3; do

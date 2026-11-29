@@ -6,6 +6,37 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 try { const t = JSON.parse(localStorage.getItem("radar_thema") || "null"); if (t) document.documentElement.dataset.theme = t; } catch (e) { }
 const zeit = iso => iso ? new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "–";
 const vor = iso => { if (!iso) return "–"; const m = (Date.now() - new Date(iso)) / 60000; return m < 1 ? "gerade eben" : m < 60 ? `vor ${Math.round(m)} Min.` : m < 48 * 60 ? `vor ${Math.round(m / 60)} Std.` : `vor ${Math.round(m / 1440)} Tagen`; };
+const tsd = x => x == null ? "–" : Number(x).toLocaleString("de-DE");
+const gross = x => x == null ? "–" : x >= 1e9 ? (x / 1e9).toFixed(1).replace(".", ",") + " Mrd." : x >= 1e6 ? (x / 1e6).toFixed(1).replace(".", ",") + " Mio." : tsd(x);
+function ueberblick() {
+  const Z = D.zaehler; if (!Z) return "";
+  const RN = {}; D.radare.forEach(R => RN[R.id] = R);
+  const ids = Object.keys(Z.radare);
+  if (!ids.length) return `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Überblick: Was die Radare durchforsten</h3></div></div><div class="leer">Die Zählung startet mit den nächsten Läufen – in ein bis zwei Stunden stehen hier die ersten Zahlen.</div></div>`;
+  // pro Radar: letzter voller Tag, sonst heute bisher
+  const wahl = r => r.gestern || r.heute;
+  const sum = k => ids.reduce((a, i) => a + (wahl(Z.radare[i])[k] || 0), 0);
+  const nurHeute = ids.every(i => !Z.radare[i].gestern);
+  const webseiten = Z.hosts.length;
+  const zeile = i => { const r = Z.radare[i], w = wahl(r), R = RN[i] || {}; return `<tr><td class="l"><b>${esc(R.name || i)}</b><div class="klein">${esc((D.beschreibung || {})[i] || "")}</div></td><td>${esc(R.takt || "")}</td><td>${tsd(w.laeufe)}</td><td>${tsd(w.hosts)}</td><td>${tsd(w.anfragen)}</td><td>${gross(w.werte)}</td><td>${groesse(w.bytes || 0)}</td></tr>`; };
+  const vs = (D.viertelstunde || []).map(([n, takt, id]) => { const l = (Z.radare[id] || {}).letzter_lauf; return `<tr><td class="l"><b>${esc(n)}</b><div class="klein">${esc((D.beschreibung || {})[id] || "")}</div></td><td>${esc(takt)}</td><td>${l ? tsd(l.hosts) : "–"}</td><td>${l ? tsd(l.anfragen) : "–"}</td><td>${l ? gross(l.werte) : "–"}</td><td>${l ? Math.round(l.sek) + " s" : "–"}</td></tr>`; }).join("");
+  return `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Überblick: Was die Radare durchforsten</h3><div class="cs">alle Radare zusammen · ${nurHeute ? "heute bisher (Zählung läuft seit " + esc(ids.map(i => Z.radare[i].seit).sort()[0]) + ")" : "letzter voller Tag (UTC)"} · gezählt wird jede Abfrage aus dem Netz</div></div></div>
+    <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px">
+      <div class="kpi"><span class="klein">Webseiten & Schnittstellen</span><div style="font-size:26px;font-weight:800">${tsd(webseiten)}</div></div>
+      <div class="kpi"><span class="klein">Abfragen pro Tag</span><div style="font-size:26px;font-weight:800">${tsd(sum("anfragen"))}</div></div>
+      <div class="kpi"><span class="klein">Datenpunkte geprüft</span><div style="font-size:26px;font-weight:800">${gross(sum("werte"))}</div></div>
+      <div class="kpi"><span class="klein">Datenmenge</span><div style="font-size:26px;font-weight:800">${groesse(sum("bytes"))}</div></div>
+      <div class="kpi"><span class="klein">Läufe pro Tag</span><div style="font-size:26px;font-weight:800">${tsd(sum("laeufe"))}</div></div>
+    </div>
+    <h4 style="margin:6px 0">Alle 15 Minuten</h4>
+    <div class="tw"><table class="tbl"><thead><tr><th class="l">Radar</th><th>Takt</th><th>Webseiten</th><th>Abfragen</th><th>Datenpunkte</th><th>Dauer</th></tr></thead><tbody>${vs}</tbody></table></div>
+    <p class="klein" style="margin:4px 0 12px">Werte je einzelnem Lauf (letzter Lauf). Beim Memecoin-Test zählt ein Lauf 6 Stunden.</p>
+    <h4 style="margin:6px 0">Pro Radar und Tag</h4>
+    <div class="tw"><table class="tbl"><thead><tr><th class="l">Radar</th><th>Takt</th><th>Läufe</th><th>Webseiten</th><th>Abfragen</th><th>Datenpunkte</th><th>Daten</th></tr></thead><tbody>${ids.sort((a, b) => (wahl(Z.radare[b]).werte || 0) - (wahl(Z.radare[a]).werte || 0)).map(zeile).join("")}</tbody></table></div>
+    <details style="margin-top:10px"><summary>Alle ${tsd(webseiten)} Webseiten & Schnittstellen</summary>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Adresse</th><th>Abfragen</th><th>Datenpunkte</th><th>Daten</th><th class="l">genutzt von</th></tr></thead><tbody>${Z.hosts.map(h => `<tr><td class="l">${esc(h.host)}</td><td>${tsd(h.anfragen)}</td><td>${gross(h.werte)}</td><td>${groesse(h.bytes || 0)}</td><td class="l">${esc(h.radare.map(i => (RN[i] || {}).name || i).join(", "))}</td></tr>`).join("")}</tbody></table></div></details>
+    <p class="klein" style="margin:8px 0 0">Datenpunkte = einzelne Zahlen in den Antworten (Kurse, Mengen, Zeitstempel …), bei Archivdateien Zeilen × Spalten. Bereits zwischengespeicherte Daten, die nur neu ausgewertet werden (z. B. jahrelange Kursreihen im Strategie-Labor), sind nicht mitgezählt – tatsächlich durchgerechnet wird also noch deutlich mehr.</p></div>`;
+}
 const groesse = b => b > 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.round(b / 1e3) + " KB";
 
 function bewerte(R) {
@@ -59,6 +90,7 @@ function zeichne(liveOk) {
   <main>
     <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Auffälligkeiten</h3><div class="cs">Fehler, überfällige Läufe und was in den Radaren gerade heraussticht</div></div></div>
       ${auff.length ? `<ul class="auff">${auff.map(([s, t]) => `<li class="${s}"><span class="badge ${s === "hoch" ? "b-verk" : s === "mittel" ? "b-warn" : "b-neutral"}">${s === "hoch" ? "wichtig" : s === "mittel" ? "beachten" : "info"}</span>${esc(t)}</li>`).join("")}</ul>` : '<div class="leer">Nichts Auffälliges – alle Radare laufen normal.</div>'}</div>
+    ${ueberblick()}
     <div class="radare">${B.map(([R, b]) => `<div class="card radar ${b.stufe}">
       <div class="ch"><div><h3 class="ct">${esc(R.name)} <span class="badge ${b.stufe === "ok" ? "b-kauf" : b.stufe === "warn" ? "b-warn" : "b-verk"}">${b.stufe === "ok" ? "OK" : b.stufe === "warn" ? "Warnung" : "Fehler"}</span>${b.laeuft ? ' <span class="badge b-neutral">läuft gerade</span>' : ""}</h3>
         <div class="cs">${esc(b.text)} · Takt ${esc(R.takt)}</div></div>${R.link ? `<a class="knopf" href="${esc(R.link)}">öffnen</a>` : ""}</div>

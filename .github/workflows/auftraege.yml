@@ -28,6 +28,9 @@ jobs:
   scan:
     if: github.event_name != 'issues' || startsWith(github.event.issue.title, '[Auftrag]')
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: auftraege
     timeout-minutes: 30
     outputs:
       geaendert: ${{ steps.speichern.outputs.geaendert }}
@@ -58,6 +61,7 @@ jobs:
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
           git add speicher/auftraege.enc docs/auftraege/index.html
+          git add speicher/zaehler 2>/dev/null || true
           git diff --cached --quiet && exit 0
           git commit -m "Auftrags-Radar $(date -u +'%F %H:%M')"
           for i in 1 2 3; do

@@ -22,6 +22,9 @@ concurrency:
 jobs:
   papier:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: meme
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +46,7 @@ jobs:
         if: always()
         run: |
           git add speicher/memecoin.enc speicher/memecoin_ergebnis.enc speicher/memecoin.hash 2>/dev/null || true
+          git add speicher/zaehler 2>/dev/null || true
           git diff --cached --quiet && exit 0
           git commit -m "Memecoin-Test $(date -u +'%F %H:%M')"
           for i in 1 2 3; do

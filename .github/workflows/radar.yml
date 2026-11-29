@@ -17,6 +17,9 @@ concurrency:
 jobs:
   lauf:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: aktien
     timeout-minutes: 240
     environment:
       name: github-pages
@@ -56,6 +59,7 @@ jobs:
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
           git add speicher/journal.enc docs/index.html speicher/labor_aktien.json 2>/dev/null || git add speicher/journal.enc docs/index.html
+          git add speicher/zaehler 2>/dev/null || true
           git diff --cached --quiet || git commit -m "Radar $(date -u +%F)"
           git pull --rebase -X theirs origin main && git push || (sleep 20 && git pull --rebase -X theirs origin main && git push)
 

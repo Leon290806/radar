@@ -17,6 +17,9 @@ concurrency:
 jobs:
   karte:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: liq
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +36,7 @@ jobs:
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
           git add speicher/liqkarte.enc speicher/liqkarte.hash 2>/dev/null || true
+          git add speicher/zaehler 2>/dev/null || true
           git diff --cached --quiet && exit 0
           git commit -m "Liquidationskarte $(date -u +'%F %H:%M')"
           for i in 1 2 3; do
