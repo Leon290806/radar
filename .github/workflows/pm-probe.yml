@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install telethon requests
+      - run: pip install telethon requests && sudo apt-get install -y -qq tesseract-ocr >/dev/null
       - run: python probe_pm.py
         env:
           TG_SESSION: ${{ secrets.TG_SESSION }}
