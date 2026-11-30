@@ -251,6 +251,11 @@ def auto_bieten(J, push):
     schon = set(K.get("gebote") or {})
     E_ = J.get("eintraege") or {}
     kand, abgelehnt = [], {}
+    gewonnen = sum(1 for e in E_.values() if e.get("feedback") == "gewonnen")
+    start = gewonnen < E.AUTO_START_BIS_GEWONNEN
+    min_budget = E.AUTO_START_MIN_BUDGET_USD if start else E.AUTO_MIN_BUDGET_USD
+    max_konk = E.AUTO_START_MAX_KONKURRENZ if start else E.AUTO_MAX_KONKURRENZ
+    A["phase"] = f"Startphase: erste Bewertungen sammeln ({gewonnen}/{E.AUTO_START_BIS_GEWONNEN} Zuschläge)" if start else "Normalbetrieb"
     for i in B_alle(J):
         e = E_.get(i) or {}
         ki, g = e.get("ki") or {}, e.get("gebot") or {}
@@ -271,13 +276,13 @@ def auto_bieten(J, push):
             grund = "Auftrag in anderer Sprache"
         elif E.AUTO_NUR_ZAHLUNG_OK and not (e.get("kunde") or {}).get("zahlung_ok"):
             grund = "Kunde ohne bestätigte Zahlung"
-        elif (e.get("budget_max_usd") or 0) < E.AUTO_MIN_BUDGET_USD:
+        elif (e.get("budget_max_usd") or 0) < min_budget:
             grund = "Budget zu klein"
         elif e.get("typ") == "hourly" or not g.get("betrag_usd") or not g.get("tage"):
             grund = "Stundenprojekt/kein Festpreis"
         elif (e.get("chance") or 0) < E.AUTO_MIN_CHANCE:
             grund = "Gewinnchance zu klein"
-        elif (e.get("gebote") or 0) > E.AUTO_MAX_KONKURRENZ:
+        elif (e.get("gebote") or 0) > max_konk:
             grund = "zu viel Konkurrenz"
         elif e.get("alter_tage") is not None and e["alter_tage"] > E.AUTO_MAX_ALTER_TAGE:
             grund = "zu alt"
@@ -288,13 +293,18 @@ def auto_bieten(J, push):
             continue
         kand.append(e)
     A["abgelehnt"] = abgelehnt
-    kand.sort(key=lambda e: (not ist_sofort(e), -e.get("rang", 0) * (1.3 if (e.get("kunde") or {}).get("land") in E.AUTO_GUTE_LAENDER else 1)))
+    kand.sort(key=lambda e: (not ist_sofort(e), (e.get("gebote") or 0) // 5 if start else 0,
+                             -e.get("rang", 0) * (1.3 if (e.get("kunde") or {}).get("land") in E.AUTO_GUTE_LAENDER else 1)))
     n = 0
     for e in kand[:erlaubt]:
         g = e["gebot"]
         kurs = E.USD_JE_EINHEIT.get(str(e.get("waehrung") or "USD").upper(), 1.0) or 1.0
         stufe = 100 if kurs < 0.05 else 1
-        betrag = round(g["betrag_usd"] / kurs / stufe) * stufe
+        usd = g["betrag_usd"]
+        if start:   # ohne Bewertungen gewinnt fast nur, wer günstig ist: unterer Budgetrand, höchstens 80 % des Durchschnittsgebots
+            ziel = [x for x in (e.get("budget_min_usd"), 0.8 * (e.get("gebot_avg_usd") or 0)) if x]
+            usd = min(usd, max(ziel)) if ziel else usd
+        betrag = round(usd / kurs / stufe) * stufe
         lo = (e.get("budget_min_usd") or 0) / kurs
         hi = (e.get("budget_max_usd") or 0) / kurs
         betrag = max(betrag, round(lo + 0.49)) if lo else betrag

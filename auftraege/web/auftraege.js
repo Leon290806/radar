@@ -209,6 +209,7 @@ function autoKarte() {
       <div><span class="mute">Heute geboten</span><div style="font-size:24px;font-weight:800">${A.heute ?? 0} <span class="mute" style="font-size:14px">Ziel ${A.ziel_tag ?? "–"}</span></div></div>
       <div><span class="mute">wächst nach</span><div style="font-size:24px;font-weight:800">${A.nachwachs_tag ? String(A.nachwachs_tag).replace(".", ",") : "–"} <span class="mute" style="font-size:14px">pro Tag</span></div></div>
     </div>
+    ${A.phase ? `<div style="margin-bottom:6px"><b>${esc(A.phase)}</b>${/Start/.test(A.phase) ? " – bis dahin kleine, schnelle Aufträge mit wenig Konkurrenz, Gebot am unteren Budgetrand." : ""}</div>` : ""}
     ${A.grund ? `<div class="mute" style="margin-bottom:8px">Gerade kein Gebot: ${esc(A.grund)}${ab.length ? " · aussortiert: " + ab.slice(0, 4).map(([g, n]) => esc(g) + " (" + n + ")").join(", ") : ""}</div>` : ""}
     ${L.length ? `<table class="tbl"><thead><tr><th class="l">Auto-Gebot</th><th>Betrag</th><th>Chance</th><th>wann</th><th>Status</th></tr></thead><tbody>${L.slice(0, 12).map(a => `<tr><td class="l">${esc(a.titel)}</td><td>${zahl(a.betrag)} ${esc(a.waehrung || "")}</td><td>${Math.round((a.chance || 0) * 100)} %</td><td>${tag(a.zeit)}</td><td>${a.ok === true ? "✅ abgegeben" : a.ok === false ? "✗ abgelehnt" : "…"}</td></tr>`).join("")}</tbody></table>` : '<p class="mute">Noch keine Auto-Gebote.</p>'}
     <details style="margin-top:8px"><summary>Regeln des Autopiloten</summary><ul class="mute" style="line-height:1.6">

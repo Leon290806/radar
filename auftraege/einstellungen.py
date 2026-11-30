@@ -197,3 +197,6 @@ AUTO_NUR_ZAHLUNG_OK = True  # nur Kunden mit bestätigter Zahlungsmethode
 AUTO_MIN_BUDGET_USD = 100   # Kleinstaufträge, um die meist Billiganbieter kämpfen, auslassen
 AUTO_GUTE_LAENDER = {"Germany", "Austria", "Switzerland", "United States", "United Kingdom", "Canada", "Australia", "Netherlands",
                      "Belgium", "Luxembourg", "Denmark", "Sweden", "Norway", "Finland", "Ireland", "France", "New Zealand", "Singapore"}
+AUTO_START_BIS_GEWONNEN = 3      # Startphase: bis zu den ersten 3 Zuschlägen (= erste Bewertungen) gezielt kleine, schnelle Aufträge
+AUTO_START_MIN_BUDGET_USD = 30
+AUTO_START_MAX_KONKURRENZ = 15
