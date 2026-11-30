@@ -104,7 +104,7 @@ def gebote_abgeben(J, push):
         if w.get("auto"):
             K = J.setdefault("konto", {})
             frei = K.get("gebote_frei")
-            push(f"{titel}\n{w['betrag']} {e.get('waehrung') or ''} · {w.get('tage')} Tage · Chance ca. {e.get('chance', 0) * 100:.0f} %"
+            push(("⚡ Sofort-Gebot (frisch, kaum Konkurrenz)\n" if ist_sofort(e) else "") + f"{titel}\n{w['betrag']} {e.get('waehrung') or ''} · {w.get('tage')} Tage · Chance ca. {e.get('chance', 0) * 100:.0f} %"
                  + (f"\nNoch frei: {max(0, frei - 1)} Gebote" if frei is not None else "")
                  + "\nEinen Zuschlag musst du selbst annehmen.", "🤖 Autopilot hat geboten")
             K["gebote_frei"] = max(0, (frei or 1) - 1)
@@ -199,6 +199,23 @@ def gebote_frei(J):
     return max(0, int(eimer)), lim, sek
 
 
+def ist_sofort(e):
+    """Priorität: ganz frisch (unter 3 Std.) und kaum Konkurrenz – wer zuerst bietet, wird zuerst gelesen."""
+    return (e.get("alter_tage") if e.get("alter_tage") is not None else 9) < 0.125 and (e.get("gebote") or 0) <= 8
+
+
+def auto_kandidaten_ohne_ki(J):
+    """Die besten noch nicht KI-geprüften Aufträge aus der Heute-Liste, Priorität zuerst."""
+    A = J.get("auto") or {}
+    versucht = {a["id"] for a in A.get("log") or []}
+    schon = set((J.get("konto") or {}).get("gebote") or {})
+    E_ = J.get("eintraege") or {}
+    out = [E_[i] for i in J.get("heute") or [] if i in E_ and i not in versucht and i not in schon and not E_[i].get("ki")
+           and not E_[i].get("skill_fehlt") and E_[i].get("typ") != "hourly" and str(E_[i].get("sprache") or "en").lower()[:2] in ("en", "de")]
+    out.sort(key=lambda e: (not ist_sofort(e), -e.get("rang", 0)))
+    return out
+
+
 def auto_bieten(J, push):
     """Autopilot: prüft zuerst das freie Kontingent, verteilt die Gebote über die Tage und bietet nur auf Aufträge,
     die alle strengen Kriterien erfüllen. Legt die Gebote in J["bieten"]; abgegeben werden sie von gebote_abgeben()."""
@@ -261,7 +278,7 @@ def auto_bieten(J, push):
             continue
         kand.append(e)
     A["abgelehnt"] = abgelehnt
-    kand.sort(key=lambda e: -e.get("rang", 0))
+    kand.sort(key=lambda e: (not ist_sofort(e), -e.get("rang", 0)))
     n = 0
     for e in kand[:erlaubt]:
         g = e["gebot"]

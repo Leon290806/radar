@@ -134,6 +134,25 @@ def seite_schreiben(J):
 def autopilot(J):
     """Radar entscheidet selbst: freie Gebote prüfen, passende Aufträge auswählen, Gebote abgeben."""
     try:
+        # 1) Fehlt bei den besten Kandidaten noch die KI-Prüfung (Machbarkeit + Bewerbungstext)? Dann jetzt nachholen.
+        if E.AUTO_BIETEN and not (J.get("auto") or {}).get("aus") and E.FREELANCER_TOKEN:
+            tag = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            at = J.setdefault("auto_ki_tag", {"datum": tag, "n": 0})
+            if at["datum"] != tag:
+                at.update({"datum": tag, "n": 0})
+            gelernt = J.get("gelernt") or {}
+            frei = min(E.AUTO_KI_PRO_LAUF, E.AUTO_KI_PRO_TAG - at["n"])
+            for e in konto.auto_kandidaten_ohne_ki(J)[:max(0, frei)]:
+                daten, fehler = KI.bewerte(e)
+                at["n"] += 1
+                if daten:
+                    e["ki"] = daten
+                    B.bewerte(e, gelernt)
+                else:
+                    print("Autopilot-KI:", fehler)
+                    if fehler == "kein API-Schlüssel" or str(fehler).startswith(("API HTTP 4", "Verbindung")):
+                        break
+            J["heute"] = B.heute_liste(J)
         n = konto.auto_bieten(J, push)
         if n:
             konto.gebote_abgeben(J, push)

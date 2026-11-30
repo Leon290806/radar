@@ -213,8 +213,8 @@ function autoKarte() {
     ${L.length ? `<table class="tbl"><thead><tr><th class="l">Auto-Gebot</th><th>Betrag</th><th>Chance</th><th>wann</th><th>Status</th></tr></thead><tbody>${L.slice(0, 12).map(a => `<tr><td class="l">${esc(a.titel)}</td><td>${zahl(a.betrag)} ${esc(a.waehrung || "")}</td><td>${Math.round((a.chance || 0) * 100)} %</td><td>${tag(a.zeit)}</td><td>${a.ok === true ? "✅ abgegeben" : a.ok === false ? "✗ abgelehnt" : "…"}</td></tr>`).join("")}</tbody></table>` : '<p class="mute">Noch keine Auto-Gebote.</p>'}
     <details style="margin-top:8px"><summary>Regeln des Autopiloten</summary><ul class="mute" style="line-height:1.6">
       <li>Freie Gebote werden aus deinen bisherigen Geboten genau nachgerechnet (freelancer.com füllt etwa alle 7 Std. eines nach, höchstens bis ${A.limit ?? 100}). ${A.reserve ?? 5} bleiben immer für dich.</li>
-      <li>Tagesziel = was nachwächst + angesparte Gebote verteilt auf 7 Tage, höchstens 12 am Tag, höchstens 2 je Lauf.</li>
-      <li>Nur Festpreis-Aufträge, frisch (unter 1,5 Tagen), höchstens 40 Konkurrenzgebote, Skill im Profil, KI-Prüfung: gut machbar (≥ 70 %), nicht heikel, dein Aufwand unter 90 Min., fertiger Bewerbungstext.</li>
+      <li>Tagesziel = was nachwächst + angesparte Gebote verteilt auf 5 Tage, höchstens 15 am Tag, höchstens 2 je Lauf (Läufe alle 15 Min.).</li><li>Priorität: Aufträge jünger als 3 Std. mit höchstens 8 Geboten werden zuerst geprüft und sofort geboten. Fehlt die KI-Prüfung, holt der Autopilot sie selbst nach (bis 4 je Lauf).</li>
+      <li>Nur Festpreis-Aufträge auf Englisch/Deutsch, frisch (unter 1,5 Tagen), Gewinnchance ab 4 %, höchstens 40 Konkurrenzgebote, Skill im Profil, KI-Prüfung: gut machbar (≥ 70 %), nicht heikel, dein Aufwand unter 90 Min., fertiger Bewerbungstext.</li>
       <li>Betrag wie im Gebotsvorschlag (unter dem Durchschnitt, solange du wenige Bewertungen hast). Bei jedem Gebot kommt eine Push-Nachricht.</li></ul></details></div>`;
 }
 
@@ -258,7 +258,7 @@ function heuteTab() {
   const mz = monatsziel();
   const andere = empf.filter(e => e.art !== "freelance" && !e.feedback).sort((x, y) => (y.rang || 0) - (x.rang || 0)).slice(0, 4);
   let vorgewaehlt = 0;
-  host.innerHTML = `
+  host.innerHTML = autoKarte() + `
   <section class="h-held">
     <div><div class="h-datum">${esc(datum)}</div>
       <h2 class="h-titel">${liste.length ? `${liste.length} ${liste.length === 1 ? "Auftrag wartet" : "Aufträge warten"} auf deine Freigabe` : "Für heute ist alles erledigt"}</h2>
@@ -366,7 +366,7 @@ function uebersicht() {
       <div style="text-align:right"><div class="lbl">Noch nötig</div><div style="font-size:22px;font-weight:750">${eur(Z.rest)}</div></div></div>
     <div style="height:10px;border-radius:5px;background:var(--chip);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(Z.anteil * 100)}%;background:var(--good)"></i></div>
     <p class="fuss" style="margin-top:10px">${Z.rest <= 0 ? "Ziel erreicht – stark!" : Z.gebote ? `Bei den aktuellen Empfehlungen brauchst du dafür rechnerisch noch etwa <b>${Z.gebote} Gebote</b> (Ø-Ertrag pro Gebot ${eur(Z.netto >= 0 ? (Z.rest / D.annahmen.netto_faktor) / Z.gebote : 0)}). Mit Bewertungen steigt die Gewinnchance und die Zahl sinkt.` : "Noch keine Empfehlungen für eine Schätzung."}</p></div>`;
-  h += autoKarte() + kontoKarte();
+  h += kontoKarte();
   h += `<div class="kpis">${kp.map(([k, v, n]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${esc(n)}</div></div>`).join("")}</div>`;
   if (!D.ki.aktiv) h += `<div class="box warn" style="margin-bottom:16px">KI-Bewertung ist aus. Hinterlege das GitHub-Secret <b>ANTHROPIC_API_KEY</b>, dann bekommst du Lösungsweg, Risiko und fertige Bewerbungstexte.</div>`;
   h += `<div class="ch"><div><h2 class="ct" style="font-size:18px">Top 5 Empfehlungen</h2><div class="cs">Mischung aus Wert und echter Chance: Unter ${pct(D.annahmen.top_volle_chance)} Gewinnchance wird der erwartete Wert anteilig abgewertet, unter ${pct(D.annahmen.top_min_chance)} oder mit mehr als ${D.annahmen.top_max_gebote} Geboten fliegt ein Auftrag raus. Bewirb dich, kopiere den Auftrag in den Claude-Chat, Claude löst ihn.</div></div></div>`;
