@@ -199,6 +199,12 @@ def gebote_frei(J):
     return max(0, int(eimer)), lim, sek
 
 
+def B_alle(J):
+    """Alle bietbaren freelancer.com-Aufträge (nicht nur die Top-Liste im Dashboard)."""
+    import bewerten as B
+    return B.heute_liste(J, alle=True)
+
+
 def ist_sofort(e):
     """Priorität: ganz frisch (unter 3 Std.) und kaum Konkurrenz – wer zuerst bietet, wird zuerst gelesen."""
     return (e.get("alter_tage") if e.get("alter_tage") is not None else 9) < 0.125 and (e.get("gebote") or 0) <= 8
@@ -210,7 +216,7 @@ def auto_kandidaten_ohne_ki(J):
     versucht = {a["id"] for a in A.get("log") or []}
     schon = set((J.get("konto") or {}).get("gebote") or {})
     E_ = J.get("eintraege") or {}
-    out = [E_[i] for i in J.get("heute") or [] if i in E_ and i not in versucht and i not in schon and not E_[i].get("ki")
+    out = [E_[i] for i in B_alle(J) if i in E_ and i not in versucht and i not in schon and not E_[i].get("ki")
            and not E_[i].get("skill_fehlt") and E_[i].get("typ") != "hourly" and str(E_[i].get("sprache") or "en").lower()[:2] in ("en", "de")]
     out.sort(key=lambda e: (not ist_sofort(e), -e.get("rang", 0)))
     return out
@@ -245,7 +251,7 @@ def auto_bieten(J, push):
     schon = set(K.get("gebote") or {})
     E_ = J.get("eintraege") or {}
     kand, abgelehnt = [], {}
-    for i in J.get("heute") or []:
+    for i in B_alle(J):
         e = E_.get(i) or {}
         ki, g = e.get("ki") or {}, e.get("gebot") or {}
         grund = None

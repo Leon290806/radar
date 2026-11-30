@@ -312,7 +312,7 @@ def empfehlbar(e):
 FERTIG_FB = ("beworben", "gewonnen", "verloren", "uninteressant", "gesperrt")
 
 
-def heute_liste(J):
+def heute_liste(J, alle=False):
     """Die Morgen-Liste: bietbare freelancer.com-Aufträge, noch nicht bedient, beste zuerst."""
     schon = set((J.get("konto") or {}).get("gebote") or {})
     skills = {x.lower() for x in ((J.get("konto") or {}).get("skills") or [])}
@@ -331,7 +331,7 @@ def heute_liste(J):
            and e["id"] not in schon and not (e.get("ki") or {}).get("verboten")]
     # KI-geprüfte (mit fertigem Text) leicht bevorzugen
     out.sort(key=lambda e: -(e.get("rang", 0) * (1.15 if (e.get("ki") or {}).get("bewerbung") else 1)))
-    return [e["id"] for e in out[:E.HEUTE_MAX]]
+    return [e["id"] for e in (out if alle else out[:E.HEUTE_MAX])]
 
 
 def gebote_im_monat(J):
