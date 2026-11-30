@@ -906,6 +906,13 @@ RENDER.funding = function (el) {
       ${zeile(bb)}${zeile(by("immer_alle"))}${zeile(by("top3"))}${zeile(pap)}${best.name !== pap.name ? zeile(best) : ""}${zeile(by("regel_14_0.1"))}</tbody></table></div>
       <p class="klein" style="margin:8px 0 0">„Top 3 mit dem höchsten Funding“ klingt schlau, ist ab 2024 aber im Minus: hohes Funding bei kleinen Coins kippt schnell und kostet bei jedem Wechsel. Nicht eingerechnet: Kursabstand zwischen Spot und Future beim Ein- und Ausstieg, Zinsen auf freies Geld.</p>
       <div id="ch-funding" style="margin-top:10px"></div></div>
+    ${(() => { const SP = R.spread; if (!SP) return ""; const by2 = n => (SP.ergebnisse || []).find(e => e.name === n) || {};
+      const zeilen = ["spread_3_0.1", "spread_7_0.1", "spread_7_0.2", "spread_7_0.3"].map(by2).filter(e => e.name);
+      const J2 = Object.keys((zeilen[0] || {}).jahre || {});
+      return `<div class="card"><div class="ch"><div><h3 class="ct">Börsen-Spread: Hyperliquid gegen Binance</h3><div class="cs">auf der Börse mit dem höheren Funding short, auf der anderen long – Kurs hebt sich auf, man kassiert die Differenz · seit Juni 2023 · Kosten ${pct(SP.kosten, 1, false)} je Wechsel · Test = ab 2025</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Regel</th>${J2.map(j => `<th>${j}</th>`).join("")}<th>ab 2025 / Jahr</th><th>Rückgang</th></tr></thead><tbody>
+      ${zeilen.map(e => `<tr><td class="l">${esc(e.text)}</td>${J2.map(j => `<td class="${kl(e.jahre[j])}">${pct(e.jahre[j], 1)}</td>`).join("")}<td class="${kl(e.test_pa)}"><b>${pct(e.test_pa, 1)}</b></td><td class="neg">${pct(e.maxdd, 1)}</td></tr>`).join("")}</tbody></table></div>
+      <p class="klein" style="margin:8px 0 0">Fazit: 2023/24 brachte das 8–13 % im Jahr fast ohne Risiko, seit 2025 nur noch 0–4 % – genau wie beim normalen Funding haben Profis die Lücke geschlossen. Wer nur auf kurze Ausschläge reagiert (1–3 Tage), verliert durch die Wechselkosten.</p></div>`; })()}
     <div class="card c6"><div class="ch"><div><h3 class="ct">Papier-Test</h3><div class="cs">Regel fest: ${esc(pap.text)} · stündlich geprüft</div></div></div>
       <div class="tw"><table class="tbl"><thead><tr><th class="l">Börse</th><th>seit</th><th>Ergebnis</th><th>pro Jahr</th><th class="l">gehalten</th></tr></thead><tbody>
       ${Object.entries(P).map(([b, p]) => `<tr><td class="l">${esc(b === "okx" ? "OKX" : "Hyperliquid")}</td><td>${esc(datum(p.start))}</td><td class="${kl(p.summe)}">${pct(p.summe, 3)}</td><td>${p.pa == null ? "ab 7 Tagen" : pct(p.pa, 1)}</td><td class="l">${(p.drin || []).length ? esc(p.drin.join(", ")) : "nichts – Funding zu niedrig"}</td></tr>`).join("")}</tbody></table></div></div>
