@@ -39,7 +39,7 @@ H = 3_600_000
 KOSTEN = 0.002          # je Trade (beide Seiten zusammen), Spot/Perp + Spread
 TEST_AB = datetime(2024, 1, 1, tzinfo=UTC)
 MUSTER_TEST_AB = datetime(2023, 1, 1, tzinfo=UTC)
-VERSION = 3
+VERSION = 4
 
 
 def jetzt_ms():
@@ -450,6 +450,104 @@ def muster():
     return erg
 
 
+# ---------------- Optionsprämie (Volatilitäts-Risikoprämie) ----------------
+
+def dvol(waehrung):
+    """Deribit-Volatilitätsindex (erwartete Schwankung der nächsten 30 Tage, % p. a.), Tageswerte seit 2021: {tag_ms: wert}."""
+    out = {}
+    ende = jetzt_ms()
+    for v in range(60):
+        d = _json("https://www.deribit.com/api/v2/public/get_volatility_index_data",
+                  {"currency": waehrung, "start_timestamp": int(datetime(2021, 1, 1, tzinfo=UTC).timestamp() * 1000), "end_timestamp": ende, "resolution": "1D"})
+        rows = ((d or {}).get("result") or {}).get("data") or []
+        if not rows:
+            break
+        for t, o, h, l, c in rows:
+            out[int(t) - int(t) % 86_400_000] = float(c)
+        weiter = ((d or {}).get("result") or {}).get("continuation")
+        if not weiter or weiter >= ende:
+            break
+        ende = int(weiter)
+        time.sleep(0.3)
+    return out
+
+
+def optionspraemie():
+    """Short-Straddle-Test: jede Woche eine Kauf- und eine Verkaufsoption am Geld verkaufen (7 Tage Laufzeit).
+    Prämie ≈ 0,8 · DVOL · √(7/365) · Kurs (Näherung für Optionen am Geld), Auszahlung = |Kurs nach 7 Tagen − Kurs heute|.
+    Kosten: Deribit-Gebühr 0,03 % des Basiswerts je Option beim Verkauf + 0,015 % bei Fälligkeit + 3 % der Prämie Spread.
+    Ergebnis in % des Basiswerts (1 Straddle je eingesetztem Kapital = ohne Hebel)."""
+    erg = {}
+    for w, sym in (("BTC", "BTCUSDT"), ("ETH", "ETHUSDT")):
+        V = dvol(w)
+        if len(V) < 200:
+            erg[w] = {"fehler": "keine DVOL-Daten"}
+            continue
+        k = archiv_stunden(sym, ab=datetime(2021, 1, 1, tzinfo=UTC))
+        tag = {}
+        for t, o, h, l, c in k:
+            if t % 86_400_000 == 23 * H:          # Tagesschluss 23–24 Uhr UTC
+                tag[t - 23 * H] = c
+        tage = sorted(t for t in V if t in tag)
+        _analysiert(len(tage) * 10)
+        # Implizit vs. danach tatsächlich: Jahresschwankung der folgenden 30 Tage
+        impl, real = [], []
+        for i, t in enumerate(tage):
+            fol = [tag.get(t + j * 86_400_000) for j in range(0, 31)]
+            if None in fol:
+                continue
+            r = np.diff(np.log(np.array(fol)))
+            impl.append(V[t] / 100)
+            real.append(float(r.std() * np.sqrt(365)))
+        # Wöchentliche Straddles, Varianten nach Einstiegsfilter
+        varianten = {"immer": lambda t: True}
+        varianten["dvol_ueber_real"] = None   # Platzhalter, unten befüllt
+        def real30(t):
+            vor = [tag.get(t - j * 86_400_000) for j in range(30, -1, -1)]
+            if None in vor:
+                return None
+            return float(np.diff(np.log(np.array(vor))).std() * np.sqrt(365))
+        res = {}
+        for name in ("immer", "dvol_ueber_real", "dvol_hoch"):
+            wochen = []
+            t = tage[0]
+            while t + 7 * 86_400_000 <= tage[-1]:
+                if t in V and t in tag and (t + 7 * 86_400_000) in tag:
+                    s0, s7, sig = tag[t], tag[t + 7 * 86_400_000], V[t] / 100
+                    rv = real30(t)
+                    ok = True
+                    if name == "dvol_ueber_real":
+                        ok = rv is not None and sig > rv * 1.1
+                    elif name == "dvol_hoch":
+                        ok = rv is not None and sig > rv * 1.25
+                    if ok:
+                        praemie = 0.8 * sig * np.sqrt(7 / 365)
+                        auszahlung = abs(s7 / s0 - 1)
+                        kosten = 2 * 0.0003 + 2 * 0.00015 * (1 if auszahlung > 0 else 0) + 0.03 * praemie
+                        wochen.append((t, praemie - auszahlung - kosten))
+                t += 7 * 86_400_000
+            if not wochen:
+                continue
+            r = np.array([x[1] for x in wochen])
+            kum = np.cumsum(r)
+            dd = float((kum - np.maximum.accumulate(np.concatenate([[0], kum]))[1:]).min())
+            jahre = {}
+            for t, x in wochen:
+                j = datetime.fromtimestamp(t / 1000, UTC).year
+                jahre[str(j)] = round(jahre.get(str(j), 0) + x, 4)
+            test = np.array([datetime.fromtimestamp(t / 1000, UTC) >= TEST_AB for t, _ in wochen])
+            n_jahre = (wochen[-1][0] - wochen[0][0]) / (365 * 86_400_000)
+            res[name] = {"wochen": len(wochen), "pa": round(float(r.sum() / max(n_jahre, 0.1)), 4), "quote": round(float((r > 0).mean()), 3),
+                         "schlechteste": round(float(r.min()), 4), "beste": round(float(r.max()), 4), "maxdd": round(dd, 4), "jahre": jahre,
+                         "test_schnitt_woche": round(float(r[test].mean()), 5) if test.any() else None,
+                         "train_schnitt_woche": round(float(r[~test].mean()), 5) if (~test).any() else None,
+                         "anteil_wochen": round(len(wochen) / max(1, (tage[-1] - tage[0]) / (7 * 86_400_000)), 3)}
+        erg[w] = {"impl_schnitt": round(float(np.mean(impl)), 4) if impl else None, "real_schnitt": round(float(np.mean(real)), 4) if real else None,
+                  "impl_ueber_real": round(float(np.mean(np.array(impl) > np.array(real))), 3) if impl else None,
+                  "von": tage[0], "varianten": res, "dvol_jetzt": V[max(V)], "real30_jetzt": real30(max(t for t in tage))}
+    return erg
+
+
 # ---------------- Papier-Test Listings ----------------
 
 def papier_listings(J, A, ts):
@@ -488,6 +586,15 @@ def papier_listings(J, A, ts):
     return meldungen
 
 
+def _sicher(fn):
+    try:
+        return fn()
+    except Exception as ex:
+        import traceback
+        traceback.print_exc()
+        return {"fehler": type(ex).__name__}
+
+
 def push(text, titel):
     if not NTFY:
         return
@@ -508,7 +615,7 @@ def main():
         ev = listing_ereignisse(A)
         Z = listing_auswerten(ev)
         print(f"Listings mit Binance-Start: {len(Z)}, mit Gate-Daten vor Start: {sum(1 for z in Z if 'ank_kauf' in z)}")
-        J["rueckblick"] = {"stand": ts, "version": VERSION, "listings": Z[-400:], "listing_stat": listing_zusammenfassung(Z), "muster": muster(),
+        J["rueckblick"] = {"stand": ts, "version": VERSION, "listings": Z[-400:], "listing_stat": listing_zusammenfassung(Z), "muster": muster(), "optionen": _sicher(optionspraemie),
                            "kosten": KOSTEN, "ankuendigungen": len(A)}
         print(f"Rückblick in {time.time() - t0:.0f} s")
     erster = "papier_listings" not in J
