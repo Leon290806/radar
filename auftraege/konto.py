@@ -244,6 +244,8 @@ def auto_bieten(J, push):
             grund = "Bewerbungstext fehlt"
         elif e.get("skill_fehlt"):
             grund = "Skill fehlt im Profil"
+        elif str(e.get("sprache") or "en").lower()[:2] not in ("en", "de"):
+            grund = "Auftrag in anderer Sprache"
         elif e.get("typ") == "hourly" or not g.get("betrag_usd") or not g.get("tage"):
             grund = "Stundenprojekt/kein Festpreis"
         elif (e.get("chance") or 0) < E.AUTO_MIN_CHANCE:
