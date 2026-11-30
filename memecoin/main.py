@@ -342,6 +342,12 @@ def waechter(J, W):
                 else:                                                     # 2 Min. lang kein Pool mehr -> wie ein Rug
                     verkaufen(J, s, pos, 1.0, 0.0, "pool gone")
             continue
+        ref = pos.get("preis") or pos["p_ein"]
+        if ref and (d["preis"] > ref * E.KERZE_MAX_SPRUNG or d["preis"] < ref / E.KERZE_MAX_SPRUNG):
+            log(f"Kurs verworfen ({pos['sym']}): {d['preis']:.6g} passt nicht zu {ref:.6g}")
+            if d.get("liq") is not None and pos["liq_ein"] and d["liq"] <= pos["liq_ein"] * 0.5:
+                verkaufen(J, s, pos, 1.0, 0.0, "LP pulled", d["liq"])   # Liquidität weg + Fantasiekurs = nichts mehr zu holen
+            continue
         pos["fehlt"] = 0
         p, liq = d["preis"], d["liq"]
         pos["preis"] = p
@@ -522,7 +528,7 @@ def seite(J, W):
         offen = [{"sym": p["sym"], "ts": p["ts"], "pct": round(((p["erloes"] + p["token"] * p["rest"] * (p.get("preis") or 0) * (1 - E.KOSTEN)) / E.TICKET) - 1, 3),
                   "stufe": p["stufe"], "rest": p["rest"]} for p in J["pos"].get(s, [])]
         fehl = [t for t in J["trades"] if t["s"] == s and t.get("datenfehler")]
-        strat[s] = {"stat": _stat(tr), "kurve": kurve, "offen": offen, "trades": sorted(tr + fehl, key=lambda t: -t["aus"])[:80], "datenfehler": len(fehl)}
+        strat[s] = {"stat": _stat(tr), "kurve": kurve, "offen": offen, "trades": sorted(tr + fehl, key=lambda t: -t["aus"])[:80], "datenfehler": len(fehl), "korrigiert": sum(1 for t in tr if t.get("korrigiert"))}
     return {"stand": jetzt_ms(), "start": J.get("start"), "zaehler": J["zaehler"], "kills": J["kills"], "gruende": dict(sorted(J["gruende"].items(), key=lambda x: -x[1])[:15]),
             "log": J["log"][:150], "strategien": strat, "schicksal": schick, "wallets": len(W), "laeufe": J.get("laeufe", [])[:20],
             "regeln": {"desk": E.DESK, "ticket": E.TICKET, "max_offen": E.MAX_OFFEN, "kosten": E.KOSTEN, "min_liq": E.MIN_LIQ, "min_alter": E.MIN_ALTER_MIN}}
@@ -542,12 +548,15 @@ def laden():
                  "zaehler": {"pools": 0, "bonding": 0, "amm": 0, "gescoutet": 0, "zu_duenn": 0}, "start": jetzt_ms()}.items():
         J.setdefault(k, v)
     for t in J["trades"]:
-        if not t.get("datenfehler") and (t.get("pct") or 0) > E.TRADE_MAX_PLAUSIBEL:
-            t["datenfehler"] = True
+        if not t.get("korrigiert") and (t.get("pct") or 0) > E.TRADE_MAX_PLAUSIBEL:
+            # Typischer Fall: Entwickler zieht die Liquidität ab, im leeren Pool entsteht ein Fantasiekurs. Verkaufen kann man dann nichts mehr.
+            t["roh"] = {"pnl": t["pnl"], "pct": t["pct"], "teile": t.get("teile")}
             tag = datetime.fromtimestamp(t["aus"] / 1000, UTC).strftime("%Y-%m-%d")
             if tag in (J["tag"].get(t["s"]) or {}):
-                J["tag"][t["s"]][tag] = round(J["tag"][t["s"]][tag] - t["pnl"], 2)
-            log(f"Trade {t['sym']} ({t['s']}) als Datenfehler markiert: {t['pct'] * 100:+.0f} % ist nicht plausibel")
+                J["tag"][t["s"]][tag] = round(J["tag"][t["s"]][tag] - t["pnl"] - E.TICKET, 2)
+            t.update({"pnl": -E.TICKET, "pct": -1.0, "korrigiert": True, "datenfehler": False,
+                      "grund": f"{t.get('grund')} – Kursfehler im leeren Pool, als Totalverlust gewertet"})
+            log(f"Trade {t['sym']} ({t['s']}) korrigiert: Fantasiekurs nach Liquiditätsabzug, als Totalverlust gewertet")
     return J
 
 
