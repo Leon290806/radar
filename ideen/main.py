@@ -586,6 +586,68 @@ def papier_listings(J, A, ts):
     return meldungen
 
 
+def deribit(pfad, **prm):
+    d = _json("https://www.deribit.com/api/v2/public/" + pfad, prm)
+    return (d or {}).get("result")
+
+
+def papier_optionen(J, ts):
+    """Papier-Test mit echten Deribit-Kursen: jeden Freitag nach 8 Uhr UTC (Verfall der Wochenoptionen) für BTC und ETH
+    je eine Kauf- und Verkaufsoption am Geld mit Verfall in 7 Tagen verkaufen – zum aktuellen Geldkurs (bid).
+    Abrechnung beim Verfall mit dem offiziellen Deribit-Lieferpreis. Ergebnis in % des Basiswerts."""
+    P = J.setdefault("papier_optionen", {"start": ts, "offen": {}, "trades": []})
+    meldungen = []
+    jetzt = datetime.fromtimestamp(ts / 1000, UTC)
+    for w in ("BTC", "ETH"):
+        o = P["offen"].get(w)
+        if o and ts > o["verfall"] + 15 * 60_000:
+            lp = deribit("get_delivery_prices", index_name=f"{w.lower()}_usd", count=10) or {}
+            tag = datetime.fromtimestamp(o["verfall"] / 1000, UTC).strftime("%Y-%m-%d")
+            preis = next((x["delivery_price"] for x in lp.get("data") or [] if x.get("date") == tag), None)
+            if preis:
+                auszahlung = abs(preis - o["strike"]) / o["index"]
+                gebuehr = 2 * 0.0003 + 2 * 0.00015
+                r = o["praemie"] - auszahlung - gebuehr
+                P["trades"].append({**o, "lieferpreis": preis, "auszahlung": round(auszahlung, 5), "r": round(r, 5), "abgerechnet": ts})
+                del P["offen"][w]
+                meldungen.append(f"{w}: Straddle verfallen bei {preis:,.0f} $ → {r * 100:+.2f} % des Basiswerts")
+        if w in P["offen"] or jetzt.weekday() != 4 or jetzt.hour < 8:
+            continue
+        index = (deribit("get_index_price", index_name=f"{w.lower()}_usd") or {}).get("index_price")
+        buch = deribit("get_book_summary_by_currency", currency=w, kind="option") or []
+        if not index or not buch:
+            continue
+        ziel = ts + 7 * 86_400_000
+        # Wochenoptionen mit Verfall in 6,5–7,5 Tagen
+        kand = {}
+        for b in buch:
+            n = b.get("instrument_name", "")
+            teile = n.split("-")
+            if len(teile) != 4:
+                continue
+            try:
+                verf = datetime.strptime(teile[1], "%d%b%y").replace(hour=8, tzinfo=UTC)
+            except ValueError:
+                continue
+            vms = int(verf.timestamp() * 1000)
+            if abs(vms - ziel) > 0.6 * 86_400_000:
+                continue
+            kand.setdefault(float(teile[2]), {})[teile[3]] = (b, vms)
+        paare = [(k, v) for k, v in kand.items() if "C" in v and "P" in v and v["C"][0].get("bid_price") and v["P"][0].get("bid_price")]
+        if not paare:
+            continue
+        strike, v = min(paare, key=lambda x: abs(x[0] - index))
+        praemie = float(v["C"][0]["bid_price"]) + float(v["P"][0]["bid_price"])     # in Einheiten des Basiswerts = Anteil
+        P["offen"][w] = {"w": w, "eroeffnet": ts, "verfall": v["C"][1], "strike": strike, "index": index, "praemie": round(praemie, 5),
+                         "iv": v["C"][0].get("mark_iv"), "call": v["C"][0]["instrument_name"], "put": v["P"][0]["instrument_name"]}
+        meldungen.append(f"{w}: Straddle {strike:,.0f} verkauft (Papier), Prämie {praemie * 100:.2f} % des Basiswerts, Verfall {datetime.fromtimestamp(v['C'][1] / 1000, UTC):%d.%m.}")
+    P["trades"] = P["trades"][-300:]
+    for w in ("BTC", "ETH"):
+        tr = [t for t in P["trades"] if t["w"] == w]
+        P.setdefault("summe", {})[w] = round(sum(t["r"] for t in tr), 5)
+    return meldungen
+
+
 def _sicher(fn):
     try:
         return fn()
@@ -618,6 +680,12 @@ def main():
         J["rueckblick"] = {"stand": ts, "version": VERSION, "listings": Z[-400:], "listing_stat": listing_zusammenfassung(Z), "muster": muster(), "optionen": _sicher(optionspraemie),
                            "kosten": KOSTEN, "ankuendigungen": len(A)}
         print(f"Rückblick in {time.time() - t0:.0f} s")
+    try:
+        mo = papier_optionen(J, ts)
+        if mo:
+            push("Options-Papier-Test: " + " | ".join(mo) + " (nur Simulation)", "Optionsprämie")
+    except Exception as ex:
+        print("Options-Papier-Test:", type(ex).__name__)
     erster = "papier_listings" not in J
     m = papier_listings(J, A, ts)
     if m and not erster:
