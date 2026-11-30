@@ -1,22 +1,22 @@
-import os, requests, json
-T = os.environ["FREELANCER_TOKEN"].strip()
-H = {"freelancer-oauth-v1": T, "User-Agent": "auftrags-radar (privat)"}
-def get(p, params=None):
-    r = requests.get("https://www.freelancer.com/api" + p, params=params, headers=H, timeout=30)
-    return r.status_code, (r.json().get("result") if r.headers.get("content-type","").startswith("application/json") else r.text[:200])
-def suche(d, pfad=""):
-    out = {}
-    if isinstance(d, dict):
-        for k, v in d.items():
-            p = f"{pfad}.{k}" if pfad else k
-            if any(w in k.lower() for w in ("bid", "quota", "membership", "limit", "credit", "package", "remaining", "balance")) and not isinstance(v, (dict, list)):
-                out[p] = v
-            out.update(suche(v, p))
-    elif isinstance(d, list):
-        for i, v in enumerate(d[:2]): out.update(suche(v, f"{pfad}[{i}]"))
-    return out
-for p, prm in [("/users/0.1/self/", {"membership_details": "true", "limited_account": "true", "status": "true"}),
-               ("/memberships/0.1/packages/", None), ("/users/0.1/self/memberships/", None),
-               ("/projects/0.1/bids/remaining/", None), ("/users/0.1/self/bid_quota/", None)]:
-    c, res = get(p, prm)
-    print("P", p, c, json.dumps(suche(res) if isinstance(res, (dict, list)) else res)[:1500])
+import os, glob, schutz, requests, time, datetime as dt
+f = [p for p in glob.glob("speicher/*.enc") if "meme" in p]
+print("F", f)
+J = schutz.journal_laden(f[0], os.environ["RADAR_PASSWORT"])
+for t in J["trades"]:
+    if (t.get("pct") or 0) > 5:
+        print("T", t["s"], t["sym"], t["mint"], dt.datetime.utcfromtimestamp(t["ein"]/1000), dt.datetime.utcfromtimestamp(t["aus"]/1000), t["pct"], t["hoch"], t["grund"], t["teile"])
+        pools = requests.get(f"https://api.geckoterminal.com/api/v2/networks/solana/tokens/{t['mint']}/pools", timeout=30).json().get("data") or []
+        for p in pools[:2]:
+            adr = p["attributes"]["address"]
+            time.sleep(2)
+            for tok in (t["mint"], None):
+                prm = {"aggregate": 1, "limit": 1000, "currency": "usd", "before_timestamp": int(t["aus"]/1000) + 7200}
+                if tok: prm["token"] = tok
+                d = requests.get(f"https://api.geckoterminal.com/api/v2/networks/solana/pools/{adr}/ohlcv/minute", params=prm, timeout=30).json()
+                L = sorted((d.get("data") or {}).get("attributes", {}).get("ohlcv_list") or [])
+                L = [c for c in L if t["ein"]/1000 - 120 <= c[0] <= t["aus"]/1000 + 3600]
+                if L:
+                    o = L[0][1]; hi = max(c[2] for c in L if c[0] <= t["aus"]/1000 + 60); lo = min(c[3] for c in L if c[0] <= t["aus"]/1000 + 60)
+                    end = [c for c in L if c[0] <= t["aus"]/1000 + 60][-1][4]
+                    print("K", adr[:10], "token" if tok else "ohne", "start", o, "hoch", hi, "tief", lo, "ende", end, "hoch/start", round(hi/o, 3), "ende/start", round(end/o, 3), "danach1h", L[-1][4])
+                time.sleep(2)
