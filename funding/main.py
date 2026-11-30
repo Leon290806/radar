@@ -51,7 +51,7 @@ FAKTOR = 2 / 3          # Anteil des Kapitals im Spot (Rest = Sicherheit für de
 SCHWELLEN = [0.0, 0.05, 0.10, 0.20, 0.30]   # Funding pro Jahr
 FENSTER = [3, 7, 14]
 REGEL = {"fenster": 7, "schwelle": 0.10}     # fest für den Papier-Test (vorab gewählt, nicht aus dem Rückblick optimiert)
-VERSION = 1
+VERSION = 2
 
 
 def jetzt_ms():
@@ -206,7 +206,8 @@ def topk_fn(M, k_top=3, fenster=7):
     return fn
 
 
-def kennzahlen(r, anteil, tag0):
+def kennzahlen(r, anteil, tag0, test_ab=None):
+    test_ab = test_ab or TEST_AB
     tage = np.array([tag0 + timedelta(days=i) for i in range(len(r))])
     kum = np.cumsum(r)
     dd = float((kum - np.maximum.accumulate(np.concatenate([[0], kum]))[1:]).min())
@@ -214,7 +215,7 @@ def kennzahlen(r, anteil, tag0):
     for i, d in enumerate(tage):
         jahre.setdefault(d.year, 0.0)
         jahre[d.year] += r[i]
-    test = np.array([d >= TEST_AB for d in tage])
+    test = np.array([d >= test_ab for d in tage])
     monate = {}
     for i, d in enumerate(tage):
         monate[(d.year, d.month)] = monate.get((d.year, d.month), 0.0) + r[i]
@@ -261,8 +262,142 @@ def rueckblick():
         v = M[-7:, j]
         if (~np.isnan(v)).sum() >= 5:
             aktuell[c] = round(float(np.nanmean(v) * 365), 4)
-    return {"stand": jetzt_ms(), "version": VERSION, "coins": namen, "ergebnisse": erg, "best_train": best_train["name"], "papier_regel": papier["name"],
+    try:
+        spread = spread_rueckblick(T)
+    except Exception as ex:
+        import traceback
+        traceback.print_exc()
+        spread = None
+    return {"spread": spread, "stand": jetzt_ms(), "version": VERSION, "coins": namen, "ergebnisse": erg, "best_train": best_train["name"], "papier_regel": papier["name"],
             "kurve": kurve, "archiv_aktuell": aktuell, "archiv_bis": int(tage[-1].timestamp() * 1000), "kosten": KOSTEN, "faktor": FAKTOR}
+
+
+# ---------- Börsen-Spread: Hyperliquid gegen Binance ----------
+HL_START = datetime(2023, 6, 1, tzinfo=UTC)
+SPREAD_SCHWELLEN = [0.05, 0.10, 0.20, 0.30]
+SPREAD_FENSTER = [1, 3, 7]
+SPREAD_KOSTEN = 0.002     # je Ein-/Ausstieg: 2 Futures-Seiten (Hyperliquid + Binance) inkl. Spread
+SPREAD_REGEL = {"fenster": 3, "schwelle": 0.10}   # fest für den Papier-Test
+
+
+def hl_archiv(coin):
+    """Stündliche Funding-Raten von Hyperliquid seit HL_START, monatsweise zwischengespeichert: {tag_index: summe}."""
+    os.makedirs(CACHE, exist_ok=True)
+    out = {}
+    t0 = int(START.timestamp() * 1000)
+    d = HL_START
+    heute = datetime.now(UTC)
+    while d < heute:
+        naechster = (d + timedelta(days=32)).replace(day=1)
+        pfad = os.path.join(CACHE, f"hl_{coin}_{d:%Y-%m}.json")
+        if os.path.exists(pfad):
+            rows = json.load(open(pfad))
+        else:
+            rows, a, ende = [], int(d.timestamp() * 1000), int(min(naechster, heute).timestamp() * 1000)
+            ok = True
+            while a < ende:
+                h = None
+                for v in range(4):
+                    try:
+                        r = S.post("https://api.hyperliquid.xyz/info", json={"type": "fundingHistory", "coin": coin, "startTime": a, "endTime": ende}, timeout=30)
+                        if r.status_code == 429:
+                            time.sleep(5 + 5 * v)
+                            continue
+                        h = r.json()
+                        break
+                    except Exception:
+                        time.sleep(3)
+                if h is None:
+                    ok = False
+                    break
+                if not h:
+                    break
+                rows += [[int(x["time"]), float(x["fundingRate"])] for x in h]
+                a = int(h[-1]["time"]) + 1
+                if len(h) < 400:
+                    break
+                time.sleep(0.4)
+            if ok and naechster <= heute:
+                json.dump(rows, open(pfad, "w"))
+        for t, rate in rows:
+            tag = (t - t0) // 86_400_000
+            out[tag] = out.get(tag, 0.0) + rate
+        d = naechster
+    return out
+
+
+def spread_rueckblick(T_binance):
+    """Spread = Funding Hyperliquid − Funding Binance je Tag. Regel: ist der Schnitt der letzten L Tage betragsmäßig über der Schwelle,
+    auf der teureren Börse short und auf der billigeren long (beides Futures, Kurs hebt sich auf); raus, wenn das Vorzeichen kippt."""
+    namen = [c for c in HL if c in T_binance]
+    hl = {}
+    for c in namen:
+        try:
+            hl[c] = hl_archiv(HL[c])
+        except Exception as ex:
+            print("HL-Archiv", c, type(ex).__name__)
+    namen = [c for c in namen if hl.get(c)]
+    if not namen:
+        return None
+    t_hl0 = (int(HL_START.timestamp() * 1000) - int(START.timestamp() * 1000)) // 86_400_000
+    n = max(max(T_binance[c]) for c in namen) + 1
+    M = np.full((n, len(namen)), np.nan)
+    for j, c in enumerate(namen):
+        for t, r in hl[c].items():
+            if t in T_binance[c] and t >= t_hl0:
+                M[t, j] = r - T_binance[c][t]
+    M = M[t_hl0:-1]
+    tag0 = START + timedelta(days=int(t_hl0))
+    k = len(namen)
+    erg, kurven = [], {}
+
+    def regel(L, schw):
+        cs = np.vstack([np.zeros(k), np.nancumsum(np.nan_to_num(M), axis=0)])
+        da = np.vstack([np.zeros(k), np.cumsum(~np.isnan(M), axis=0)])
+        seite = np.zeros(k)
+
+        def fn(t):
+            nonlocal seite
+            if t < L:
+                return np.zeros(k)
+            cnt = da[t] - da[t - L]
+            sch = np.where(cnt >= L * 0.8, (cs[t] - cs[t - L]) / np.maximum(cnt, 1) * 365, np.nan)
+            ok = ~np.isnan(M[t]) & ~np.isnan(sch)
+            neu = np.where(ok & (np.abs(sch) > schw), -np.sign(sch), 0.0)   # HL teurer (Spread > 0) -> HL short = Gewicht −1
+            bleib = (seite != 0) & ok & (np.sign(sch) == -seite)            # Vorzeichen noch gleich -> halten
+            seite = np.where(neu != 0, neu, np.where(bleib, seite, 0.0))
+            m = np.abs(seite).sum()
+            return seite / m if m else np.zeros(k)
+        return fn
+
+    def lauf(name, text, fn):
+        global FAKTOR
+        alt = FAKTOR
+        FAKTOR = 1.0              # je Seite die halbe Summe als Sicherheit bei 2x -> Ertrag aufs ganze Kapital = Spread
+        r, anteil, w = simuliere(-M, fn)    # Gewicht −1 auf HL-short verdient +Spread
+        FAKTOR = alt
+        kz = kennzahlen(r, anteil, tag0, datetime(2025, 1, 1, tzinfo=UTC))
+        kz.update({"name": name, "text": text, "wechsel": w})
+        erg.append(kz)
+        kurven[name] = r
+    global KOSTEN
+    k_alt = KOSTEN
+    KOSTEN = SPREAD_KOSTEN
+    for L in SPREAD_FENSTER:
+        for schw in SPREAD_SCHWELLEN:
+            lauf(f"spread_{L}_{schw}", f"Spread im {L}-Tage-Schnitt über {schw * 100:.0f} %/Jahr", regel(L, schw))
+    KOSTEN = k_alt
+    papier = next(e for e in erg if e["name"] == f"spread_{SPREAD_REGEL['fenster']}_{SPREAD_REGEL['schwelle']}")
+    best = max(erg, key=lambda e: e["train_pa"] if e["train_pa"] is not None else -9)
+    idx = list(range(0, M.shape[0], 7))
+    kurve = {"ts": [int((tag0 + timedelta(days=i)).timestamp() * 1000) for i in idx]}
+    for nm in {papier["name"], best["name"]}:
+        c = np.cumsum(kurven[nm])
+        kurve[nm] = [round(float(c[i]), 4) for i in idx]
+    schnitt = {c: round(float(np.nanmean(M[-30:, j]) * 365), 4) for j, c in enumerate(namen) if (~np.isnan(M[-30:, j])).sum() > 20}
+    absch = {c: round(float(np.nanmean(np.abs(M[:, j])) * 365), 4) for j, c in enumerate(namen)}
+    return {"coins": namen, "ergebnisse": erg, "papier_regel": papier["name"], "best_train": best["name"], "kurve": kurve,
+            "spread_30t": schnitt, "spread_abs_schnitt": absch, "von": int(tag0.timestamp() * 1000), "kosten": SPREAD_KOSTEN}
 
 
 # ---------- Papier-Test (live) ----------
