@@ -181,7 +181,7 @@ FREELANCER_KANDIDATEN = ["code review", "bug fix", "debug python", "unit tests",
 
 # ---- Autopilot: Radar bietet selbst auf freelancer.com (offizielle API, nur mit FREELANCER_TOKEN)
 AUTO_BIETEN = (os.environ.get("AUFTRAG_AUTO") or "an").strip().lower() not in ("aus", "0", "nein", "off", "false")
-AUTO_RESERVE = 5            # so viele Gebote bleiben immer für Leon selbst übrig
+AUTO_RESERVE = 0            # keine Reserve: jedes nachgewachsene Gebot nutzt der Autopilot (Leon kann trotzdem selbst bieten, wenn eins frei ist)
 AUTO_MAX_PRO_LAUF = 2       # höchstens so viele Auto-Gebote je Lauf (verteilt sich über den Tag)
 AUTO_MAX_TAG = 15           # harte Obergrenze pro Tag
 AUTO_ABBAU_TAGE = 5         # angesparte Gebote über so viele Tage verteilen (volle Kasse verfällt sonst)
