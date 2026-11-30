@@ -269,6 +269,10 @@ def auto_bieten(J, push):
             grund = "Skill fehlt im Profil"
         elif str(e.get("sprache") or "en").lower()[:2] not in ("en", "de"):
             grund = "Auftrag in anderer Sprache"
+        elif E.AUTO_NUR_ZAHLUNG_OK and not (e.get("kunde") or {}).get("zahlung_ok"):
+            grund = "Kunde ohne bestätigte Zahlung"
+        elif (e.get("budget_max_usd") or 0) < E.AUTO_MIN_BUDGET_USD:
+            grund = "Budget zu klein"
         elif e.get("typ") == "hourly" or not g.get("betrag_usd") or not g.get("tage"):
             grund = "Stundenprojekt/kein Festpreis"
         elif (e.get("chance") or 0) < E.AUTO_MIN_CHANCE:
@@ -284,7 +288,7 @@ def auto_bieten(J, push):
             continue
         kand.append(e)
     A["abgelehnt"] = abgelehnt
-    kand.sort(key=lambda e: (not ist_sofort(e), -e.get("rang", 0)))
+    kand.sort(key=lambda e: (not ist_sofort(e), -e.get("rang", 0) * (1.3 if (e.get("kunde") or {}).get("land") in E.AUTO_GUTE_LAENDER else 1)))
     n = 0
     for e in kand[:erlaubt]:
         g = e["gebot"]

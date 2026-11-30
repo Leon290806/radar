@@ -214,7 +214,7 @@ function autoKarte() {
     <details style="margin-top:8px"><summary>Regeln des Autopiloten</summary><ul class="mute" style="line-height:1.6">
       <li>Freie Gebote werden aus deinen bisherigen Geboten genau nachgerechnet (freelancer.com füllt etwa alle 7 Std. eines nach, höchstens bis ${A.limit ?? 100}). Meldet freelancer.com „alle Gebote verbraucht“, zählt der Radar ab da neu.</li>
       <li>Tagesziel = was nachwächst + angesparte Gebote verteilt auf 5 Tage, höchstens 15 am Tag, höchstens 2 je Lauf (Läufe alle 15 Min.).</li><li>Priorität: Aufträge jünger als 3 Std. mit höchstens 8 Geboten werden zuerst geprüft und sofort geboten. Fehlt die KI-Prüfung, holt der Autopilot sie selbst nach (bis 4 je Lauf).</li>
-      <li>Nur Festpreis-Aufträge auf Englisch/Deutsch, frisch (unter 1,5 Tagen), Gewinnchance ab 4 %, höchstens 40 Konkurrenzgebote, Skill im Profil, KI-Prüfung: gut machbar (≥ 70 %), nicht heikel, dein Aufwand unter 90 Min., fertiger Bewerbungstext.</li>
+      <li>Nur Festpreis-Aufträge auf Englisch/Deutsch, frisch (unter 1,5 Tagen), Gewinnchance ab 4 %, Kunde mit bestätigter Zahlung, Budget ab 100 $ (Kunden aus DACH, USA, UK, Nordeuropa usw. werden bevorzugt), höchstens 40 Konkurrenzgebote, Skill im Profil, KI-Prüfung: gut machbar (≥ 70 %), nicht heikel, dein Aufwand unter 90 Min., fertiger Bewerbungstext.</li>
       <li>Betrag wie im Gebotsvorschlag (unter dem Durchschnitt, solange du wenige Bewertungen hast). Bei jedem Gebot kommt eine Push-Nachricht.</li></ul></details></div>`;
 }
 
