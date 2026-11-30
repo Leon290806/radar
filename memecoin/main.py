@@ -131,8 +131,13 @@ def rugcheck(mint):
     return _get(f"https://api.rugcheck.xyz/v1/tokens/{mint}/report", art="rc")
 
 
-def ohlcv(pool, seit_ms):
-    d = _get(f"https://api.geckoterminal.com/api/v2/networks/solana/pools/{pool}/ohlcv/minute", {"aggregate": 1, "limit": 1000}, "gt")
+def ohlcv(pool, seit_ms, mint=None):
+    # token=<mint>: Kurse des Memecoins selbst. Ohne das liefert GeckoTerminal je nach Pool den Kurs der Gegenseite (z. B. SOL ≈ 150 $),
+    # was einen Memecoin für 0,0001 $ scheinbar um das Millionenfache steigen ließ.
+    prm = {"aggregate": 1, "limit": 1000, "currency": "usd"}
+    if mint:
+        prm["token"] = mint
+    d = _get(f"https://api.geckoterminal.com/api/v2/networks/solana/pools/{pool}/ohlcv/minute", prm, "gt")
     liste = (((d or {}).get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
     return sorted([[c[0] * 1000, c[1], c[2], c[3], c[4]] for c in liste if c[0] * 1000 >= seit_ms - 60_000])
 
@@ -317,9 +322,14 @@ def waechter(J, W):
         d = D.get(pos["mint"])
         # Lücke (z. B. zwischen zwei GitHub-Läufen): Minutenkerzen nachspielen
         if jetzt_ms() - pos["letzt"] > 90_000 and pos.get("pool"):
-            for t, o, h, l, c in ohlcv(pos["pool"], pos["letzt"]):
+            ref = pos.get("preis") or pos["p_ein"]
+            for t, o, h, l, c in ohlcv(pos["pool"], pos["letzt"], pos["mint"]):
                 if t <= pos["letzt"] - 60_000 or pos["rest"] <= 0 or pos not in J["pos"].get(s, []):
                     continue
+                if not ref or max(h, c) > ref * E.KERZE_MAX_SPRUNG or (c and c < ref / E.KERZE_MAX_SPRUNG):
+                    log(f"Kerze verworfen ({pos['sym']}): Kurs passt nicht zum letzten bekannten Kurs")
+                    continue
+                ref = c or ref
                 preis_regeln(J, s, pos, o, h, l, c, kerze=True)
             if pos not in J["pos"].get(s, []):
                 continue
@@ -504,14 +514,15 @@ def seite(J, W):
         schick[name] = z
     strat = {}
     for s in STRATEGIEN:
-        tr = [t for t in J["trades"] if t["s"] == s]
+        tr = [t for t in J["trades"] if t["s"] == s and not t.get("datenfehler")]
         kurve, summe = [], 0.0
         for t in sorted(tr, key=lambda t: t["aus"]):
             summe += t["pnl"]
             kurve.append([t["aus"], round(summe, 2)])
         offen = [{"sym": p["sym"], "ts": p["ts"], "pct": round(((p["erloes"] + p["token"] * p["rest"] * (p.get("preis") or 0) * (1 - E.KOSTEN)) / E.TICKET) - 1, 3),
                   "stufe": p["stufe"], "rest": p["rest"]} for p in J["pos"].get(s, [])]
-        strat[s] = {"stat": _stat(tr), "kurve": kurve, "offen": offen, "trades": sorted(tr, key=lambda t: -t["aus"])[:80]}
+        fehl = [t for t in J["trades"] if t["s"] == s and t.get("datenfehler")]
+        strat[s] = {"stat": _stat(tr), "kurve": kurve, "offen": offen, "trades": sorted(tr + fehl, key=lambda t: -t["aus"])[:80], "datenfehler": len(fehl)}
     return {"stand": jetzt_ms(), "start": J.get("start"), "zaehler": J["zaehler"], "kills": J["kills"], "gruende": dict(sorted(J["gruende"].items(), key=lambda x: -x[1])[:15]),
             "log": J["log"][:150], "strategien": strat, "schicksal": schick, "wallets": len(W), "laeufe": J.get("laeufe", [])[:20],
             "regeln": {"desk": E.DESK, "ticket": E.TICKET, "max_offen": E.MAX_OFFEN, "kosten": E.KOSTEN, "min_liq": E.MIN_LIQ, "min_alter": E.MIN_ALTER_MIN}}
@@ -530,6 +541,13 @@ def laden():
     for k, v in {"gesehen": {}, "warte": {}, "akte": {}, "pos": {}, "trades": [], "kills": {}, "gruende": {}, "log": [], "tag": {},
                  "zaehler": {"pools": 0, "bonding": 0, "amm": 0, "gescoutet": 0, "zu_duenn": 0}, "start": jetzt_ms()}.items():
         J.setdefault(k, v)
+    for t in J["trades"]:
+        if not t.get("datenfehler") and (t.get("pct") or 0) > E.TRADE_MAX_PLAUSIBEL:
+            t["datenfehler"] = True
+            tag = datetime.fromtimestamp(t["aus"] / 1000, UTC).strftime("%Y-%m-%d")
+            if tag in (J["tag"].get(t["s"]) or {}):
+                J["tag"][t["s"]][tag] = round(J["tag"][t["s"]][tag] - t["pnl"], 2)
+            log(f"Trade {t['sym']} ({t['s']}) als Datenfehler markiert: {t['pct'] * 100:+.0f} % ist nicht plausibel")
     return J
 
 
