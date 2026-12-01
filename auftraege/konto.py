@@ -84,7 +84,7 @@ def gebote_abgeben(J, push):
                                                "description": w["text"][:4000]})
         if f:
             print("Gebot-Fehler:", f)
-            if "bid" in f.lower() and ("enough" in f.lower() or "no more" in f.lower() or "limit" in f.lower()):
+            if "bid" in f.lower() and any(x in f.lower() for x in ("enough", "no more", "limit", "used all", "run out", "out of bids")):
                 f = "Keine Gebote mehr frei – freelancer.com füllt sie nach und nach auf. Später nochmal versuchen."
                 J.setdefault("konto", {})["gebote_leer_seit"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
             if w.get("auto"):
@@ -194,6 +194,11 @@ def gebote_frei(J):
     if vorher is not None:
         eimer = min(lim, eimer + (jetzt - vorher) / sek)
     leer = _zeit(K.get("gebote_leer_seit"))
+    for f in ((J.get("auto") or {}).get("fehler") or []):        # auch aus abgelehnten Auto-Geboten lernen
+        if "used all" in str(f.get("f", "")).lower() or "keine gebote mehr" in str(f.get("f", "")).lower():
+            t = _zeit(f.get("zeit"))
+            if t and (not leer or t > leer):
+                leer = t
     if leer and (not vorher or leer >= vorher - 60):      # freelancer.com hat „keine Gebote mehr“ gemeldet -> ab da neu zählen
         eimer = min(eimer, (jetzt - leer) / sek)
     return max(0, int(eimer)), lim, sek
