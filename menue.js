@@ -3,11 +3,12 @@
 window.radarMenue = function (aktiv, titel) {
   var vor = aktiv === "aktien" ? "" : "../";
   var L = [
-    ["leitstand", "Leitstand", "Alle Radare: läuft alles? Auffälligkeiten, Sicherungen", "leitstand/"],
+    ["leitstand", "Leitstand", "Alle Radare: läuft alles? Kosten, Auffälligkeiten, Sicherungen", "leitstand/"],
     ["aktien", "Aktien-Radar", "Strategie, Portfolio, Insider", ""],
-    ["auftraege", "Auftrags-Radar", "Aufträge finden und bieten", "auftraege/"],
+    ["auftraege", "Auftrags-Radar", "Aufträge, Autopilot, Bounty-Löser", "auftraege/"],
+    ["praemien", "Prämien & Preisfehler", "Neukunden-Prämien, Preisfehler-Alarm, eigener Shop-Scanner", "auftraege/#praemien"],
     ["bitcoin", "Bitcoin-Radar", "Langfrist-Bewertung: Power Law, On-Chain, Zyklus", "bitcoin/"],
-    ["smart", "Smart-Money-Radar", "Top-Trader beobachten (Papier-Test)", "smart/"],
+    ["smart", "Smart-Money-Radar", "Top-Trader, Memecoins, Stablecoins, Funding, Ideen-Prüfstand (Papier-Test)", "smart/"],
     ["labor", "Strategie-Labor", "Ideen durch 4 Prüfstufen gegen Zufall", "labor/"]
   ];
   var eintraege = function (liste) {

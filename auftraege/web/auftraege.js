@@ -556,6 +556,7 @@ function zeichneCharts() {
 }
 heuteTab(); uebersicht(); alle(); quellenTab(); lernenTab(); ergebnisseTab();
 let start = null; try { start = localStorage.getItem("auftrag_tab"); } catch (e) { }
+if (location.hash && location.hash.length > 1) start = location.hash.slice(1);
 if (start && $(`nav.tabs button[data-tab="${start}"]`)) $(`nav.tabs button[data-tab="${start}"]`).click(); else zeichneCharts();
 window.addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(zeichneCharts, 150); });
 })();
