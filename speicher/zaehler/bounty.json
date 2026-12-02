@@ -1,1 +1,1 @@
-{"tage":{"2026-12-02":{"laeufe":1,"sek":33.6,"hosts":{"api.github.com":[33,1553566,27453],"api.anthropic.com":[2,5236,262]},"analysiert":70283}},"letzter_lauf":{"ts":1796241693715,"sek":33.6,"anfragen":35,"bytes":1558802,"werte":27715,"hosts":2,"analysiert":70283}}
+{"tage":{"2026-12-02":{"laeufe":2,"sek":56.0,"hosts":{"api.github.com":[36,1766927,30727],"api.anthropic.com":[3,7188,277]},"analysiert":147899}},"letzter_lauf":{"ts":1796241809636,"sek":22.4,"anfragen":4,"bytes":215313,"werte":3289,"hosts":2,"analysiert":77616}}
