@@ -106,13 +106,17 @@ def ki(e):
     try:
         r = requests.post("https://api.anthropic.com/v1/messages", timeout=90, headers={
             "x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-            json={"model": MODELL, "max_tokens": 900, "system": SYSTEM,
+            json={"model": MODELL, "max_tokens": 2000, "system": SYSTEM,
                   "messages": [{"role": "user", "content": VORLAGE.format(titel=e["titel"], text=e["text"][:2000])}]})
         if r.status_code != 200:
             print("KI:", r.status_code, r.text[:120])
             return None
         txt = "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
-        return json.loads(re.search(r"\{.*\}", txt, re.S).group(0))
+        m = re.search(r"\{.*\}", txt, re.S)
+        if not m:
+            print("KI ohne JSON:", txt[:150].replace("\n", " "))
+            return None
+        return json.loads(m.group(0))
     except Exception as ex:
         print("KI-Fehler:", type(ex).__name__)
         return None
@@ -184,6 +188,15 @@ def main():
         wert = (k.get("praemie_eur") or e["betrag"] or 0) - (k.get("kosten_eur") or 0)
         if not erster and k.get("lohnt") and wert >= PUSH_AB:
             meldungen.append((wert, e))
+    # Nachholen: gespeicherte Angebote mit Prämie, aber ohne KI-Prüfung (z. B. nach Fehlern)
+    for e in sorted(J["angebote"].values(), key=lambda x: -x.get("ts", 0)):
+        if n_ki >= KI_PRO_LAUF:
+            break
+        if e.get("ki") or e.get("status") != "neu" or not e.get("betrag") or e["betrag"] < MIN_BETRAG or e.get("ki_versuche", 0) >= 2:
+            continue
+        e["ki"] = ki(e)
+        e["ki_versuche"] = e.get("ki_versuche", 0) + 1
+        n_ki += 1
     for wert, e in sorted(meldungen, key=lambda x: -x[0])[:3]:
         k = e["ki"]
         push(f"{k.get('anbieter') or ''}: ca. {wert:.0f} € netto · {k.get('aufwand_min', '?')} Min. Aufwand\n" + "; ".join((k.get("bedingungen") or [])[:3])
