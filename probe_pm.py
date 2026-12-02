@@ -1,13 +1,21 @@
-import sys, time
-sys.path.insert(0, "smart")
-import wetter as WX
-W = {"start": int(time.time()), "offen": {}, "trades": [], "ergebnis": 0.0, "einsatz_summe": 0.0, "n": 0, "gewonnen": 0, "schaetzungen": {},
-     "brier": {"n": 0, "modell": 0.0, "markt": 0.0}, "verlauf": [], "stationen": {}, "version": 2}
-WX.abrechnen = lambda W: None
-n = WX.scannen(W, [])
-print("N", n, sum(1 for s in W["signale"] if s.get("nowcast")))
-for x in W["signale"]:
-    if x["stadt"] in ("Shanghai", "Munich", "London", "Nyc", "Atlanta") or (x.get("nowcast") and x["signal"]):
-        g = x["signal"] or {}
-        print("S", x["stadt"], x["datum"], "now" if x.get("nowcast") else "-", "rest", x["stunden_rest"], "gem", x["beobachtet"], "med", x["ens_median"], "sig", x["sigma"], "->", g.get("seite"), g.get("titel"), g.get("vorteil"),
-              "|", " ".join(f"{z['titel']}:{z['p']:.2f}/{z['preis']}" for z in x["zeilen"] if (z["preis"] or 0) > 0.03 or z["p"] > 0.05))
+import requests, csv, math
+q = """[out:json][timeout:120];
+(nwr["office"="tax_advisor"](around:35000,48.4167,9.0333);
+ nwr["office"="accountant"](around:35000,48.4167,9.0333););
+out center tags;"""
+r = requests.post("https://overpass-api.de/api/interpreter", data={"data": q}, timeout=180, headers={"User-Agent": "LN-Automation Lead-Liste (privat)"})
+el = r.json().get("elements", [])
+def dist(a, b):
+    return 6371 * math.acos(min(1, math.sin(math.radians(a[0])) * math.sin(math.radians(b[0])) + math.cos(math.radians(a[0])) * math.cos(math.radians(b[0])) * math.cos(math.radians(a[1] - b[1]))))
+rows = []
+for e in el:
+    t = e.get("tags", {})
+    lat = e.get("lat") or (e.get("center") or {}).get("lat"); lon = e.get("lon") or (e.get("center") or {}).get("lon")
+    if not t.get("name"): continue
+    rows.append({"name": t.get("name"), "art": t.get("office"), "strasse": (t.get("addr:street", "") + " " + t.get("addr:housenumber", "")).strip(),
+                 "plz": t.get("addr:postcode", ""), "ort": t.get("addr:city", ""), "telefon": t.get("phone") or t.get("contact:phone", ""),
+                 "web": t.get("website") or t.get("contact:website", ""), "km": round(dist((48.4167, 9.0333), (lat, lon)), 1) if lat else ""})
+rows.sort(key=lambda x: x["km"] if x["km"] != "" else 99)
+with open("leads.csv", "w", newline="", encoding="utf-8") as f:
+    w = csv.DictWriter(f, fieldnames=list(rows[0].keys()), delimiter=";"); w.writeheader(); w.writerows(rows)
+print("N", len(rows), "mit Adresse", sum(1 for r in rows if r["strasse"]), "mit Web", sum(1 for r in rows if r["web"]))

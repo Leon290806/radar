@@ -7,10 +7,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: git fetch -q origin main && git checkout origin/main -- speicher schutz.py smart
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install cryptography requests
+      - run: pip install requests
       - run: python -u probe_pm.py
-        env:
-          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+      - uses: actions/upload-artifact@v4
+        with: {name: leads, path: leads.csv}
