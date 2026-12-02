@@ -8,6 +8,23 @@ const zeit = iso => iso ? new Date(iso).toLocaleString("de-DE", { day: "2-digit"
 const vor = iso => { if (!iso) return "–"; const m = (Date.now() - new Date(iso)) / 60000; return m < 1 ? "gerade eben" : m < 60 ? `vor ${Math.round(m)} Min.` : m < 48 * 60 ? `vor ${Math.round(m / 60)} Std.` : `vor ${Math.round(m / 1440)} Tagen`; };
 const tsd = x => x == null ? "–" : Number(x).toLocaleString("de-DE");
 const gross = x => x == null ? "–" : x >= 1e9 ? (x / 1e9).toFixed(1).replace(".", ",") + " Mrd." : x >= 1e6 ? (x / 1e6).toFixed(1).replace(".", ",") + " Mio." : tsd(x);
+function kostenKarte() {
+  const K = (D.zaehler || {}).kosten; if (!K) return "";
+  const eur = x => x == null ? "–" : Number(x).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  const RN = {}; D.radare.forEach(R => RN[R.id] = R.name);
+  const rad = Object.entries(K.heute.radare || {}).sort((a, b) => b[1] - a[1]);
+  return `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Was die Radare kosten</h3><div class="cs">KI-Kosten werden bei jedem Aufruf der Claude-API mitgezählt (seit ${esc(K.seit || "heute")}), feste Kosten pro Monat · 1 $ = ${String(K.kurs.toFixed(3)).replace(".", ",")} €</div></div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px">
+      <div class="kpi"><span class="klein">Heute bisher</span><div style="font-size:26px;font-weight:800">${eur(K.heute.ki_eur + K.fix_tag)}</div><span class="klein">KI ${eur(K.heute.ki_eur)} · ${K.heute.aufrufe} Aufrufe</span></div>
+      <div class="kpi"><span class="klein">Gestern</span><div style="font-size:26px;font-weight:800">${K.gestern ? eur(K.gestern.ki_eur + K.fix_tag) : "–"}</div><span class="klein">${K.gestern ? "KI " + eur(K.gestern.ki_eur) : "ab morgen"}</span></div>
+      <div class="kpi"><span class="klein">Pro Monat (hochgerechnet)</span><div style="font-size:26px;font-weight:800">${eur(K.monat_hochgerechnet)}</div><span class="klein">fest ${eur(K.fix_monat)} + KI</span></div>
+      <div class="kpi"><span class="klein">KI diesen Monat bisher</span><div style="font-size:26px;font-weight:800">${eur(K.ki_monat_bisher)}</div><span class="klein">${K.schnitt_ki_tag != null ? "Ø " + eur(K.schnitt_ki_tag) + " / Tag" : "Schnitt ab morgen"}</span></div>
+    </div>
+    <div class="tw"><table class="tbl"><thead><tr><th class="l">Posten</th><th>pro Monat</th></tr></thead><tbody>
+      ${K.fix.map(([n, b]) => `<tr><td class="l">${esc(n)}</td><td>${eur(b)}</td></tr>`).join("")}
+      <tr><td class="l">Claude-API (KI-Prüfungen, Autopilot, Bounty-Löser)</td><td>${K.schnitt_ki_tag != null ? "ca. " + eur(K.schnitt_ki_tag * 30.4) : "wird gemessen"}</td></tr></tbody></table></div>
+    ${rad.length ? `<p class="klein" style="margin:8px 0 0">KI heute nach Radar: ${rad.map(([k, v]) => esc(RN[k] || k) + " " + eur(v)).join(" · ")}</p>` : ""}</div>`;
+}
 function ueberblick() {
   const Z = D.zaehler; if (!Z) return "";
   const RN = {}; D.radare.forEach(R => RN[R.id] = R);
@@ -93,6 +110,7 @@ function zeichne(liveOk) {
     <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Auffälligkeiten</h3><div class="cs">Fehler, überfällige Läufe und was in den Radaren gerade heraussticht</div></div></div>
       ${auff.length ? `<ul class="auff">${auff.map(([s, t]) => `<li class="${s}"><span class="badge ${s === "hoch" ? "b-verk" : s === "mittel" ? "b-warn" : "b-neutral"}">${s === "hoch" ? "wichtig" : s === "mittel" ? "beachten" : "info"}</span>${esc(t)}</li>`).join("")}</ul>` : '<div class="leer">Nichts Auffälliges – alle Radare laufen normal.</div>'}</div>
     ${ueberblick()}
+    ${kostenKarte()}
     <div class="radare">${B.map(([R, b]) => `<div class="card radar ${b.stufe}">
       <div class="ch"><div><h3 class="ct">${esc(R.name)} <span class="badge ${b.stufe === "ok" ? "b-kauf" : b.stufe === "warn" ? "b-warn" : "b-verk"}">${b.stufe === "ok" ? "OK" : b.stufe === "warn" ? "Warnung" : "Fehler"}</span>${b.laeuft ? ' <span class="badge b-neutral">läuft gerade</span>' : ""}</h3>
         <div class="cs">${esc(b.text)} · Takt ${esc(R.takt)}</div></div>${R.link ? `<a class="knopf" href="${esc(R.link)}">öffnen</a>` : ""}</div>

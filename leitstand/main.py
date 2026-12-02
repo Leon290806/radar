@@ -70,6 +70,66 @@ VIERTELSTUNDE = [
 ]
 
 
+# Preise Claude-API in USD je Million Token (Eingabe, Ausgabe, Cache schreiben 5 Min., Cache lesen) – Stand Dez. 2026,
+# Quelle: platform.claude.com/docs/en/about-claude/pricing
+KI_PREISE = {"sonnet-5-5": (2, 10, 2.5, 0.10), "opus-5-5": (4, 20, 5, 0.20), "haiku-5-5": (0.10, 0.50, 0.125, 0.01),
+             "fable-5-2": (8, 40, 10, 0.20), "sonnet-5": (2, 10, 2.5, 0.20), "opus-5": (5, 25, 6.25, 0.50), "sonnet-4": (3, 15, 3.75, 0.30),
+             "haiku-4": (1, 5, 1.25, 0.10)}
+# Feste Kosten pro Monat (EUR). freelancer.com Plus: 9,95 $ monatlich laut freelancer.com – bei Abweichung hier anpassen.
+FIXKOSTEN = [["freelancer.com Plus-Mitgliedschaft", 9.95, "USD"], ["GitHub Actions (öffentliches Repo)", 0.0, "EUR"],
+             ["Daten-Schnittstellen (Binance, Hyperliquid, Open-Meteo, …)", 0.0, "EUR"], ["Push-Nachrichten (ntfy.sh)", 0.0, "EUR"]]
+
+
+def _preis(modell):
+    m = (modell or "").lower()
+    for k, v in KI_PREISE.items():
+        if k in m:
+            return v
+    return KI_PREISE["sonnet-5-5"]
+
+
+def usd_eur():
+    try:
+        r = requests.get("https://api.frankfurter.app/latest", params={"from": "USD", "to": "EUR"}, timeout=15)
+        return float(r.json()["rates"]["EUR"])
+    except Exception:
+        return 0.9
+
+
+def kosten_daten(ordner, kurs):
+    """KI-Kosten je Tag und Radar aus den Zählerdateien (gezählt seit Einbau), dazu feste Monatskosten."""
+    tage = {}
+    for f in sorted(os.listdir(ordner)) if os.path.isdir(ordner) else []:
+        if not f.endswith(".json"):
+            continue
+        try:
+            Z = json.load(open(os.path.join(ordner, f), encoding="utf-8"))
+        except Exception:
+            continue
+        for t, T in (Z.get("tage") or {}).items():
+            for m, (n, i, o, cw, cr) in (T.get("ki") or {}).items():
+                p = _preis(m)
+                usd = (i * p[0] + o * p[1] + cw * p[2] + cr * p[3]) / 1e6
+                x = tage.setdefault(t, {"usd": 0.0, "aufrufe": 0, "radare": {}})
+                x["usd"] += usd
+                x["aufrufe"] += n
+                x["radare"][f[:-5]] = x["radare"].get(f[:-5], 0.0) + usd
+    fix_monat = sum(b * (kurs if w == "USD" else 1) for _, b, w in FIXKOSTEN)
+    heute = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    fertig = sorted(t for t in tage if t < heute)[-7:]
+    schnitt_ki = sum(tage[t]["usd"] for t in fertig) / len(fertig) * kurs if fertig else None
+    monat = heute[:7]
+    ki_monat = sum(x["usd"] for t, x in tage.items() if t.startswith(monat)) * kurs
+    return {"kurs": kurs, "heute": {"ki_eur": round(tage.get(heute, {}).get("usd", 0) * kurs, 3), "aufrufe": tage.get(heute, {}).get("aufrufe", 0),
+                                    "radare": {k: round(v * kurs, 3) for k, v in tage.get(heute, {}).get("radare", {}).items()}},
+            "gestern": ({"tag": fertig[-1], "ki_eur": round(tage[fertig[-1]]["usd"] * kurs, 3), "aufrufe": tage[fertig[-1]]["aufrufe"]} if fertig else None),
+            "schnitt_ki_tag": round(schnitt_ki, 3) if schnitt_ki is not None else None,
+            "fix_monat": round(fix_monat, 2), "fix_tag": round(fix_monat / 30.4, 3), "fix": [[n, round(b * (kurs if w == "USD" else 1), 2)] for n, b, w in FIXKOSTEN],
+            "ki_monat_bisher": round(ki_monat, 2),
+            "monat_hochgerechnet": round(fix_monat + (schnitt_ki if schnitt_ki is not None else tage.get(heute, {}).get("usd", 0) * kurs) * 30.4, 2),
+            "seit": min(tage) if tage else None}
+
+
 def zaehler_daten():
     ordner = os.path.join(WURZEL, "speicher", "zaehler")
     heute = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -109,7 +169,12 @@ def zaehler_daten():
                     "letzter_lauf": Z.get("letzter_lauf"), "seit": min(tage) if tage else None}
     H = sorted(({"host": h, **{k: v for k, v in x.items() if k != "radare"}, "radare": sorted(x["radare"])} for h, x in hosts_ges.items()),
                key=lambda x: -x["anfragen"])
-    return {"radare": out, "hosts": H, "heute": heute, "hosts_heute": len(heute_hosts)}
+    try:
+        kosten = kosten_daten(ordner, usd_eur())
+    except Exception as ex:
+        print("Kosten nicht berechenbar:", type(ex).__name__)
+        kosten = None
+    return {"radare": out, "hosts": H, "heute": heute, "hosts_heute": len(heute_hosts), "kosten": kosten}
 
 
 def _zahl(x):
@@ -161,6 +226,9 @@ def tages_push(ZD, radare):
     if not thema or not ZD or berlin.hour < 20 or P.get("tag") == tag:
         return
     text = f"Heute bis {berlin:%H:%M} Uhr: " + tages_text(ZD, radare, ZD["heute"])
+    K = ZD.get("kosten") or {}
+    if K:
+        text += f" Kosten heute: {K['heute']['ki_eur'] + K['fix_tag']:.2f} € (KI {K['heute']['ki_eur']:.2f} €), Monat hochgerechnet ca. {K['monat_hochgerechnet']:.0f} €."
     try:
         requests.post(f"https://ntfy.sh/{thema}", data=text.encode("utf-8"), timeout=20,
                       headers={"Title": "Radare heute".encode("utf-8"), "Click": BASIS_URL + "leitstand/", "Tags": "satellite"})

@@ -24,6 +24,7 @@ _LOCK = threading.Lock()
 _H = {}           # host -> [anfragen, bytes, werte]
 _START = time.time()
 _ANALYSIERT = [0]
+_KI = {}          # modell -> [aufrufe, input, output, cache_schreiben, cache_lesen]
 _AKTIV = False
 
 
@@ -65,7 +66,7 @@ def analysiert(n):
 
 
 def _speichern():
-    if not NAME or not (_H or _ANALYSIERT[0]):
+    if not NAME or not (_H or _ANALYSIERT[0] or _KI):
         return
     try:
         os.makedirs(os.path.dirname(DATEI), exist_ok=True)
@@ -77,6 +78,10 @@ def _speichern():
         T = Z.setdefault("tage", {}).setdefault(tag, {"laeufe": 0, "sek": 0, "hosts": {}})
         T["laeufe"] += 1
         T["analysiert"] = T.get("analysiert", 0) + _ANALYSIERT[0]
+        for m, v in _KI.items():
+            x = T.setdefault("ki", {}).setdefault(m, [0, 0, 0, 0, 0])
+            for i in range(5):
+                x[i] += v[i]
         T["sek"] = round(T["sek"] + time.time() - _START, 1)
         for host, (a, b, w) in _H.items():
             x = T["hosts"].setdefault(host, [0, 0, 0])
@@ -114,6 +119,19 @@ def start():
             else:
                 inhalt = r.content or b""
                 zaehle(host, 1, len(inhalt), _werte(request.url, inhalt, r.headers.get("Content-Type", "").lower()))
+                if host == "api.anthropic.com" and r.ok:
+                    try:
+                        d = json.loads(inhalt)
+                        u = d.get("usage") or {}
+                        with _LOCK:
+                            k = _KI.setdefault(d.get("model") or "?", [0, 0, 0, 0, 0])
+                            k[0] += 1
+                            k[1] += int(u.get("input_tokens") or 0)
+                            k[2] += int(u.get("output_tokens") or 0)
+                            k[3] += int(u.get("cache_creation_input_tokens") or 0)
+                            k[4] += int(u.get("cache_read_input_tokens") or 0)
+                    except Exception:
+                        pass
         except Exception:
             pass
         return r
