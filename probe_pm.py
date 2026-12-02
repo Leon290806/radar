@@ -1,10 +1,7 @@
-import requests, re
-S = requests.Session(); S.headers["User-Agent"] = "Mozilla/5.0 (Praemien-Radar, privat)"
-r = S.get("https://www.mydealz.de/robots.txt", timeout=30); print("R", r.status_code, [l for l in r.text.splitlines() if "rss" in l.lower() or l.startswith("Disallow: /")][:15])
-for u in ["https://www.mydealz.de/rss/alle", "https://www.mydealz.de/rss/gruppe/bank-finanzen", "https://www.mydealz.de/rss/gruppe/konto", "https://www.mydealz.de/rss/gruppe/girokonto", "https://www.mydealz.de/rss/hot"]:
-    try:
-        r = S.get(u, timeout=30)
-        titel = re.findall(r"<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>", r.text)[1:6]
-        print("U", u, r.status_code, len(r.text), titel)
-    except Exception as e:
-        print("U", u, "ERR", type(e).__name__)
+import os, schutz
+J = schutz.journal_laden("speicher/praemien.enc", os.environ["RADAR_PASSWORT"])
+A = [a for a in J["angebote"].values() if a.get("ki")]
+print("N", len(J["angebote"]), "mit KI", len(A), "lohnt", sum(1 for a in A if a["ki"].get("lohnt")))
+for a in sorted(A, key=lambda a: -((a["ki"].get("praemie_eur") or 0) - (a["ki"].get("kosten_eur") or 0))):
+    k = a["ki"]
+    print("A", k.get("lohnt"), k.get("anbieter"), k.get("art"), k.get("praemie_eur"), k.get("kosten_eur"), k.get("aufwand_min"), k.get("u30_oder_student"), "|", (k.get("warnung") or "")[:90])
