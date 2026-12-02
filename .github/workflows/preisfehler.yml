@@ -1,0 +1,52 @@
+name: Preisfehler-Alarm
+
+# Läuft rund um die Uhr in 6-Stunden-Schichten und prüft jede Minute die öffentlichen mydealz-Feeds auf Preisfehler.
+# Meldet per Push, bestellt nie selbst.
+on:
+  schedule:
+    - cron: "1 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      sekunden:
+        description: "Laufzeit in Sekunden (leer = 5 Std. 50 Min.)"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preisfehler
+  cancel-in-progress: false
+
+jobs:
+  wachen:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: preisfehler
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42"
+      - name: Feeds beobachten
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
+          AUFTRAG_MODELL: ${{ vars.AUFTRAG_MODELL }}
+          PF_LAUFZEIT_S: ${{ github.event.inputs.sekunden }}
+        run: python -u praemien/preisfehler.py
+      - name: Ergebnis speichern
+        if: always()
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher/preisfehler.enc speicher/preisfehler.hash 2>/dev/null || true
+          git add speicher/zaehler 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Preisfehler $(date -u +'%Y-%m-%d %H:%M')"
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs -q && git push -q && exit 0; sleep $((i*7)); done
+          exit 1

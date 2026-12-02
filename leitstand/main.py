@@ -39,6 +39,7 @@ RADARE = [
     {"id": "meme", "name": "Memecoin-Test", "wf": "memecoin.yml", "link": "smart/#meme", "max_h": 8, "journal": "memecoin_ergebnis.enc", "takt": "durchgehend (Läufe à 6 Std.)"},
     {"id": "liq", "name": "Liquidationskarte", "wf": "liqkarte.yml", "link": "smart/#liq", "max_h": 3, "journal": "liqkarte.enc", "takt": "stündlich"},
     {"id": "stable", "name": "Stablecoins", "wf": "stable.yml", "link": "smart/#stable", "max_h": 3, "journal": "stable.enc", "takt": "stündlich"},
+    {"id": "preisfehler", "name": "Preisfehler-Alarm", "wf": "preisfehler.yml", "link": "auftraege/", "max_h": 7, "journal": "preisfehler.enc", "takt": "durchgehend, jede Minute"},
     {"id": "praemien", "name": "Prämien-Radar", "wf": "praemien.yml", "link": "auftraege/", "max_h": 3, "journal": "praemien.enc", "takt": "stündlich (6–23 Uhr)"},
     {"id": "bounty", "name": "Bounty-Löser", "wf": "bounty-loeser.yml", "link": "auftraege/", "max_h": 14, "journal": "loeser.enc", "takt": "2× täglich"},
     {"id": "ideen", "name": "Ideen-Prüfstand", "wf": "ideen.yml", "link": "smart/#ideen", "max_h": 3, "journal": "ideen.enc", "takt": "stündlich"},
@@ -59,6 +60,7 @@ BESCHREIBUNG = {
     "meme": "Neue Memecoin-Pools, Sicherheitschecks, 4 Papier-Depots mit Kursprüfung alle 15 Sekunden",
     "liq": "Positionen der 1.200 größten Hyperliquid-Konten → Liquidationskarte, OKX-Liquidationen",
     "stable": "Stablecoin-Kurse gegen ihren Sollwert, Papier-Tests mit Kauf-Orders",
+    "preisfehler": "mydealz-Preisfehler jede Minute prüfen und sofort melden",
     "praemien": "Neukunden-Prämien von Banken, Brokern und Kreditkarten finden, Bedingungen von Claude zusammengefasst",
     "bounty": "Für die besten Programmier-Prämien Lösungsvorschläge erarbeiten (Projekte nur lesen)",
     "ideen": "Binance-Listing-Ankündigungen, Rückblick Listings und Uhrzeit-Muster",
@@ -450,6 +452,11 @@ def praemien(J):
     return [["lohnende Angebote", str(len(lohn))], ["erhalten", f"{erh:.0f} €"]], [], J.get("stand")
 
 
+def preisfehler(J):
+    M = J.get("meldungen") or []
+    return [["Meldungen gesamt", str(len(M))]], [], J.get("stand")
+
+
 def sicherung():
     try:
         rel = gh("releases/tags/datensicherung")
@@ -461,7 +468,7 @@ def sicherung():
     return z, [], None, liste[:60]
 
 
-AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme, "liq": liq, "stable": stable, "funding": funding, "ideen": ideen, "bounty": bounty, "praemien": praemien}
+AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme, "liq": liq, "stable": stable, "funding": funding, "ideen": ideen, "bounty": bounty, "praemien": praemien, "preisfehler": preisfehler}
 
 
 def main():

@@ -58,7 +58,15 @@ def praemien_daten():
         liste.append({"id": x["id"], "titel": x["titel"], "link": x["link"], "ts": x["ts"], "betrag": x.get("betrag"), "status": x.get("status"),
                       "erhalten_eur": x.get("erhalten_eur"), "ki": k, "gruppe": x.get("gruppe")})
     liste.sort(key=lambda x: -x["ts"])
-    return {"liste": liste[:120], "stand": P.get("stand"), "start": P.get("start")}
+    pf = []
+    pfad2 = os.path.join(E.REPO_WURZEL, "speicher", "preisfehler.enc")
+    if os.path.exists(pfad2):
+        try:
+            Q = schutz.journal_laden(pfad2, E.PASSWORT)
+            pf = [{"titel": m["titel"], "link": m["link"], "ts": m.get("gemeldet") or m["ts"], "ki": m.get("ki") or {}} for m in (Q.get("meldungen") or [])[:25]]
+        except Exception:
+            pf = []
+    return {"liste": liste[:120], "stand": P.get("stand"), "start": P.get("start"), "preisfehler": pf}
 
 
 def daten(J):
