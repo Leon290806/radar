@@ -121,10 +121,16 @@ def beobachtet(icaos):
 
 
 def ensemble(lat, lon):
-    r = _S.get(ENSEMBLE, params={"latitude": lat, "longitude": lon, "daily": "temperature_2m_max,temperature_2m_min",
-                                 "models": "ecmwf_ifs025,gfs025", "forecast_days": 3, "past_days": 7, "timezone": "auto"}, timeout=60)
+    r = _S.get(ENSEMBLE, params={"latitude": lat, "longitude": lon, "daily": "temperature_2m_max,temperature_2m_min", "hourly": "temperature_2m",
+                                 "models": "ecmwf_ifs025,gfs025", "forecast_days": 3, "past_days": 7, "timezone": "GMT"}, timeout=60)
     r.raise_for_status()
     j = r.json()
+    r2 = _S.get(ENSEMBLE, params={"latitude": lat, "longitude": lon, "daily": "temperature_2m_max,temperature_2m_min",
+                                  "models": "ecmwf_ifs025,gfs025", "forecast_days": 3, "past_days": 7, "timezone": "auto"}, timeout=60)
+    r2.raise_for_status()
+    j2 = r2.json()
+    offset = int(j2.get("utc_offset_seconds") or 0)
+    j["daily"] = j2["daily"]
     d = j["daily"]
     tage = d["time"]
     werte = {"max": {t: [] for t in tage}, "min": {t: [] for t in tage}}
@@ -135,7 +141,36 @@ def ensemble(lat, lon):
         for t, x in zip(tage, v):    # Kontroll-Lauf + alle Ensemble-Mitglieder beider Modelle
             if x is not None:
                 werte[art][t].append(float(x))
-    return werte, int(j.get("utc_offset_seconds") or 0)
+    # Stundenwerte je Mitglied (UTC) – für den laufenden Tag: nur die noch kommenden Stunden zählen
+    h = j.get("hourly") or {}
+    zeiten = [int(datetime.fromisoformat(t).replace(tzinfo=timezone.utc).timestamp()) for t in h.get("time", [])]
+    werte["stunden"] = {k: list(zip(zeiten, v)) for k, v in h.items() if k.startswith("temperature_2m")}
+    return werte, offset
+
+
+def heute_rest(stunden, obs_heute, jetzt, tag_ende, art):
+    """Laufender Tag: Jedes Ensemble-Mitglied wird an die zuletzt gemessene Temperatur angeglichen (Abweichung klingt über
+    6 Std. ab); Tageswert = gemessenes Maximum/Minimum bisher kombiniert mit dem Maximum/Minimum der restlichen Stunden.
+    So zählen Stunden, die schon vorbei sind, nur noch über die echte Messung – nicht mehr über die Vorhersage."""
+    if not stunden or not obs_heute:
+        return None
+    t_obs, temp_obs = max(obs_heute)
+    bisher = max(t for _, t in obs_heute) if art == "max" else min(t for _, t in obs_heute)
+    out = []
+    for serie in stunden.values():
+        punkte = [(t, v) for t, v in serie if v is not None]
+        if not punkte:
+            continue
+        t_nah, v_nah = min(punkte, key=lambda x: abs(x[0] - t_obs))
+        if abs(t_nah - t_obs) > 3 * 3600:
+            continue
+        delta = temp_obs - v_nah
+        rest = [v + delta * math.exp(-(t - t_obs) / (6 * 3600)) for t, v in punkte if jetzt < t < tag_ende]
+        if art == "max":
+            out.append(max([bisher] + rest))
+        else:
+            out.append(min([bisher] + rest))
+    return out if len(out) >= 20 else None
 
 
 def stations_abweichung(werte, offset, beob, art, heute_lokal):
@@ -210,12 +245,19 @@ def scannen(W, protokoll):
         tag0 = datetime.fromisoformat(info["datum"]).replace(tzinfo=timezone.utc).timestamp() - offset
         heute_obs = [t for ts, t in obs.get(info["icao"], []) if tag0 <= ts < tag0 + 86400]
         stunden_rest = (tag0 + 86400 - jetzt) / 3600
-        if heute_obs:
-            if info["art"] == "highest":
-                members = [max(v, max(heute_obs)) for v in members]
-            else:
-                members = [min(v, min(heute_obs)) for v in members]
-        sigma = max(E.WX_SIGMA_HEUTE if stunden_rest < 24 else E.WX_SIGMA_MORGEN, streu or 0)
+        heute_obs_ts = [(ts, t) for ts, t in obs.get(info["icao"], []) if tag0 <= ts < tag0 + 86400]
+        nowcast = heute_rest(werte.get("stunden"), heute_obs_ts, jetzt, tag0 + 86400, art) if heute_obs_ts else None
+        if nowcast:
+            members = nowcast
+            # Restunsicherheit: Messung auf ganze Grad + wie viel Tag noch übrig ist
+            sigma = max(0.35, min(E.WX_SIGMA_HEUTE, 0.35 + 0.05 * stunden_rest))
+        else:
+            if heute_obs:
+                if info["art"] == "highest":
+                    members = [max(v, max(heute_obs)) for v in members]
+                else:
+                    members = [min(v, min(heute_obs)) for v in members]
+            sigma = max(E.WX_SIGMA_HEUTE if stunden_rest < 24 else E.WX_SIGMA_MORGEN, streu or 0)
         maerkte = [m for m in e.get("markets", []) if not m.get("closed")]
         sp = [spanne(m.get("groupItemTitle")) for m in maerkte]
         if not maerkte or any(s is None for s in sp):
@@ -242,14 +284,14 @@ def scannen(W, protokoll):
         ev = {"slug": e["slug"], "stadt": info["stadt"], "art": info["art"], "datum": info["datum"], "icao": info["icao"],
               "station": st.get("name"), "beobachtet": (max(heute_obs) if info["art"] == "highest" else min(heute_obs)) if heute_obs else None,
               "ens_median": round(sorted(members)[len(members) // 2], 1), "stunden_rest": round(stunden_rest, 1), "zeilen": zeilen,
-              "korrektur": round(korr, 1), "sigma": round(sigma, 2),
+              "korrektur": round(korr, 1), "sigma": round(sigma, 2), "nowcast": bool(nowcast),
               "signal": {"seite": best[0], "titel": best[1]["titel"], "vorteil": round(best[2], 3), "preis": best[3], "p": best[1]["p"]} if best else None,
               "ende": e.get("endDate")}
         signale.append(ev)
         if best:
             kandidaten.append((best, e, info))
         # für die Treffsicherheits-Messung: letzte Schätzung je Spanne vor Marktende merken
-        W["schaetzungen"][e["slug"]] = {"zeit": int(jetzt), "zeilen": [{"id": z["id"], "p": z["p"], "preis": z["preis"]} for z in zeilen]}
+        W["schaetzungen"][e["slug"]] = {"zeit": int(jetzt), "modell": 3, "zeilen": [{"id": z["id"], "p": z["p"], "preis": z["preis"]} for z in zeilen]}
     # Papier-Käufe: je Scan nur die stärksten Signale, jede Markt-Spanne nur einmal
     neu = 0
     for best, e, info in sorted(kandidaten, key=lambda k: -k[0][2]):
@@ -305,6 +347,11 @@ def abrechnen(W):
                     W["brier"]["n"] += 1
                     W["brier"]["modell"] += (z["p"] - o) ** 2
                     W["brier"]["markt"] += (z["preis"] - o) ** 2
+                    if sch.get("modell") == 3:      # neues Modell (Angleichen an die laufende Messung) getrennt zählen
+                        B3 = W.setdefault("brier_neu", {"n": 0, "modell": 0.0, "markt": 0.0, "seit": int(time.time())})
+                        B3["n"] += 1
+                        B3["modell"] += (z["p"] - o) ** 2
+                        B3["markt"] += (z["preis"] - o) ** 2
         for key in [k for k, t in W["offen"].items() if t["slug"] == slug]:
             t = W["offen"].pop(key)
             o = ergebnis.get(t["market_id"])

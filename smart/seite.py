@@ -34,6 +34,8 @@ def wx_daten(S):
     return {"start": W.get("start"), "letzter_scan": W.get("letzter_scan"), "fehler": W.get("fehler"), "ergebnis": round(W.get("ergebnis", 0), 2),
             "einsatz_summe": W.get("einsatz_summe", 0), "n": W.get("n", 0), "gewonnen": W.get("gewonnen", 0), "kapital": E.WX_KAPITAL,
             "brier": {"n": b.get("n", 0), "modell": b["modell"] / b["n"] if b.get("n") else None, "markt": b["markt"] / b["n"] if b.get("n") else None},
+            "brier_neu": (lambda b3: {"n": b3.get("n", 0), "seit": b3.get("seit"), "modell": b3["modell"] / b3["n"] if b3.get("n") else None,
+                                      "markt": b3["markt"] / b3["n"] if b3.get("n") else None})(W.get("brier_neu") or {}),
             "offen": sorted(W.get("offen", {}).values(), key=lambda t: -t["zeit"]), "trades": sorted(W.get("trades", []), key=lambda t: -t["aufgeloest"])[:150],
             "signale": (W.get("signale") or [])[:80], "verlauf": W.get("verlauf", []),
             "regeln": {"vorteil": E.WX_MIN_VORTEIL, "einsatz": E.WX_EINSATZ, "liq": E.WX_MIN_LIQ, "sigma_heute": E.WX_SIGMA_HEUTE,
