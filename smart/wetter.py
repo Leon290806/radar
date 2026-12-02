@@ -309,6 +309,11 @@ def scannen(W, protokoll):
         if best:
             kandidaten.append((best, e, info))
         # für die Treffsicherheits-Messung: letzte Schätzung je Spanne vor Marktende merken
+        # erste Schätzung je Vorlauf-Fenster merken: so sieht man, ob das Modell früh (wenn der Markt noch dünn ist) besser liegt
+        fenster = "> 36 Std." if stunden_rest > 36 else ("12–36 Std." if stunden_rest > 12 else "< 12 Std.")
+        SH = W.setdefault("schaetzungen_h", {}).setdefault(e["slug"], {})
+        if fenster not in SH:
+            SH[fenster] = [{"id": z["id"], "p": z["p"], "preis": z["preis"]} for z in zeilen]
         W["schaetzungen"][e["slug"]] = {"zeit": int(jetzt), "modell": 3, "zeilen": [{"id": z["id"], "p": z["p"], "preis": z["preis"]} for z in zeilen]}
     # Papier-Käufe: je Scan nur die stärksten Signale, jede Markt-Spanne nur einmal
     neu = 0
@@ -331,7 +336,7 @@ def scannen(W, protokoll):
 
 def abrechnen(W):
     """Aufgelöste Märkte: Papier-Trades abrechnen und Modell gegen Markt bewerten."""
-    slugs = sorted({t["slug"] for t in W["offen"].values()} | set(W["schaetzungen"]))
+    slugs = sorted({t["slug"] for t in W["offen"].values()} | set(W["schaetzungen"]) | set(W.get("schaetzungen_h") or {}))
     heute = datetime.now(timezone.utc).date()
     for slug in slugs:
         datum = re.search(r"-on-([a-z]+-\d+-\d{4})$", slug)
@@ -356,7 +361,21 @@ def abrechnen(W):
         if not ergebnis:
             if d and (heute - d).days > 3:
                 W["schaetzungen"].pop(slug, None)
+                (W.get("schaetzungen_h") or {}).pop(slug, None)
             continue
+        for fenster, zl in ((W.get("schaetzungen_h") or {}).pop(slug, None) or {}).items():
+            BH = W.setdefault("brier_h", {}).setdefault(fenster, {"n": 0, "modell": 0.0, "markt": 0.0, "modell_besser": 0, "maerkte": 0})
+            sm = sk = 0.0
+            for z in zl:
+                if z["id"] in ergebnis and z["preis"] is not None:
+                    o = ergebnis[z["id"]]
+                    BH["n"] += 1
+                    BH["modell"] += (z["p"] - o) ** 2
+                    BH["markt"] += (z["preis"] - o) ** 2
+                    sm += (z["p"] - o) ** 2
+                    sk += (z["preis"] - o) ** 2
+            BH["maerkte"] += 1
+            BH["modell_besser"] += 1 if sm < sk else 0
         sch = W["schaetzungen"].pop(slug, None)
         if sch:
             for z in sch["zeilen"]:
