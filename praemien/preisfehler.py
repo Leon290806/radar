@@ -110,13 +110,14 @@ def shops_pruefen(J):
         try:
             r = S.get(f"https://{d}/products.json", params={"limit": 1}, timeout=20)
             basis = re.match(r"https?://[^/]+(?:/[a-z]{2}(?:-[a-z]{2})?)?(?=/products\.json)", r.url)
-            if r.ok and "json" in r.headers.get("content-type", "") and r.json().get("products") is not None and basis:
+            j = r.json() if r.ok and "json" in r.headers.get("content-type", "") else None
+            if isinstance(j, dict) and j.get("products") is not None and basis:
                 rp = _robots(re.match(r"https?://[^/]+", r.url).group(0))
                 if rp.can_fetch(S.headers["User-Agent"], basis.group(0) + "/products.json"):
                     info.update({"ok": True, "basis": basis.group(0)})
                 else:
                     info["grund"] = "robots.txt verbietet"
-        except (requests.RequestException, ValueError):
+        except (requests.RequestException, ValueError, AttributeError):
             info["grund"] = "nicht erreichbar"
         SH[d] = info
         time.sleep(0.5)
@@ -132,7 +133,8 @@ def shop_scannen(J, d):
     for seite in range(1, MAX_SEITEN + 1):
         try:
             r = S.get(basis + "/products.json", params={"limit": 250, "page": seite}, timeout=25)
-            prod = r.json().get("products") or [] if r.ok else []
+            j = r.json() if r.ok else {}
+            prod = (j.get("products") or []) if isinstance(j, dict) else []
         except (requests.RequestException, ValueError):
             break
         if not prod:
