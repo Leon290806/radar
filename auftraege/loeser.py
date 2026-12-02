@@ -32,7 +32,7 @@ LOESER_HASH = os.path.join(E.REPO_WURZEL, "speicher", "loeser.hash")
 MAX_PRO_LAUF = int(os.environ.get("LOESER_MAX_PRO_LAUF") or 2)
 MAX_PRO_TAG = int(os.environ.get("LOESER_MAX_PRO_TAG") or 4)
 MIN_WERT_EUR = 40
-MAX_REPO_KB = 250_000          # größere Projekte überspringen (Klonen dauert zu lange)
+MAX_REPO_KB = 4_000_000        # Obergrenze; geklont wird ohnehin nur Quelltext (Teil-Klon ohne große Dateien)
 KONTEXT_ZEICHEN = 90_000       # so viel Quelltext bekommt Claude höchstens
 TEXT_ENDUNGEN = (".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".cs", ".c", ".h", ".cpp", ".hpp",
                  ".swift", ".scala", ".vue", ".svelte", ".md", ".json", ".yml", ".yaml", ".toml", ".html", ".css", ".scss", ".sql", ".sh", ".lua", ".dart", ".ex", ".exs")
@@ -132,9 +132,18 @@ def issue_laden(e):
 
 
 def klonen(repo, ziel):
-    r = subprocess.run(["git", "clone", "--depth", "1", "--quiet", f"https://github.com/{repo}.git", ziel],
-                       capture_output=True, text=True, timeout=240, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_LFS_SKIP_SMUDGE": "1"})
-    return r.returncode == 0
+    """Teil-Klon: nur der neueste Stand, nur Dateien unter 300 KB und nur Quelltext-Endungen (keine Bilder, Videos, Builds)."""
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_LFS_SKIP_SMUDGE": "1"}
+    try:
+        r = subprocess.run(["git", "clone", "--depth", "1", "--filter=blob:limit=300k", "--sparse", "--quiet", f"https://github.com/{repo}.git", ziel],
+                           capture_output=True, text=True, timeout=300, env=env)
+        if r.returncode:
+            return False
+        muster = ["/*" + e for e in TEXT_ENDUNGEN] + ["*" + e for e in TEXT_ENDUNGEN]
+        r = subprocess.run(["git", "sparse-checkout", "set", "--no-cone"] + muster, cwd=ziel, capture_output=True, text=True, timeout=300, env=env)
+        return r.returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
 
 
 def begriffe(titel, text):
@@ -263,7 +272,8 @@ def loesen(e):
                 "patch": patch[:200_000], "zeilen": zeilen, "dateien": geaendert, "zweig": info["zweig"], "sprache": info["sprache"],
                 "sicherheit": antwort.get("sicherheit"), "zusammenfassung": antwort.get("zusammenfassung"), "risiken": antwort.get("risiken"),
                 "pr_titel": antwort.get("pr_titel"), "pr_text": antwort.get("pr_text"), "pruef_fehler": statisch,
-                "kontext": [p for p, _ in dateien], "algora": "algora" in (e.get("quelle") or "").lower() or "💎" in " ".join(e.get("tags") or [])}
+                "kontext": [p for p, _ in dateien], "algora": "algora" in (e.get("quelle") or "").lower() or "💎" in " ".join(e.get("tags") or []),
+                "expensify": info["repo"].lower().startswith("expensify/")}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

@@ -204,7 +204,7 @@ function loesungenKarte() {
       ${x.risiken ? `<p class="mute" style="margin:0 0 8px"><b>Vor dem Einreichen prüfen:</b> ${esc(x.risiken)}</p>` : ""}
       ${(x.pruef_fehler || []).length ? `<p class="neg">${esc(x.pruef_fehler.join(" · "))}</p>` : ""}
       <ol class="mute" style="line-height:1.6;margin:0 0 8px">
-        <li>Issue öffnen: <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.repo)} #${esc(x.nr)}</a> – noch offen und nicht vergeben?${x.algora ? " Bei Algora-Prämien zuerst <code>/attempt #" + esc(x.nr) + "</code> kommentieren." : ""}</li>
+        <li>Issue öffnen: <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.repo)} #${esc(x.nr)}</a> – noch offen und nicht vergeben?${x.algora ? " Bei Algora-Prämien zuerst <code>/attempt #" + esc(x.nr) + "</code> kommentieren." : ""}${x.expensify ? " <b>Expensify:</b> erst einen „Proposal“-Kommentar nach deren Vorlage schreiben (Ursache + Lösung aus der Zusammenfassung oben) und warten, bis du zugewiesen wirst; bezahlt wird über Upwork." : ""}</li>
         <li>Projekt auf GitHub forken, im Fork den Patch anwenden (z. B. lokal: <code>git apply loesung.patch</code>) und – wenn möglich – die Tests des Projekts laufen lassen.</li>
         <li>Pull Request mit Titel und Text unten öffnen.</li></ol>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${kopier("lp-" + i, "Patch kopieren")}${kopier("lt-" + i, "PR-Titel kopieren")}${kopier("lx-" + i, "PR-Text kopieren")}</div>
