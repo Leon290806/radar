@@ -80,7 +80,7 @@ KI_PREISE = {"sonnet-5-5": (2, 10, 2.5, 0.10), "opus-5-5": (4, 20, 5, 0.20), "ha
              "fable-5-2": (8, 40, 10, 0.20), "sonnet-5": (2, 10, 2.5, 0.20), "opus-5": (5, 25, 6.25, 0.50), "sonnet-4": (3, 15, 3.75, 0.30),
              "haiku-4": (1, 5, 1.25, 0.10)}
 # Feste Kosten pro Monat (EUR). freelancer.com Plus: 9,95 $ monatlich laut freelancer.com – bei Abweichung hier anpassen.
-FIXKOSTEN = [["freelancer.com Plus-Mitgliedschaft", 9.95, "USD"], ["GitHub Actions (öffentliches Repo)", 0.0, "EUR"],
+FIXKOSTEN = [["freelancer.com Plus (Probemonat gratis – verlängert sich danach automatisch, vorher entscheiden)", 0.0, "EUR"], ["GitHub Actions (öffentliches Repo)", 0.0, "EUR"],
              ["Daten-Schnittstellen (Binance, Hyperliquid, Open-Meteo, …)", 0.0, "EUR"], ["Push-Nachrichten (ntfy.sh)", 0.0, "EUR"]]
 
 
