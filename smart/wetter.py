@@ -166,11 +166,29 @@ def heute_rest(stunden, obs_heute, jetzt, tag_ende, art):
             continue
         delta = temp_obs - v_nah
         rest = [v + delta * math.exp(-(t - t_obs) / (6 * 3600)) for t, v in punkte if jetzt < t < tag_ende]
-        if art == "max":
-            out.append(max([bisher] + rest))
+        if not rest:
+            out.append(None)
         else:
-            out.append(min([bisher] + rest))
-    return out if len(out) >= 20 else None
+            out.append(max(rest) if art == "max" else min(rest))
+    return (bisher, out) if len(out) >= 20 else None
+
+
+def wahrscheinlichkeiten_heute(bisher, reste, spannen, sigma, art):
+    """Endwert = max(bisher gemessen, Rest-Maximum + Fehler) – Werte unter dem bisher Gemessenen sind unmöglich.
+    F(x) = P(Endwert < x): 0 für x ≤ bisher, sonst Φ((x − Rest)/σ). Für Tiefstwerte spiegelbildlich."""
+    def F(x, r):
+        if art == "max":
+            if x <= bisher:
+                return 0.0
+            return 1.0 if r is None else _phi((x - r) / sigma)
+        if x > bisher:
+            return 1.0
+        return 0.0 if r is None else _phi((x - r) / sigma)
+    out = []
+    for lo, hi in spannen:
+        out.append(sum(F(hi, r) - F(lo, r) for r in reste) / len(reste))
+    s = sum(out) or 1
+    return [p / s for p in out]
 
 
 def stations_abweichung(werte, offset, beob, art, heute_lokal):
@@ -248,9 +266,9 @@ def scannen(W, protokoll):
         heute_obs_ts = [(ts, t) for ts, t in obs.get(info["icao"], []) if tag0 <= ts < tag0 + 86400]
         nowcast = heute_rest(werte.get("stunden"), heute_obs_ts, jetzt, tag0 + 86400, art) if heute_obs_ts else None
         if nowcast:
-            members = nowcast
-            # Restunsicherheit: Messung auf ganze Grad + wie viel Tag noch übrig ist
-            sigma = max(0.35, min(E.WX_SIGMA_HEUTE, 0.35 + 0.05 * stunden_rest))
+            bisher, reste = nowcast
+            members = [bisher if r is None else (max(bisher, r) if art == "max" else min(bisher, r)) for r in reste]   # nur für die Anzeige (Mitte)
+            sigma = E.WX_SIGMA_HEUTE
         else:
             if heute_obs:
                 if info["art"] == "highest":
@@ -262,7 +280,7 @@ def scannen(W, protokoll):
         sp = [spanne(m.get("groupItemTitle")) for m in maerkte]
         if not maerkte or any(s is None for s in sp):
             continue
-        ps = wahrscheinlichkeiten(members, sp, sigma)
+        ps = wahrscheinlichkeiten_heute(nowcast[0], nowcast[1], sp, sigma, art) if nowcast else wahrscheinlichkeiten(members, sp, sigma)
         zeilen = []
         for m, (lo, hi), p in zip(maerkte, sp, ps):
             ask, bid = _f(m.get("bestAsk")), _f(m.get("bestBid"))
