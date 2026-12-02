@@ -74,6 +74,102 @@ def holen():
     return out
 
 
+# ---------------- Eigener Scanner: Shops mit öffentlicher Produktliste ----------------
+import urllib.robotparser  # noqa: E402
+
+KANDIDATEN = os.path.join(HIER, "shop_kandidaten.txt")
+SHOPS_PRO_MINUTE = 3
+MAX_SEITEN = 30
+FALL = 0.35          # Preis unter 35 % des üblichen Preises = Verdacht
+MIN_REF = 30         # nur Produkte, die normalerweise mindestens 30 kosten
+
+
+def _robots(basis):
+    rp = urllib.robotparser.RobotFileParser()
+    try:
+        r = S.get(basis + "/robots.txt", timeout=15)
+        rp.parse(r.text.splitlines() if r.ok else [])
+    except requests.RequestException:
+        rp.parse([])
+    return rp
+
+
+def shops_pruefen(J):
+    """Kandidaten einordnen: Shopify-Produktliste öffentlich und laut robots.txt erlaubt? (neu geprüft alle 7 Tage)"""
+    SH = J.setdefault("shops", {})
+    try:
+        kand = [l.strip() for l in open(KANDIDATEN, encoding="utf-8") if l.strip() and not l.startswith("#")]
+    except OSError:
+        return
+    jetzt = time.time()
+    for d in kand:
+        x = SH.get(d)
+        if x and jetzt - x.get("geprueft", 0) < 7 * 86400:
+            continue
+        info = {"geprueft": jetzt, "ok": False}
+        try:
+            r = S.get(f"https://{d}/products.json", params={"limit": 1}, timeout=20)
+            basis = re.match(r"https?://[^/]+(?:/[a-z]{2}(?:-[a-z]{2})?)?(?=/products\.json)", r.url)
+            if r.ok and "json" in r.headers.get("content-type", "") and r.json().get("products") is not None and basis:
+                rp = _robots(re.match(r"https?://[^/]+", r.url).group(0))
+                if rp.can_fetch(S.headers["User-Agent"], basis.group(0) + "/products.json"):
+                    info.update({"ok": True, "basis": basis.group(0)})
+                else:
+                    info["grund"] = "robots.txt verbietet"
+        except (requests.RequestException, ValueError):
+            info["grund"] = "nicht erreichbar"
+        SH[d] = info
+        time.sleep(0.5)
+
+
+def shop_scannen(J, d):
+    """Alle Produkte eines Shops lesen, mit den bisher gesehenen Preisen vergleichen. Liefert Funde."""
+    x = J["shops"][d]
+    basis = x["basis"]
+    P = J.setdefault("preise", {}).setdefault(d, {})
+    erster = not P
+    funde, n = [], 0
+    for seite in range(1, MAX_SEITEN + 1):
+        try:
+            r = S.get(basis + "/products.json", params={"limit": 250, "page": seite}, timeout=25)
+            prod = r.json().get("products") or [] if r.ok else []
+        except (requests.RequestException, ValueError):
+            break
+        if not prod:
+            break
+        for p in prod:
+            for v in p.get("variants") or []:
+                try:
+                    preis = float(v.get("price"))
+                except (TypeError, ValueError):
+                    continue
+                n += 1
+                vid = str(v.get("id"))
+                alt = P.get(vid)
+                if alt is None:
+                    P[vid] = [preis, preis]
+                    continue
+                ref, letzt = alt
+                if v.get("available") and ref >= MIN_REF and (preis <= ref * FALL) and preis < letzt and not erster:
+                    vergleich = v.get("compare_at_price")
+                    funde.append({"id": f"{d}|{vid}|{preis}", "titel": f"{p.get('title')} {('– ' + v.get('title')) if v.get('title') not in (None, 'Default Title') else ''}".strip(),
+                                  "link": f"{basis}/products/{p.get('handle')}?variant={vid}", "preis": preis, "ref": round(ref, 2),
+                                  "vergleich": vergleich, "shop": d, "ts": jetzt_ms(),
+                                  "text": f"Shop {d}: {p.get('title')} ({v.get('title')}) kostet jetzt {preis} statt bisher üblich {ref:.2f}. "
+                                          f"Streichpreis laut Shop: {vergleich}. Hersteller: {p.get('vendor')}. Typ: {p.get('product_type')}."})
+                # üblichen Preis langsam nachführen; Ausreißer nach unten verschieben ihn nicht
+                if ref * 0.5 <= preis <= ref * 2:
+                    ref = ref * 0.8 + preis * 0.2
+                elif preis > ref * 2:
+                    ref = preis
+                P[vid] = [round(ref, 2), preis]
+        if len(prod) < 250:
+            break
+        time.sleep(1.5)
+    x.update({"produkte": n, "gescannt": jetzt_ms()})
+    return funde
+
+
 def ki(e):
     if not KEY:
         return None
@@ -109,7 +205,31 @@ def main():
     erster = not gesehen
     start = time.time()
     n_neu = 0
+    shops_pruefen(J)
+    reihe = [d for d, x in J["shops"].items() if x.get("ok")]
+    print(f"Eigener Scanner: {len(reihe)} Shops mit öffentlicher Produktliste")
+    pos = 0
+    gemeldet_shop = set(J.get("gemeldet_shop") or [])
     while True:
+        for _ in range(min(SHOPS_PRO_MINUTE, len(reihe))):
+            d = reihe[pos % len(reihe)]
+            pos += 1
+            try:
+                for f in shop_scannen(J, d):
+                    if f["id"] in gemeldet_shop:
+                        continue
+                    gemeldet_shop.add(f["id"])
+                    push(f"{f['titel'][:120]}\n{f['preis']:.2f} statt üblich {f['ref']:.2f} – {d}\nSelbst gefunden, noch nicht auf mydealz. Schnell prüfen!",
+                         "🔎 Eigener Fund: möglicher Preisfehler", f["link"])
+                    f["ki"] = ki(f)
+                    f["eigen"] = True
+                    f["gemeldet"] = jetzt_ms()
+                    J["meldungen"].insert(0, f)
+                    n_neu += 1
+            except Exception as ex:
+                print("Shop", d, type(ex).__name__)
+        J["gemeldet_shop"] = list(gemeldet_shop)[-2000:]
+
         for e in sorted(holen(), key=lambda x: x["ts"]):
             if e["id"] in gesehen:
                 continue
@@ -139,7 +259,9 @@ def main():
             break
         time.sleep(TAKT_S)
     J["stand"] = jetzt_ms()
-    print(f"Preisfehler-Alarm: {n_neu} neue Meldungen in {(time.time() - start) / 3600:.1f} Std.")
+    J["scanner"] = {"shops": len(reihe), "produkte": sum(x.get("produkte", 0) for x in J["shops"].values() if x.get("ok")),
+                    "runde_min": round(len(reihe) / max(1, SHOPS_PRO_MINUTE), 1)}
+    print(f"Preisfehler-Alarm: {n_neu} neue Meldungen in {(time.time() - start) / 3600:.1f} Std.; Scanner {J['scanner']}")
     if PASSWORT:
         schutz.journal_speichern(J, JOURNAL, PASSWORT)
     open(HASH, "w").write(hashlib.sha256(json.dumps(J.get("meldungen", [])[:50], sort_keys=True, default=str).encode()).hexdigest())

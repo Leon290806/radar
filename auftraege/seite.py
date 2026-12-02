@@ -58,15 +58,17 @@ def praemien_daten():
         liste.append({"id": x["id"], "titel": x["titel"], "link": x["link"], "ts": x["ts"], "betrag": x.get("betrag"), "status": x.get("status"),
                       "erhalten_eur": x.get("erhalten_eur"), "ki": k, "gruppe": x.get("gruppe")})
     liste.sort(key=lambda x: -x["ts"])
-    pf = []
+    pf, scanner = [], None
     pfad2 = os.path.join(E.REPO_WURZEL, "speicher", "preisfehler.enc")
     if os.path.exists(pfad2):
         try:
             Q = schutz.journal_laden(pfad2, E.PASSWORT)
-            pf = [{"titel": m["titel"], "link": m["link"], "ts": m.get("gemeldet") or m["ts"], "ki": m.get("ki") or {}} for m in (Q.get("meldungen") or [])[:25]]
+            pf = [{"titel": m["titel"], "link": m["link"], "ts": m.get("gemeldet") or m["ts"], "ki": m.get("ki") or {}, "eigen": m.get("eigen"),
+                   "preis": m.get("preis"), "ref": m.get("ref"), "shop": m.get("shop")} for m in (Q.get("meldungen") or [])[:25]]
+            scanner = Q.get("scanner")
         except Exception:
             pf = []
-    return {"liste": liste[:120], "stand": P.get("stand"), "start": P.get("start"), "preisfehler": pf}
+    return {"liste": liste[:120], "stand": P.get("stand"), "start": P.get("start"), "preisfehler": pf, "scanner": scanner}
 
 
 def daten(J):
