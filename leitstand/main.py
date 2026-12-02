@@ -39,6 +39,7 @@ RADARE = [
     {"id": "meme", "name": "Memecoin-Test", "wf": "memecoin.yml", "link": "smart/#meme", "max_h": 8, "journal": "memecoin_ergebnis.enc", "takt": "durchgehend (Läufe à 6 Std.)"},
     {"id": "liq", "name": "Liquidationskarte", "wf": "liqkarte.yml", "link": "smart/#liq", "max_h": 3, "journal": "liqkarte.enc", "takt": "stündlich"},
     {"id": "stable", "name": "Stablecoins", "wf": "stable.yml", "link": "smart/#stable", "max_h": 3, "journal": "stable.enc", "takt": "stündlich"},
+    {"id": "praemien", "name": "Prämien-Radar", "wf": "praemien.yml", "link": "auftraege/", "max_h": 3, "journal": "praemien.enc", "takt": "stündlich (6–23 Uhr)"},
     {"id": "bounty", "name": "Bounty-Löser", "wf": "bounty-loeser.yml", "link": "auftraege/", "max_h": 14, "journal": "loeser.enc", "takt": "2× täglich"},
     {"id": "ideen", "name": "Ideen-Prüfstand", "wf": "ideen.yml", "link": "smart/#ideen", "max_h": 3, "journal": "ideen.enc", "takt": "stündlich"},
     {"id": "funding", "name": "Funding-Carry", "wf": "funding.yml", "link": "smart/#funding", "max_h": 3, "journal": "funding.enc", "takt": "stündlich"},
@@ -58,6 +59,7 @@ BESCHREIBUNG = {
     "meme": "Neue Memecoin-Pools, Sicherheitschecks, 4 Papier-Depots mit Kursprüfung alle 15 Sekunden",
     "liq": "Positionen der 1.200 größten Hyperliquid-Konten → Liquidationskarte, OKX-Liquidationen",
     "stable": "Stablecoin-Kurse gegen ihren Sollwert, Papier-Tests mit Kauf-Orders",
+    "praemien": "Neukunden-Prämien von Banken, Brokern und Kreditkarten finden, Bedingungen von Claude zusammengefasst",
     "bounty": "Für die besten Programmier-Prämien Lösungsvorschläge erarbeiten (Projekte nur lesen)",
     "ideen": "Binance-Listing-Ankündigungen, Rückblick Listings und Uhrzeit-Muster",
     "funding": "Funding-Raten von Hyperliquid und OKX, Rückblick seit 2020",
@@ -441,6 +443,13 @@ def bounty(J):
     return [["Lösungen bereit", str(sum(1 for x in L if x.get("status") == "bereit"))], ["Prämien angeschaut", str(len(J.get("versucht") or {}))]], [], None
 
 
+def praemien(J):
+    A = (J.get("angebote") or {}).values()
+    lohn = [a for a in A if a.get("status") == "neu" and (a.get("ki") or {}).get("lohnt")]
+    erh = sum(a.get("erhalten_eur") or 0 for a in A if a.get("status") == "erhalten")
+    return [["lohnende Angebote", str(len(lohn))], ["erhalten", f"{erh:.0f} €"]], [], J.get("stand")
+
+
 def sicherung():
     try:
         rel = gh("releases/tags/datensicherung")
@@ -452,7 +461,7 @@ def sicherung():
     return z, [], None, liste[:60]
 
 
-AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme, "liq": liq, "stable": stable, "funding": funding, "ideen": ideen, "bounty": bounty}
+AUSWERTER = {"aktien": aktien, "auftraege": auftraege, "bitcoin": bitcoin, "smart": smart, "labor": labor, "kanaele": kanaele, "meme": meme, "liq": liq, "stable": stable, "funding": funding, "ideen": ideen, "bounty": bounty, "praemien": praemien}
 
 
 def main():

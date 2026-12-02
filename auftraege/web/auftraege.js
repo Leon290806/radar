@@ -150,7 +150,9 @@ function spark(werte, farbe = "--s1") {
 const L = D.laeufe[D.laeufe.length - 1] || {};
 const empf = D.eintraege.filter(e => e.empfehlbar);
 const HEUTE = (D.heute || []).map(i => NACH_ID[i]).filter(Boolean);
-const tabs = [["heute", "Heute", HEUTE.length], ["uebersicht", "Übersicht", TOP.length], ["alle", "Alle Aufträge", empf.length], ["quellen", "Quellen", Object.keys(D.quellen).length],
+const PR = ((D.praemien || {}).liste || []);
+const PR_OFFEN = PR.filter(p => p.status === "neu" && (p.ki || {}).lohnt);
+const tabs = [["heute", "Heute", HEUTE.length], ["praemien", "Prämien", PR_OFFEN.length || null], ["uebersicht", "Übersicht", TOP.length], ["alle", "Alle Aufträge", empf.length], ["quellen", "Quellen", Object.keys(D.quellen).length],
   ["lernen", "Lernen", null], ["ergebnisse", "Ergebnisse", D.feedback.length || null]];
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
@@ -178,6 +180,36 @@ $$("nav.tabs button").forEach(b => b.addEventListener("click", () => {
   try { localStorage.setItem("auftrag_tab", b.dataset.tab); } catch (e) { }
   zeichneCharts();
 }));
+
+/* ---------- Prämien ---------- */
+function praemienTab() {
+  const P = D.praemien;
+  if (!P) return '<div class="card"><p class="mute">Der Prämien-Radar läuft gleich zum ersten Mal.</p></div>';
+  const issue = (t) => `https://github.com/${D.repo}/issues/new?title=${encodeURIComponent(t)}&body=${encodeURIComponent("(„Submit new issue“ tippen – der Radar übernimmt es.)")}`;
+  const netto = p => ((p.ki || {}).praemie_eur || p.betrag || 0) - ((p.ki || {}).kosten_eur || 0);
+  const erhalten = PR.filter(p => p.status === "erhalten").reduce((s, p) => s + (p.erhalten_eur || 0), 0);
+  const laufend = PR.filter(p => p.status === "erledigt");
+  const offen = PR_OFFEN.slice().sort((a, b) => netto(b) / Math.max(10, (b.ki || {}).aufwand_min || 30) - netto(a) / Math.max(10, (a.ki || {}).aufwand_min || 30));
+  const zeile = p => { const k = p.ki || {}; return `<div style="border-top:1px solid var(--line);padding:10px 0">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(k.anbieter || "")}</b> · ${esc(k.art || p.gruppe || "")} <span class="mute">· ${esc(tag(new Date(p.ts).toISOString()))}${k.frist && k.frist !== "unbekannt" ? " · bis " + esc(k.frist) : ""}${k.u30_oder_student ? " · U30/Student" : ""}${k.schufa === "ja" ? " · Schufa" : ""}</span></div>
+      <div><b style="font-size:18px">${zahl(netto(p))} €</b> <span class="mute">netto · ${zahl(k.aufwand_min || 0)} Min.</span></div></div>
+      <div class="mute klein" style="margin:4px 0">${esc(p.titel)}</div>
+      ${(k.bedingungen || []).length ? `<ul style="margin:4px 0 4px 18px">${k.bedingungen.map(b => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}
+      ${k.warnung ? `<div class="neg klein">Haken: ${esc(k.warnung)}</div>` : ""}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><a class="knopf klein" href="${esc(p.link)}" target="_blank" rel="noopener">Angebot öffnen</a>
+        <a class="knopf klein" href="${issue("[Prämie] erledigt " + p.id)}" target="_blank" rel="noopener">✓ Beantragt</a>
+        <a class="knopf klein" href="${issue("[Prämie] uninteressant " + p.id)}" target="_blank" rel="noopener">Nicht für mich</a></div></div>`; };
+  return `<div class="kpis"><div class="kpi"><div class="k">Prämien erhalten</div><div class="v">${zahl(erhalten)} €</div></div>
+      <div class="kpi"><div class="k">beantragt, Prämie offen</div><div class="v">${laufend.length}</div></div>
+      <div class="kpi"><div class="k">lohnende Angebote jetzt</div><div class="v">${offen.length}</div></div>
+      <div class="kpi"><div class="k">möglich (Summe netto)</div><div class="v">${zahl(offen.reduce((s, p) => s + netto(p), 0))} €</div></div></div>
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">💶 Lohnende Prämien</h3><div class="cs">Neukunden-Prämien von Banken, Brokern, Kreditkarten und Cashback-Aktionen (Quelle: mydealz) · Bedingungen von Claude zusammengefasst · sortiert nach Euro pro Minute Aufwand · bei neuen Angeboten ab 75 € kommt eine Push-Nachricht</div></div></div>
+      ${offen.length ? offen.map(zeile).join("") : '<p class="mute">Gerade nichts Lohnendes – neue Angebote kommen laufend.</p>'}
+      <p class="klein mute" style="margin:10px 0 0">Vor dem Beantragen immer die Bedingungen beim Anbieter selbst lesen. Prämien sind steuerlich „sonstige Einkünfte“ – bis 256 € im Jahr insgesamt steuerfrei (Freigrenze), darüber komplett steuerpflichtig. Viele Girokonten lösen eine Schufa-Anfrage aus; zu viele Konten in kurzer Zeit können bei einem späteren Kredit stören.</p></div>
+    ${laufend.length ? `<div class="card"><div class="ch"><div><h3 class="ct">Beantragt – Prämie noch offen</h3><div class="cs">Wenn das Geld da ist: „Erhalten“ tippen, damit es in die Summe zählt.</div></div></div>
+      ${laufend.map(p => `<div style="border-top:1px solid var(--line);padding:8px 0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><b>${esc((p.ki || {}).anbieter || p.titel.slice(0, 50))}</b> <span class="mute">· ${zahl(netto(p))} € erwartet${(p.ki || {}).bedingungen ? " · " + esc(((p.ki || {}).bedingungen || [])[0] || "") : ""}</span></span>
+        <a class="knopf klein" href="${issue("[Prämie] erhalten " + p.id + " " + Math.round((p.ki || {}).praemie_eur || p.betrag || 0))}" target="_blank" rel="noopener">💶 Erhalten</a></div>`).join("")}</div>` : ""}`;
+}
 
 /* ---------- Monatsziel ---------- */
 function monatsziel() {
@@ -402,6 +434,7 @@ function uebersicht() {
     : `<div class="card"><div class="ruhe">Gerade nichts Lohnendes</div><p class="erkl">Kein Auftrag erfüllt im Moment alle Bedingungen (machbar, frisch, seriös, genug Wert). Der Radar schaut in 90 Minuten wieder.</p></div>`;
   h += `<div class="grid" style="margin-top:16px"><div class="card c12"><div class="ch"><div><h3 class="ct">Verlauf</h3><div class="cs">Erwarteter Wert der Top 5 und Zahl empfehlbarer Aufträge je Lauf</div></div></div><div id="ch-verlauf"></div></div></div>`;
   $("#t-uebersicht").innerHTML = h;
+  $("#t-praemien").innerHTML = praemienTab();
 }
 
 /* ---------- Alle Aufträge ---------- */

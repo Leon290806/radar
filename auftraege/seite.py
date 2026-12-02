@@ -41,6 +41,26 @@ def loesungen_daten():
     return {"liste": liste, "versucht": len(L.get("versucht") or {}), "stand": L.get("stand")}
 
 
+def praemien_daten():
+    pfad = os.path.join(E.REPO_WURZEL, "speicher", "praemien.enc")
+    if not (E.PASSWORT and os.path.exists(pfad)):
+        return None
+    try:
+        import schutz
+        P = schutz.journal_laden(pfad, E.PASSWORT)
+    except Exception:
+        return None
+    liste = []
+    for x in (P.get("angebote") or {}).values():
+        k = x.get("ki") or {}
+        if not (x.get("betrag") or k.get("praemie_eur")):
+            continue
+        liste.append({"id": x["id"], "titel": x["titel"], "link": x["link"], "ts": x["ts"], "betrag": x.get("betrag"), "status": x.get("status"),
+                      "erhalten_eur": x.get("erhalten_eur"), "ki": k, "gruppe": x.get("gruppe")})
+    liste.sort(key=lambda x: -x["ts"])
+    return {"liste": liste[:120], "stand": P.get("stand"), "start": P.get("start")}
+
+
 def daten(J):
     eintraege = []
     for e in J.get("eintraege", {}).values():
@@ -76,6 +96,7 @@ def daten(J):
         "feedback": sorted(letzte.values(), key=lambda f: f.get("zeit") or "", reverse=True)[:100],
         "konto": konto_daten(J),
         "loesungen": loesungen_daten(),
+        "praemien": praemien_daten(),
         "auto": {**{k: v for k, v in (J.get("auto") or {}).items() if k not in ("log", "fehler")}, "an_schalter": E.AUTO_BIETEN,
                  "log": list(reversed((J.get("auto") or {}).get("log") or []))[:25]},
         "heute": J.get("heute") or [],

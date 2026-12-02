@@ -1,0 +1,59 @@
+name: Prämien-Radar
+
+# Stündlich tagsüber: Neukunden-Prämien (Banken, Broker, Kreditkarten, Cashback) aus öffentlichen mydealz-Feeds,
+# Bedingungen von Claude zusammengefasst. Es wird nichts automatisch beantragt.
+on:
+  schedule:
+    - cron: "27 5-21 * * *"
+  workflow_dispatch: {}
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: praemien
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: github.event_name != 'issues' || startsWith(github.event.issue.title, '[Prämie]')
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: praemien
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42"
+      - name: Prämien suchen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
+          AUFTRAG_MODELL: ${{ vars.AUFTRAG_MODELL }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/auftraege/
+        run: python -u praemien/main.py
+      - name: Ergebnis speichern
+        id: speichern
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher/praemien.enc speicher/praemien.hash 2>/dev/null || true
+          git add speicher/zaehler 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Prämien $(date -u +'%Y-%m-%d %H:%M')"
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs -q && git push -q && echo "neu=1" >> $GITHUB_OUTPUT && exit 0; sleep $((i*7)); done
+          exit 1
+      - name: Auftrags-Seite neu bauen (bei neuen Angeboten oder Rückmeldung)
+        if: steps.speichern.outputs.neu == '1' && (github.event_name == 'issues' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run auftraege.yml --ref main || true
