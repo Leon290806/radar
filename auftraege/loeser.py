@@ -286,6 +286,8 @@ def main():
     A = schutz.journal_laden(E.JOURNAL, E.PASSWORT)
     L = schutz.journal_laden(LOESER_JOURNAL, E.PASSWORT) if os.path.exists(LOESER_JOURNAL) else {}
     L.setdefault("versucht", {})
+    for k in [k for k, v in L["versucht"].items() if v.get("status") in ("zu groß", "Klonen fehlgeschlagen")]:
+        del L["versucht"][k]          # nach Umstellung auf Teil-Klon nochmal versuchen
     L.setdefault("loesungen", [])
     tag = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     heute = sum(1 for v in L["versucht"].values() if str(v.get("zeit", ""))[:10] == tag)
