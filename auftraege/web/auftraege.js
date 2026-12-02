@@ -192,6 +192,27 @@ function monatsziel() {
   return { netto, umsatz, rest, gebote, tage, anteil: Math.min(1, netto / a.ziel_netto) };
 }
 
+/* ---------- Bounty-Löser ---------- */
+function loesungenKarte() {
+  const Lx = D.loesungen || {}, L = (Lx.liste || []).filter(x => x.status === "bereit" || x.status === "Prüfung fehlgeschlagen");
+  const nm = (Lx.liste || []).filter(x => x.status === "nicht machbar").length;
+  const kopier = (id, txt) => `<button class="knopf klein" onclick="navigator.clipboard.writeText(document.getElementById('${id}').textContent);this.textContent='kopiert ✓'">${txt}</button>`;
+  return `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">🧩 Bounty-Löser</h3>
+    <div class="cs">Zweimal am Tag erarbeitet Claude für die besten Programmier-Prämien einen Lösungsvorschlag (Projekt wird nur gelesen, nichts ausgeführt). Du prüfst und reichst ein – unter deinem GitHub-Namen. ${zahl(Lx.versucht || 0)} Prämien angeschaut${nm ? `, ${nm} ehrlich als „nicht machbar“ eingestuft` : ""}.</div></div></div>
+    ${L.length ? L.map((x, i) => `<details style="border-top:1px solid var(--line);padding:10px 0" ${i === 0 ? "open" : ""}><summary><b>${esc(x.titel)}</b> <span class="mute">· ${esc(x.repo)} · ${x.betrag ? zahl(x.betrag) + " " + esc(x.waehrung || "") : "Betrag ?"} · Sicherheit ${Math.round((x.sicherheit || 0) * 100)} % · ${zahl(x.zeilen)} Zeilen</span>${x.status !== "bereit" ? ' <span class="badge b-neutral">Syntax prüfen</span>' : ""}</summary>
+      <p style="margin:8px 0">${esc(x.zusammenfassung || "")}</p>
+      ${x.risiken ? `<p class="mute" style="margin:0 0 8px"><b>Vor dem Einreichen prüfen:</b> ${esc(x.risiken)}</p>` : ""}
+      ${(x.pruef_fehler || []).length ? `<p class="neg">${esc(x.pruef_fehler.join(" · "))}</p>` : ""}
+      <ol class="mute" style="line-height:1.6;margin:0 0 8px">
+        <li>Issue öffnen: <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.repo)} #${esc(x.nr)}</a> – noch offen und nicht vergeben?${x.algora ? " Bei Algora-Prämien zuerst <code>/attempt #" + esc(x.nr) + "</code> kommentieren." : ""}</li>
+        <li>Projekt auf GitHub forken, im Fork den Patch anwenden (z. B. lokal: <code>git apply loesung.patch</code>) und – wenn möglich – die Tests des Projekts laufen lassen.</li>
+        <li>Pull Request mit Titel und Text unten öffnen.</li></ol>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${kopier("lp-" + i, "Patch kopieren")}${kopier("lt-" + i, "PR-Titel kopieren")}${kopier("lx-" + i, "PR-Text kopieren")}</div>
+      <pre id="lt-${i}" style="display:none">${esc(x.pr_titel || "")}</pre><pre id="lx-${i}" class="klein" style="white-space:pre-wrap;max-height:160px;overflow:auto">${esc(x.pr_text || "")}</pre>
+      <pre id="lp-${i}" class="klein" style="max-height:320px;overflow:auto">${esc(x.patch || "")}</pre></details>`).join("")
+      : '<p class="mute">Noch keine fertige Lösung – der Löser läuft um 7:33 und 17:33 Uhr.</p>'}</div>`;
+}
+
 /* ---------- Autopilot ---------- */
 function autoKarte() {
   const A = D.auto || {}, K = D.konto || {};
@@ -259,7 +280,7 @@ function heuteTab() {
   const mz = monatsziel();
   const andere = empf.filter(e => e.art !== "freelance" && !e.feedback).sort((x, y) => (y.rang || 0) - (x.rang || 0)).slice(0, 4);
   let vorgewaehlt = 0;
-  host.innerHTML = autoKarte() + `
+  host.innerHTML = autoKarte() + loesungenKarte() + `
   <section class="h-held">
     <div><div class="h-datum">${esc(datum)}</div>
       <h2 class="h-titel">${liste.length ? `${liste.length} ${liste.length === 1 ? "Auftrag wartet" : "Aufträge warten"} auf deine Freigabe` : "Für heute ist alles erledigt"}</h2>

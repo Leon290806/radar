@@ -24,6 +24,23 @@ def konto_daten(J):
             "gebote": gebote[:30]}
 
 
+def loesungen_daten():
+    pfad = os.path.join(E.REPO_WURZEL, "speicher", "loeser.enc")
+    if not (E.PASSWORT and os.path.exists(pfad)):
+        return {"liste": [], "versucht": 0}
+    try:
+        import schutz
+        L = schutz.journal_laden(pfad, E.PASSWORT)
+    except Exception:
+        return {"liste": [], "versucht": 0}
+    liste = []
+    for x in (L.get("loesungen") or [])[:15]:
+        y = dict(x)
+        y["patch"] = (x.get("patch") or "")[:60_000]
+        liste.append(y)
+    return {"liste": liste, "versucht": len(L.get("versucht") or {}), "stand": L.get("stand")}
+
+
 def daten(J):
     eintraege = []
     for e in J.get("eintraege", {}).values():
@@ -58,6 +75,7 @@ def daten(J):
         "protokoll": J.get("protokoll", [])[:80], "ergebnis": erg,
         "feedback": sorted(letzte.values(), key=lambda f: f.get("zeit") or "", reverse=True)[:100],
         "konto": konto_daten(J),
+        "loesungen": loesungen_daten(),
         "auto": {**{k: v for k, v in (J.get("auto") or {}).items() if k not in ("log", "fehler")}, "an_schalter": E.AUTO_BIETEN,
                  "log": list(reversed((J.get("auto") or {}).get("log") or []))[:25]},
         "heute": J.get("heute") or [],
