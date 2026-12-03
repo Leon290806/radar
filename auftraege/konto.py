@@ -185,7 +185,17 @@ def gebote_frei(J):
     zeiten += [t for t in (_zeit(a.get("zeit")) for a in ((J.get("auto") or {}).get("log") or []) if a.get("ok") and a["id"] not in bekannt) if t]
     zeiten.sort()
     jetzt = datetime.now(timezone.utc).timestamp()
-    eimer, vorher = float(lim), None
+    leer = _zeit(K.get("gebote_leer_seit"))
+    for f in ((J.get("auto") or {}).get("fehler") or []):        # auch aus abgelehnten Auto-Geboten lernen
+        if "used all" in str(f.get("f", "")).lower() or "keine gebote mehr" in str(f.get("f", "")).lower():
+            t = _zeit(f.get("zeit"))
+            if t and (not leer or t > leer):
+                leer = t
+    if leer:
+        # freelancer.com hat „alle Gebote verbraucht“ gemeldet: ab da bei 0 beginnen, nur spätere Gebote abziehen
+        eimer, vorher, zeiten = 0.0, leer, [t for t in zeiten if t > leer + 60]
+    else:
+        eimer, vorher = float(lim), None
     for t in zeiten:
         if vorher is not None:
             eimer = min(lim, eimer + (t - vorher) / sek)
@@ -193,14 +203,6 @@ def gebote_frei(J):
         vorher = t
     if vorher is not None:
         eimer = min(lim, eimer + (jetzt - vorher) / sek)
-    leer = _zeit(K.get("gebote_leer_seit"))
-    for f in ((J.get("auto") or {}).get("fehler") or []):        # auch aus abgelehnten Auto-Geboten lernen
-        if "used all" in str(f.get("f", "")).lower() or "keine gebote mehr" in str(f.get("f", "")).lower():
-            t = _zeit(f.get("zeit"))
-            if t and (not leer or t > leer):
-                leer = t
-    if leer and (not vorher or leer >= vorher - 60):      # freelancer.com hat „keine Gebote mehr“ gemeldet -> ab da neu zählen
-        eimer = min(eimer, (jetzt - leer) / sek)
     return max(0, int(eimer)), lim, sek
 
 
