@@ -199,5 +199,5 @@ AUTO_GUTE_LAENDER = {"Germany", "Austria", "Switzerland", "United States", "Unit
                      "Belgium", "Luxembourg", "Denmark", "Sweden", "Norway", "Finland", "Ireland", "France", "New Zealand", "Singapore"}
 AUTO_START_BIS_GEWONNEN = 3      # Startphase: bis zu den ersten 3 Zuschlägen (= erste Bewertungen) gezielt kleine, schnelle Aufträge
 AUTO_START_MIN_BUDGET_USD = 30
-AUTO_START_MAX_KONKURRENZ = 15
+AUTO_START_MAX_KONKURRENZ = 25
 AUTO_UEBERSCHUSS_AB = 6     # liegen mindestens so viele Gebote ungenutzt herum, dürfen auch Kunden ohne bestätigte Zahlung (bestätigte zuerst)
