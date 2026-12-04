@@ -181,6 +181,18 @@ def liq_ziel(D, p):
     return list(zip(i, r))
 
 
+def flagge(D, p):
+    """Bull-/Bear-Flagge mit Ausbruchs-Filtern; Trades (Ausstiegs-Kerze, Rendite)."""
+    import muster as MU
+    seite = {"beide": 0, "bull": 1, "bear": -1}[p["seite"]]
+    v = D.get("v")
+    if v is None:
+        v = np.ones(len(D["c"]))
+    aus_i, ren, _, _ = MU.flaggen(D["o"], D["h"], D["l"], D["c"], np.nan_to_num(v), int(p["p_len"]), int(p["f_len"]), float(p["k_pole"]),
+                                  float(p["brk"]), float(p["vmult"]), int(p["trend"]), seite, 2 * D["bars_tag"], E.KOSTEN)
+    return list(zip(aus_i.tolist(), ren.tolist()))
+
+
 IDEEN = {
     "sma": {"name": "Kurs über Durchschnitt (SMA)", "fn": sma,
             "regel": "Long, solange der Schlusskurs über dem gleitenden Durchschnitt liegt – sonst flach bzw. short.",
@@ -226,6 +238,10 @@ IDEEN = {
                  "regel": "Ist der größte Liquidations-Cluster auf einer Seite mindestens 2- bis 5-mal so groß wie der auf der anderen (bis 6 bzw. 10 % Abstand): Einstieg in seine Richtung, Ziel genau am Cluster, Stopp am kleineren Gegen-Cluster.",
                  "verlierer": "Die überhebelten Positionen im großen Cluster: Ihre Zwangsorders sind ein sicherer Abnehmer, den große Händler gezielt ansteuern.",
                  "grid": {"hw": [72, 240], "abstand": [0.06, 0.10], "verh": [2, 3, 5]}},
+    "flagge": {"name": "Bull-/Bear-Flagge mit Fehlausbruch-Filtern", "fn": flagge, "art": "trades", "tf": "1h", "perm": 300, "perm4": 100,
+               "regel": "Mast (≥ k × ATR in p Kerzen), danach enge Flagge (Spanne ≤ 60 % des Masts, Rücksetzer ≤ 50 %). Einstieg beim Schluss jenseits der Flaggenkante; Filter: Ausbruch um brk × ATR, Volumen ≥ vmult × Flaggen-Schnitt, nur mit dem Trend (EMA 200). Stopp an der anderen Kante, Ziel = Mastlänge, spätestens nach 2 Tagen raus.",
+               "verlierer": "Händler, die nach dem Mast gegen den Trend wetten oder zu früh aussteigen – und beim Ausbruch nachkaufen müssen.",
+               "grid": {"seite": ["beide", "bull", "bear"], "p_len": [12], "f_len": [6, 12], "k_pole": [4.0, 6.0], "brk": [0.0, 0.3], "vmult": [0.0, 1.5], "trend": [0, 1]}},
     "lsob": {"name": "LSOB · Liquidity Sweep Orderblock", "fn": lsob, "art": "trades", "tf": "1h", "perm": 300, "perm4": 100,
              "regel": "Sweep eines Swing-Hochs/-Tiefs, Reaktionskerze(n), Orderblock-Box, Retest mit Ablehnungskerze → Einstieg, Stopp hinter dem Docht, festes Ziel (Bootcamp Tag 7). 1 % Risiko je Trade.",
              "verlierer": "Händler, deren Stopps hinter offensichtlichen Hochs/Tiefs liegen und beim Sweep ausgelöst werden.",

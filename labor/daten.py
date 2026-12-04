@@ -18,7 +18,7 @@ def _kl(df):
     t = pd.to_numeric(df.iloc[:, 0], errors="coerce").to_numpy()
     t = np.where(t > 1e14, t / 1000, t)
     out = pd.DataFrame({"o": pd.to_numeric(df.iloc[:, 1]), "h": pd.to_numeric(df.iloc[:, 2]), "l": pd.to_numeric(df.iloc[:, 3]),
-                        "c": pd.to_numeric(df.iloc[:, 4])})
+                        "c": pd.to_numeric(df.iloc[:, 4]), "v": pd.to_numeric(df.iloc[:, 5], errors="coerce")})
     out.index = pd.to_datetime(t, unit="ms")
     return out
 
@@ -44,7 +44,7 @@ def kerzen(coin, tf=None):
     df = pd.concat(teile).sort_index()
     df = df[~df.index.duplicated()]
     if (tf or E.TF) != "1h":
-        df = df.resample(tf or E.TF, origin="epoch").agg({"o": "first", "h": "max", "l": "min", "c": "last"}).dropna()
+        df = df.resample(tf or E.TF, origin="epoch").agg({"o": "first", "h": "max", "l": "min", "c": "last", "v": "sum"}).dropna()
     return df
 
 

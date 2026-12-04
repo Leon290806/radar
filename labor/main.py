@@ -60,7 +60,8 @@ def push(text, titel, dringend=False):
 
 def arrays(df, f, tf="4h", oi=None):
     A = {"o": df["o"].to_numpy(float), "h": df["h"].to_numpy(float), "l": df["l"].to_numpy(float), "c": df["c"].to_numpy(float),
-         "f": np.asarray(f, float), "stunde": df.index.hour.to_numpy(), "t": df.index, "bars_tag": {"1h": 24, "4h": 6}[tf]}
+         "f": np.asarray(f, float), "stunde": df.index.hour.to_numpy(), "t": df.index, "bars_tag": {"1h": 24, "4h": 6}[tf],
+         "v": df["v"].to_numpy(float) if "v" in df else np.ones(len(df))}
     if oi is not None:
         A["oi"] = np.asarray(oi, float)
     return A
@@ -214,6 +215,11 @@ def main():
     try:   # aktuelle Modell-Heatmap je Coin (für die Anzeige im Smart-Money-Radar, Reiter Liquidationen)
         import heatmap as HM
         J["heatmap"] = {c: HM.karte(D, 240) for c, D in DS.get("1h", {}).items() if "oi" in D}
+        try:
+            import muster as MU
+            J["flaggen_stat"] = {c: MU.basis_statistik(D) for c, D in DS.get("1h", {}).items()}
+        except Exception as ex:
+            print("Flaggen-Statistik:", type(ex).__name__)
         # Spur aus dem Rückblick: "Cluster als Ziel" mit 6 % Abstand und 5x Übergewicht war seit 09/2024 auf allen drei Coins im Plus
         # (im Entwicklungszeitraum davor nicht) -> fest eingestellt ab heute auf Papier weiterverfolgen, ohne Nachoptimieren.
         LF = J.setdefault("liq_forward", {"start": int(time.time() * 1000), "varianten": [{"hw": 72, "abstand": 0.06, "verh": 5}, {"hw": 240, "abstand": 0.06, "verh": 5}]})
