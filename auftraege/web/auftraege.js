@@ -152,7 +152,8 @@ const empf = D.eintraege.filter(e => e.empfehlbar);
 const HEUTE = (D.heute || []).map(i => NACH_ID[i]).filter(Boolean);
 const PR = ((D.praemien || {}).liste || []);
 const PR_OFFEN = PR.filter(p => p.status === "neu" && (p.ki || {}).lohnt);
-const tabs = [["heute", "Heute", HEUTE.length], ["praemien", "Prämien", PR_OFFEN.length || null], ["uebersicht", "Übersicht", TOP.length], ["alle", "Alle Aufträge", empf.length], ["quellen", "Quellen", Object.keys(D.quellen).length],
+const BL = ((D.loesungen || {}).liste || []).filter(x => x.status === "bereit" || x.status === "Prüfung fehlgeschlagen");
+const tabs = [["heute", "Heute", HEUTE.length], ["bounties", "Bounties", BL.length || null], ["praemien", "Prämien", PR_OFFEN.length || null], ["uebersicht", "Übersicht", TOP.length], ["alle", "Alle Aufträge", empf.length], ["quellen", "Quellen", Object.keys(D.quellen).length],
   ["lernen", "Lernen", null], ["ergebnisse", "Ergebnisse", D.feedback.length || null]];
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
@@ -234,7 +235,7 @@ function loesungenKarte() {
   const nm = (Lx.liste || []).filter(x => x.status === "nicht machbar").length;
   const kopier = (id, txt) => `<button class="knopf klein" onclick="navigator.clipboard.writeText(document.getElementById('${id}').textContent);this.textContent='kopiert ✓'">${txt}</button>`;
   return `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">🧩 Bounty-Löser</h3>
-    <div class="cs">Zweimal am Tag erarbeitet Claude für die besten Programmier-Prämien einen Lösungsvorschlag (Projekt wird nur gelesen, nichts ausgeführt). Du prüfst und reichst ein – unter deinem GitHub-Namen. ${zahl(Lx.versucht || 0)} Prämien angeschaut${nm ? `, ${nm} ehrlich als „nicht machbar“ eingestuft` : ""}.<br><b>Automatisch einreichen:</b> ${esc(Lx.auto_status || "noch nicht geprüft")} – nur Lösungen mit mindestens 75 % Sicherheit, höchstens eine neue pro Tag, immer mit KI-Hinweis. Expensify: erst Vorschlag, Pull Request nach Zuweisung.</div></div></div>
+    <div class="cs">Zweimal am Tag erarbeitet Claude für die besten Programmier-Prämien einen Lösungsvorschlag (Projekt wird nur gelesen, nichts ausgeführt). Du prüfst und reichst ein – unter deinem GitHub-Namen. ${zahl(Lx.versucht || 0)} Prämien angeschaut${nm ? `, ${nm} ehrlich als „nicht machbar“ eingestuft` : ""}.<br><b>Automatisch einreichen:</b> ${esc(Lx.auto_status || "noch nicht geprüft")} – Pull Requests ab 75 % Sicherheit, Expensify-Vorschläge ab 50 %, höchstens eine neue Einreichung pro Tag, immer mit KI-Hinweis. Expensify: erst Vorschlag, Pull Request nach Zuweisung.</div></div></div>
     ${L.length ? L.map((x, i) => `<details style="border-top:1px solid var(--line);padding:10px 0" ${i === 0 ? "open" : ""}><summary>${x.einreichung ? `<span class="badge ${/PR geöffnet|Vorschlag gepostet/.test(x.einreichung) ? "b-kauf" : "b-neutral"}">${esc(x.einreichung)}</span> ` : ""}<b>${esc(x.titel)}</b> <span class="mute">· ${esc(x.repo)} · ${x.betrag ? zahl(x.betrag) + " " + esc(x.waehrung || "") : "Betrag ?"} · Sicherheit ${Math.round((x.sicherheit || 0) * 100)} % · ${zahl(x.zeilen)} Zeilen</span>${x.status !== "bereit" ? ' <span class="badge b-neutral">Syntax prüfen</span>' : ""}</summary>
       <p style="margin:8px 0">${esc(x.zusammenfassung || "")}</p>
       ${x.pr_url ? `<p><a href="${esc(x.pr_url)}" target="_blank" rel="noopener">→ Pull Request ansehen</a></p>` : ""}${x.kommentar_url ? `<p><a href="${esc(x.kommentar_url)}" target="_blank" rel="noopener">→ Vorschlag ansehen</a></p>` : ""}
@@ -317,7 +318,7 @@ function heuteTab() {
   const mz = monatsziel();
   const andere = empf.filter(e => e.art !== "freelance" && !e.feedback).sort((x, y) => (y.rang || 0) - (x.rang || 0)).slice(0, 4);
   let vorgewaehlt = 0;
-  host.innerHTML = autoKarte() + loesungenKarte() + `
+  host.innerHTML = autoKarte() + `
   <section class="h-held">
     <div><div class="h-datum">${esc(datum)}</div>
       <h2 class="h-titel">${liste.length ? `${liste.length} ${liste.length === 1 ? "Auftrag wartet" : "Aufträge warten"} auf deine Freigabe` : "Für heute ist alles erledigt"}</h2>
@@ -440,6 +441,7 @@ function uebersicht() {
   h += `<div class="grid" style="margin-top:16px"><div class="card c12"><div class="ch"><div><h3 class="ct">Verlauf</h3><div class="cs">Erwarteter Wert der Top 5 und Zahl empfehlbarer Aufträge je Lauf</div></div></div><div id="ch-verlauf"></div></div></div>`;
   $("#t-uebersicht").innerHTML = h;
   $("#t-praemien").innerHTML = praemienTab();
+  $("#t-bounties").innerHTML = loesungenKarte();
 }
 
 /* ---------- Alle Aufträge ---------- */

@@ -410,7 +410,8 @@ def einreichen(L):
             continue
         if neu_heute >= AUTO_NEU_PRO_TAG:
             break
-        if (x.get("sicherheit") or 0) < AUTO_MIN_SICHERHEIT or x.get("pruef_fehler"):
+        grenze = 0.5 if x.get("expensify") else AUTO_MIN_SICHERHEIT    # Expensify: erst nur ein Vorschlag (Analyse), Code erst nach Zuweisung
+        if (x.get("sicherheit") or 0) < grenze or x.get("pruef_fehler"):
             x["einreichung"] = "nicht automatisch: zu unsicher – bitte selbst prüfen"
             continue
         if zugewiesen and login not in zugewiesen:

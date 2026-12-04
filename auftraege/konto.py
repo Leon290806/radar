@@ -279,7 +279,7 @@ def auto_bieten(J, push):
             grund = "Bewerbungstext fehlt"
         elif e.get("skill_fehlt"):
             grund = "Skill fehlt im Profil"
-        elif str(e.get("sprache") or "en").lower()[:2] not in ("en", "de"):
+        elif str(e.get("sprache") or "en").lower()[:2] not in ("en", "de") or re.search(r"[\u0600-\u06FF\u0400-\u04FF\u0900-\u097F\u4E00-\u9FFF]", e.get("titel") or ""):
             grund = "Auftrag in anderer Sprache"
         elif E.AUTO_NUR_ZAHLUNG_OK and not (e.get("kunde") or {}).get("zahlung_ok") and frei < E.AUTO_UEBERSCHUSS_AB:
             grund = "Kunde ohne bestätigte Zahlung"
