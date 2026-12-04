@@ -127,6 +127,11 @@ def issue_laden(e):
         if b and not re.search(r"/attempt|algora|bounty", b[:200], re.I):
             text += f"\n\n--- Kommentar von {k.get('user', {}).get('login')}:\n{b[:1500]}"
     info = gh(f"https://api.github.com/repos/{repo}") or {}
+    # Schutz vor Lockvogel-/Test-Projekten, die KI-Bots anziehen: zu wenig echte Nutzer, viel mehr Forks als Sterne, „Test-Fixture“ im Text
+    sterne, forks = info.get("stargazers_count") or 0, info.get("forks_count") or 0
+    beschr = f"{info.get('description') or ''} {it.get('body') or ''}".lower()
+    if sterne < 100 or (forks > 3 * sterne and sterne < 2000) or re.search(r"test fixture|sandbox|not a production|honeypot|star (this|the) repo", beschr):
+        return {"unseriös": True, "repo": repo}
     return {"repo": repo, "nr": nr, "titel": it.get("title") or e.get("titel"), "text": text[:12000], "groesse_kb": info.get("size") or 0,
             "zweig": info.get("default_branch") or "main", "sprache": info.get("language")}
 
@@ -229,6 +234,8 @@ def loesen(e):
     info = issue_laden(e)
     if not info:
         return {"status": "geschlossen"}
+    if info.get("unseriös"):
+        return {"status": "unseriöses Projekt", "repo": info["repo"]}
     if info["groesse_kb"] > MAX_REPO_KB:
         return {"status": "zu groß", "repo": info["repo"]}
     tmp = tempfile.mkdtemp(prefix="bounty-")
@@ -388,6 +395,15 @@ def einreichen(L):
         L["auto_status"] = "GitHub-Token ungültig"
         return
     L["auto_status"] = f"an ({login})"
+    for x in L["loesungen"]:
+        if x.get("einreichung") == "PR geöffnet" and x.get("pr_url") and not x.get("aufgeraeumt"):
+            info = gh(f"https://api.github.com/repos/{x['repo']}") or {}
+            st, fo = info.get("stargazers_count") or 0, info.get("forks_count") or 0
+            if st < 100 or (fo > 3 * st and st < 2000) or re.search(r"test fixture|sandbox|not a production", (info.get("description") or "").lower()):
+                nr = x["pr_url"].rstrip("/").split("/")[-1]
+                c, _ = gh_schreib("PATCH", f"/repos/{x['repo']}/pulls/{nr}", state="closed")
+                x.update({"einreichung": "PR zurückgezogen (Test-Projekt ohne echte Prämie)" if c == 200 else f"Zurückziehen fehlgeschlagen ({c})", "aufgeraeumt": True})
+                log(f"PR in {x['repo']} zurückgezogen: {c}")
     tag = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     neu_heute = sum(1 for x in L["loesungen"] if str(x.get("eingereicht", ""))[:10] == tag)
     for x in L["loesungen"]:
@@ -470,7 +486,7 @@ def main():
         jetzt = datetime.now(timezone.utc).isoformat(timespec="seconds")
         L["versucht"][e["id"]] = {"zeit": jetzt, "status": erg["status"], "titel": e.get("titel", "")[:120], "url": e.get("url")}
         log(f"  {e.get('titel', '')[:70]} -> {erg['status']} ({time.time() - t0:.0f} s)")
-        if erg["status"] in ("geschlossen", "zu groß", "Klonen fehlgeschlagen", "keine passenden Dateien gefunden"):
+        if erg["status"] in ("geschlossen", "zu groß", "Klonen fehlgeschlagen", "keine passenden Dateien gefunden", "unseriöses Projekt"):
             continue          # kostet keine KI – nächsten Kandidaten nehmen
         n += 1
         if erg["status"] in ("bereit", "Prüfung fehlgeschlagen", "nicht machbar"):
