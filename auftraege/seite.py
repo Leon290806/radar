@@ -38,7 +38,7 @@ def loesungen_daten():
         y = dict(x)
         y["patch"] = (x.get("patch") or "")[:60_000]
         liste.append(y)
-    return {"liste": liste, "versucht": len(L.get("versucht") or {}), "stand": L.get("stand")}
+    return {"liste": liste, "versucht": len(L.get("versucht") or {}), "stand": L.get("stand"), "auto_status": L.get("auto_status")}
 
 
 def praemien_daten():

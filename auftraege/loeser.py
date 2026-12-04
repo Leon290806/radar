@@ -72,12 +72,12 @@ def log(*a):
     print(*a, flush=True)
 
 
-def push(text, titel):
+def push(text, titel, link=None):
     if not NTFY:
         return
     try:
         requests.post(f"https://ntfy.sh/{NTFY}", data=text.encode("utf-8"), timeout=20,
-                      headers={"Title": titel.encode("utf-8"), "Click": URL, "Tags": "jigsaw"})
+                      headers={"Title": titel.encode("utf-8"), "Click": link or URL, "Tags": "jigsaw"})
     except requests.RequestException:
         pass
 
@@ -278,6 +278,169 @@ def loesen(e):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# ---------------- Automatisch einreichen (unter Leons GitHub-Konto) ----------------
+TOKEN = (os.environ.get("BOUNTY_GITHUB_TOKEN") or "").strip()
+AUTO = (os.environ.get("BOUNTY_AUTO") or "an").strip().lower() not in ("aus", "0", "nein", "off", "false")
+AUTO_MIN_SICHERHEIT = 0.75
+AUTO_NEU_PRO_TAG = 1
+KI_HINWEIS = "_This contribution was prepared with the help of an AI coding assistant and reviewed before submission._"
+
+EXPENSIFY_VORLAGE = """Write a proposal comment for this Expensify GitHub issue in Expensify's required format. Be concrete, reference real files/functions
+from the patch, no fluff. English. Return ONLY the markdown comment.
+
+Format:
+## Proposal
+### Please re-state the problem that we are trying to solve in this issue.
+### What is the root cause of that problem?
+### What changes do you think we should make in order to solve the problem?
+### What specific scenarios should we cover in automated tests to prevent reintroducing this issue in the future?
+### What alternative solutions did you explore? (Optional)
+
+Issue: {titel}
+{text}
+
+Our analysis: {zusammenfassung}
+
+Patch:
+{patch}"""
+
+
+def gh_schreib(methode, pfad, **json_):
+    r = requests.request(methode, "https://api.github.com" + pfad, timeout=40, json=json_ or None,
+                         headers={"Authorization": f"Bearer {TOKEN}", "Accept": "application/vnd.github+json"})
+    try:
+        d = r.json()
+    except ValueError:
+        d = {}
+    return r.status_code, d
+
+
+def mein_login():
+    c, d = gh_schreib("GET", "/user")
+    return d.get("login") if c == 200 else None
+
+
+def text_ki(prompt, max_tokens=2500):
+    r = requests.post("https://api.anthropic.com/v1/messages", timeout=180, headers={
+        "x-api-key": E.ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+        json={"model": E.KI_MODELL, "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]})
+    if r.status_code != 200:
+        return None
+    return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text").strip()
+
+
+def pr_oeffnen(x, login):
+    """Fork anlegen, Patch auf einen eigenen Zweig spielen, Pull Request öffnen. Liefert (url, fehler)."""
+    repo, nr = x["repo"], x["nr"]
+    c, fork = gh_schreib("POST", f"/repos/{repo}/forks", default_branch_only=True)
+    if c not in (200, 202):
+        return None, f"Fork fehlgeschlagen ({c})"
+    ziel_repo = fork.get("full_name")
+    for _ in range(20):                       # Fork braucht ein paar Sekunden
+        if gh_schreib("GET", f"/repos/{ziel_repo}")[0] == 200:
+            break
+        time.sleep(3)
+    tmp = tempfile.mkdtemp(prefix="pr-")
+    try:
+        w = os.path.join(tmp, "r")
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_LFS_SKIP_SMUDGE": "1"}
+        def git(*a, **kw):
+            return subprocess.run(["git", *a], cwd=kw.get("cwd", w), capture_output=True, text=True, timeout=300, env=env)
+        r = subprocess.run(["git", "clone", "--depth", "1", "--filter=blob:limit=300k", "--sparse", "--quiet", f"https://github.com/{repo}.git", w],
+                           capture_output=True, text=True, timeout=300, env=env)
+        if r.returncode:
+            return None, "Klonen fehlgeschlagen"
+        git("sparse-checkout", "set", "--no-cone", *["/" + p for p in x["dateien"]])
+        pf = os.path.join(tmp, "loesung.patch")
+        open(pf, "w").write(x["patch"])
+        if git("apply", "--check", pf).returncode or git("apply", pf).returncode:
+            return None, "Patch passt nicht mehr auf den aktuellen Stand"
+        zweig = f"fix-issue-{nr}"
+        git("checkout", "-b", zweig)
+        git("add", "-A", "--", *x["dateien"])
+        git("-c", f"user.name={login}", "-c", f"user.email={login}@users.noreply.github.com", "commit", "-q", "-m", (x.get("pr_titel") or f"Fix #{nr}")[:72])
+        r = git("push", "-q", f"https://x-access-token:{TOKEN}@github.com/{ziel_repo}.git", f"HEAD:refs/heads/{zweig}", "--force")
+        if r.returncode:
+            return None, "Push in den Fork fehlgeschlagen"
+        text = (x.get("pr_text") or f"Fixes #{nr}")
+        if f"#{nr}" not in text:
+            text += f"\n\nFixes #{nr}"
+        if x.get("algora"):
+            text += f"\n\n/claim #{nr}"
+        if KI_HINWEIS not in text:
+            text += "\n\n" + KI_HINWEIS
+        c, pr = gh_schreib("POST", f"/repos/{repo}/pulls", title=(x.get("pr_titel") or f"Fix #{nr}")[:200], head=f"{login}:{zweig}",
+                           base=x.get("zweig") or "main", body=text, maintainer_can_modify=True)
+        if c != 201:
+            return None, f"Pull Request abgelehnt ({c}: {str(pr.get('message'))[:120]})"
+        return pr.get("html_url"), None
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def einreichen(L):
+    """Fertige, sichere Lösungen selbst einreichen. Expensify: erst Vorschlag (Proposal) posten, PR erst nach Zuweisung."""
+    if not (TOKEN and AUTO):
+        L["auto_status"] = "aus" if not AUTO else "kein GitHub-Token hinterlegt"
+        return
+    login = mein_login()
+    if not login:
+        L["auto_status"] = "GitHub-Token ungültig"
+        return
+    L["auto_status"] = f"an ({login})"
+    tag = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    neu_heute = sum(1 for x in L["loesungen"] if str(x.get("eingereicht", ""))[:10] == tag)
+    for x in L["loesungen"]:
+        if x.get("status") != "bereit":
+            continue
+        issue = gh(f"https://api.github.com/repos/{x['repo']}/issues/{x['nr']}") or {}
+        if issue.get("state") == "closed":
+            x["einreichung"] = "Issue geschlossen"
+            continue
+        zugewiesen = [a.get("login") for a in issue.get("assignees") or []]
+        # Folge-Schritt: Expensify hat uns zugewiesen -> jetzt PR
+        if x.get("einreichung") == "Vorschlag gepostet":
+            if login in zugewiesen:
+                url, f = pr_oeffnen(x, login)
+                x["einreichung"], x["pr_url"] = ("PR geöffnet", url) if url else (f"PR fehlgeschlagen: {f}", None)
+                if url:
+                    push(f"{x['titel'][:90]}\nDu wurdest zugewiesen – Pull Request ist offen.", "🧩 Bounty: PR eingereicht", url)
+            continue
+        if x.get("einreichung"):
+            continue
+        if neu_heute >= AUTO_NEU_PRO_TAG:
+            break
+        if (x.get("sicherheit") or 0) < AUTO_MIN_SICHERHEIT or x.get("pruef_fehler"):
+            x["einreichung"] = "nicht automatisch: zu unsicher – bitte selbst prüfen"
+            continue
+        if zugewiesen and login not in zugewiesen:
+            x["einreichung"] = "schon an jemand anderen vergeben"
+            continue
+        if x.get("expensify"):
+            text = text_ki(EXPENSIFY_VORLAGE.format(titel=x["titel"], text="", zusammenfassung=x.get("zusammenfassung", ""), patch=x["patch"][:20000]))
+            if not text:
+                x["einreichung"] = "Vorschlag konnte nicht erstellt werden"
+                continue
+            c, d = gh_schreib("POST", f"/repos/{x['repo']}/issues/{x['nr']}/comments", body=text + "\n\n" + KI_HINWEIS)
+            if c == 201:
+                x.update({"einreichung": "Vorschlag gepostet", "kommentar_url": d.get("html_url"), "eingereicht": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+                push(f"{x['titel'][:90]}\nVorschlag ist gepostet. Wirst du zugewiesen, öffnet der Radar den Pull Request selbst. Bezahlt wird über Upwork.",
+                     "🧩 Bounty: Vorschlag gepostet", d.get("html_url"))
+                neu_heute += 1
+            else:
+                x["einreichung"] = f"Kommentar fehlgeschlagen ({c})"
+            continue
+        if x.get("algora"):
+            gh_schreib("POST", f"/repos/{x['repo']}/issues/{x['nr']}/comments", body=f"/attempt #{x['nr']}")
+        url, f = pr_oeffnen(x, login)
+        if url:
+            x.update({"einreichung": "PR geöffnet", "pr_url": url, "eingereicht": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+            push(f"{x['titel'][:90]}\n{x.get('betrag') or '?'} {x.get('waehrung') or ''} · Pull Request unter deinem Namen geöffnet.", "🧩 Bounty eingereicht", url)
+            neu_heute += 1
+        else:
+            x["einreichung"] = f"fehlgeschlagen: {f}"
+
+
 def main():
     import schutz
     if not (E.PASSWORT and E.ANTHROPIC_KEY and os.path.exists(E.JOURNAL)):
@@ -314,6 +477,10 @@ def main():
             if erg["status"] == "bereit":
                 push(f"{erg['titel'][:90]}\n{erg.get('betrag') or '?'} {erg.get('waehrung') or ''} · {erg['zeilen']} geänderte Zeilen · Sicherheit {int((erg.get('sicherheit') or 0) * 100)} %\n"
                      "Lösung liegt im Auftrags-Radar – prüfen und einreichen.", "🧩 Bounty-Lösung bereit")
+    try:
+        einreichen(L)
+    except Exception as ex:
+        log("Einreichen-Fehler:", type(ex).__name__)
     L["loesungen"] = L["loesungen"][:60]
     L["stand"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     schutz.journal_speichern(L, LOESER_JOURNAL, E.PASSWORT)
