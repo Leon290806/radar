@@ -55,8 +55,9 @@ def _ema(c, n):
 
 
 @njit(cache=True)
-def flaggen(o, h, l, c, v, p_len, f_len, k_pole, brk, vmult, trend, seite, max_hold, kosten):
-    """seite: 1 = nur Bull, -1 = nur Bear, 0 = beide. Liefert Arrays: Ausstiegs-Index, Rendite, Richtung, Ergebnis-Art (1 Ziel, -1 Stopp, 0 Zeit)."""
+def flaggen(o, h, l, c, v, p_len, f_len, k_pole, brk, vmult, trend, seite, max_hold, kosten, modus=1):
+    """seite: 1 = nur Bull, -1 = nur Bear, 0 = beide. modus 1 = Ausbruch in Musterrichtung handeln,
+    modus -1 = gescheiterte Flagge: Ausbruch auf der falschen Seite in dessen Richtung handeln. Liefert Arrays: Ausstiegs-Index, Rendite, Richtung, Ergebnis-Art (1 Ziel, -1 Stopp, 0 Zeit)."""
     n = len(c)
     atr = _atr(h, l, c, 14)
     ema = _ema(c, 200)
@@ -86,13 +87,19 @@ def flaggen(o, h, l, c, v, p_len, f_len, k_pole, brk, vmult, trend, seite, max_h
         d = 0
         if mast >= k_pole * a and seite >= 0:                       # Bull-Flagge
             if fh - fl <= 0.6 * mast and fl >= mast_ende - 0.5 * mast and fh <= mast_ende + 0.25 * mast:
-                if c[t] > fh + brk * atr[t] and (vmult <= 0 or v[t] >= vmult * vm) and (trend == 0 or c[t] > ema[t]):
+                if modus == 1 and c[t] > fh + brk * atr[t]:
                     d = 1
+                elif modus == -1 and c[t] < fl - brk * atr[t]:
+                    d = -1
         elif -mast >= k_pole * a and seite <= 0:                    # Bear-Flagge
             m = -mast
             if fh - fl <= 0.6 * m and fh <= mast_ende + 0.5 * m and fl >= mast_ende - 0.25 * m:
-                if c[t] < fl - brk * atr[t] and (vmult <= 0 or v[t] >= vmult * vm) and (trend == 0 or c[t] < ema[t]):
+                if modus == 1 and c[t] < fl - brk * atr[t]:
                     d = -1
+                elif modus == -1 and c[t] > fh + brk * atr[t]:
+                    d = 1
+        if d != 0 and not ((vmult <= 0 or v[t] >= vmult * vm) and (trend == 0 or (d == 1 and c[t] > ema[t]) or (d == -1 and c[t] < ema[t]))):
+            d = 0
         if d == 0:
             t += 1
             continue

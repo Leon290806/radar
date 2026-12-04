@@ -189,7 +189,8 @@ def flagge(D, p):
     if v is None:
         v = np.ones(len(D["c"]))
     aus_i, ren, _, _ = MU.flaggen(D["o"], D["h"], D["l"], D["c"], np.nan_to_num(v), int(p["p_len"]), int(p["f_len"]), float(p["k_pole"]),
-                                  float(p["brk"]), float(p["vmult"]), int(p["trend"]), seite, 2 * D["bars_tag"], E.KOSTEN)
+                                  float(p["brk"]), float(p["vmult"]), int(p["trend"]), seite, 2 * D["bars_tag"], E.KOSTEN,
+                                  int(p.get("modus", 1)))
     return list(zip(aus_i.tolist(), ren.tolist()))
 
 
@@ -242,6 +243,10 @@ IDEEN = {
                "regel": "Mast (≥ k × ATR in p Kerzen), danach enge Flagge (Spanne ≤ 60 % des Masts, Rücksetzer ≤ 50 %). Einstieg beim Schluss jenseits der Flaggenkante; Filter: Ausbruch um brk × ATR, Volumen ≥ vmult × Flaggen-Schnitt, nur mit dem Trend (EMA 200). Stopp an der anderen Kante, Ziel = Mastlänge, spätestens nach 2 Tagen raus.",
                "verlierer": "Händler, die nach dem Mast gegen den Trend wetten oder zu früh aussteigen – und beim Ausbruch nachkaufen müssen.",
                "grid": {"seite": ["beide", "bull", "bear"], "p_len": [12], "f_len": [6, 12], "k_pole": [4.0, 6.0], "brk": [0.0, 0.3], "vmult": [0.0, 1.5], "trend": [0, 1]}},
+    "flagge_fehl": {"name": "Gescheiterte Flagge (gegen das Muster)", "fn": flagge, "art": "trades", "tf": "1h", "perm": 300, "perm4": 100,
+               "regel": "Gleiche Flaggen-Erkennung, aber gehandelt wird der Ausbruch auf der falschen Seite: Bull-Flagge fällt unter ihre Unterkante → Short, Bear-Flagge steigt über die Oberkante → Long. Stopp an der anderen Kante, Ziel = Mastlänge, spätestens nach 2 Tagen raus. Anlass: Im Labor verlassen nur ~45 % der Flaggen ihre Spanne in Lehrbuch-Richtung.",
+               "verlierer": "Händler, die die Flagge nach Lehrbuch kaufen bzw. shorten und beim Bruch der falschen Kante ausgestoppt werden.",
+               "grid": {"modus": [-1], "seite": ["beide", "bull", "bear"], "p_len": [12], "f_len": [6, 12], "k_pole": [4.0, 6.0], "brk": [0.0, 0.3], "vmult": [0.0, 1.5], "trend": [0, 1]}},
     "lsob": {"name": "LSOB · Liquidity Sweep Orderblock", "fn": lsob, "art": "trades", "tf": "1h", "perm": 300, "perm4": 100,
              "regel": "Sweep eines Swing-Hochs/-Tiefs, Reaktionskerze(n), Orderblock-Box, Retest mit Ablehnungskerze → Einstieg, Stopp hinter dem Docht, festes Ziel (Bootcamp Tag 7). 1 % Risiko je Trade.",
              "verlierer": "Händler, deren Stopps hinter offensichtlichen Hochs/Tiefs liegen und beim Sweep ausgelöst werden.",
