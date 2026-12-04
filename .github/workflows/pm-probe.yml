@@ -7,9 +7,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: git fetch -q origin main && git checkout origin/main -- speicher schutz.py
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install requests
+      - run: pip install cryptography
       - run: python -u probe_pm.py
         env:
-          FREELANCER_TOKEN: ${{ secrets.FREELANCER_TOKEN }}
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}

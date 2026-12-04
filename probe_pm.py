@@ -1,9 +1,5 @@
-import os, requests, json
-H = {"freelancer-oauth-v1": os.environ["FREELANCER_TOKEN"].strip(), "User-Agent": "auftrags-radar (privat)"}
-r = requests.get("https://www.freelancer.com/api/users/0.1/self/", params={"membership_details": "true"}, headers=H, timeout=30)
-m = (r.json().get("result") or {}).get("membership_package") or {}
-print("M", json.dumps({k: v for k, v in m.items() if not isinstance(v, (dict, list))})[:1500])
-for p in ("/memberships/0.1/subscriptions/", "/memberships/0.1/self/", "/users/0.1/self/memberships/"):
-    r = requests.get("https://www.freelancer.com/api" + p, headers=H, timeout=30)
-    t = r.text
-    print("P", p, r.status_code, t[:600])
+import os, schutz
+L = schutz.journal_laden("speicher/loeser.enc", os.environ["RADAR_PASSWORT"])
+print("S", L.get("auto_status"))
+for x in L["loesungen"][:10]:
+    print("L", x.get("status"), "|", x.get("repo"), x.get("nr"), "|", x.get("sicherheit"), "|", x.get("einreichung"), "|", x.get("pr_url") or x.get("kommentar_url"), "|", (x.get("titel") or "")[:60])
