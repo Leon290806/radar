@@ -199,6 +199,12 @@ def main():
             extra.setdefault(tf_von(i), list(E.GEGENPROBE))
     roh = daten.alles(tfs, extra)
     DS = {tf: {c: arrays(v["df"], v["f"], tf, v.get("oi")) for c, v in roh[tf].items()} for tf in tfs}
+    for tf in DS:                                   # Vergleichskurs für Ideen mit Bezug zu BTC (BTC selbst: ETH)
+        for c, D in DS[tf].items():
+            ref = "ETH" if c == "BTC" else "BTC"
+            if ref in DS[tf]:
+                R_ = DS[tf][ref]
+                D["ref_c"] = pd.Series(R_["c"], index=R_["t"]).reindex(D["t"]).ffill().to_numpy()
     K15 = J.setdefault("k15", {"m": [], "cursor": None})
     try:
         neu = PM15.laden(K15, 900)

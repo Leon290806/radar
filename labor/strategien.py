@@ -280,6 +280,9 @@ IDEEN = {
              "grid": {"REAKTION": [1, 2], "SL": ["docht", "block"], "TP": [1.5, 2.0, 3.0], "MGMT": ["fest", "be"]}},
 }
 
+from ideen2 import IDEEN2  # noqa: E402
+IDEEN.update(IDEEN2)
+
 
 def kombinationen(iid):
     g = IDEEN[iid]["grid"]
