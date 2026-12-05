@@ -266,6 +266,26 @@ const RENDER = {
   },
 
   scanner(el) {
+    RENDER._scanner(el);
+    const WV = (D.wetter || {}).varianten || [];
+    if (!WV.length) return;
+    const H = (D.wetter || {}).verlauf_haupt || [];
+    const name = { nur_heute: "Nur heute (Nowcast)", streng: "Streng (30 Punkte)", favorit: "Favorit folgen", longshot_nein: "Außenseiter verkaufen", mix: "Markt+Modell 70/30" };
+    const kap = (D.wetter || {}).kapital || 10000;
+    const zeilen = [{ name: "Hauptmodell", regel: "aktuelle Regel (15 Punkte Vorteil)", n: (D.wetter || {}).n, gewonnen: (D.wetter || {}).gewonnen, ergebnis: (D.wetter || {}).ergebnis, einsatz_summe: (D.wetter || {}).einsatz_summe, verlauf: H }]
+      .concat(WV.map(v => ({ ...v, name: name[v.name] || v.name }))).sort((a, b) => (b.ergebnis || 0) - (a.ergebnis || 0));
+    el.insertAdjacentHTML("afterbegin", `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Varianten-Wettbewerb Wetter</h3><div class="cs">Alle Varianten laufen parallel im Papier-Test mit je ${usd(100)} pro Wette – die beste setzt sich mit der Zeit durch. Erst ab ~50 abgerechneten Wetten aussagekräftig.</div></div></div>
+      <div class="chart" id="wx-arena"></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Variante</th><th class="l">Regel</th><th>Wetten</th><th>Treffer</th><th>Ergebnis</th><th>je Einsatz</th></tr></thead><tbody>
+      ${zeilen.map(v => `<tr><td class="l"><b>${esc(v.name)}</b></td><td class="l klein">${esc(v.regel)}</td><td>${zahl(v.n)}</td><td>${v.n ? pct(v.gewonnen / v.n, 0, false) : "–"}</td><td class="${kl(v.ergebnis)}">${usdVz(v.ergebnis)}</td><td class="${kl(v.ergebnis)}">${v.einsatz_summe ? pct(v.ergebnis / v.einsatz_summe, 1) : "–"}</td></tr>`).join("")}
+      </tbody></table></div></div>`);
+    const ts = Array.from(new Set(zeilen.flatMap(v => (v.verlauf || []).map(p => p[0])))).sort((a, b) => a - b);
+    const reihe = v => { let j = 0, l = null; const V = v.verlauf || []; return ts.map(t => { while (j < V.length && V[j][0] <= t) { l = V[j][1] - kap; j++; } return l; }); };
+    const farben = ["--s7", "--s1", "--s2", "--s3", "--s4", "--s5"];
+    linie($("#wx-arena", el), ts, zeilen.map((v, i) => ({ name: v.name, farbe: farben[i % farben.length], v: reihe(v), breite: v.name === "Hauptmodell" ? 2.6 : 1.6, strich: v.name === "Hauptmodell" })), v => usdVz(v), 220);
+  },
+
+  _scanner(el) {
     const W = D.wetter || { signale: [], offen: [], trades: [], verlauf: [], n: 0, gewonnen: 0, ergebnis: 0, kapital: 10000, brier: {},
       regeln: { vorteil: 0.15, einsatz: 100, liq: 500, sigma_heute: 0.8, sigma_morgen: 1.2, slippage: 0.02 } };
     const sig = (W.signale || []).filter(x => x.signal), wert = W.kapital + W.ergebnis;

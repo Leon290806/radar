@@ -226,6 +226,76 @@ def wahrscheinlichkeiten(members, spannen, sigma):
     return [p / s for p in out]
 
 
+# ------------------------------------------------------------------ Varianten-Wettbewerb (alle parallel im Papier-Test)
+VARIANTEN = {
+    "nur_heute": "wie das Hauptmodell, aber nur Märkte von heute mit laufender Messung (Nowcast)",
+    "streng": "Hauptmodell mit doppelter Hürde: mind. 30 Prozentpunkte Vorteil",
+    "favorit": "dem Markt folgen: Favoriten (größte Spanne) kaufen, wenn Preis ≤ 0,90 und das Modell zustimmt",
+    "longshot_nein": "Außenseiter verkaufen: NEIN auf Spannen für 3–12 Cent, die das Modell unter 2 % sieht",
+    "mix": "Markt und Modell mischen (70/30) und erst ab 8 Punkten Abstand handeln",
+}
+
+
+def _var_kandidaten(name, zeilen, nowcast, stunden_rest):
+    """Bestes Signal einer Variante in einem Ereignis: (Seite, Zeile, Vorteil, Preis) oder None."""
+    best = None
+    for z in zeilen:
+        if z["liq"] < E.WX_MIN_LIQ:
+            continue
+        ask, bid, p, mk = z["ask"], z["bid"], z["p"], z["preis"]
+        kand = None
+        if name in ("nur_heute", "streng"):
+            if name == "nur_heute" and not (nowcast and stunden_rest < 24):
+                return None
+            h = 0.30 if name == "streng" else E.WX_MIN_VORTEIL
+            if ask and 0.02 <= ask <= 0.92 and p - ask >= h:
+                kand = ("JA", z, p - ask, ask)
+            elif bid and 0.08 <= bid <= 0.98 and bid - p >= h:
+                kand = ("NEIN", z, bid - p, 1 - bid)
+        elif name == "favorit":
+            if mk is not None and mk == max((y["preis"] or 0) for y in zeilen) and ask and 0.3 <= ask <= 0.90 and p >= ask:
+                kand = ("JA", z, p - ask + 0.001, ask)
+        elif name == "longshot_nein":
+            if bid and 0.03 <= bid <= 0.12 and p < 0.02:
+                kand = ("NEIN", z, bid - p, 1 - bid)
+        elif name == "mix" and mk is not None:
+            q = 0.7 * mk + 0.3 * p
+            if ask and 0.02 <= ask <= 0.92 and q - ask >= 0.08:
+                kand = ("JA", z, q - ask, ask)
+            elif bid and 0.08 <= bid <= 0.98 and bid - q >= 0.08:
+                kand = ("NEIN", z, bid - q, 1 - bid)
+        if kand and (not best or kand[2] > best[2]):
+            best = kand
+    return best
+
+
+def _var_buchen(V, best, e, info, jetzt):
+    key = f"{e['slug']}|{best[1]['titel']}|{best[0]}"
+    if key in V["offen"] or key in V.get("erledigt", []) or len(V["offen"]) >= E.WX_MAX_OFFEN:
+        return False
+    V["offen"][key] = {"slug": e["slug"], "stadt": info["stadt"], "titel": best[1]["titel"], "seite": best[0],
+                       "preis": round(min(0.99, best[3] * (1 + E.WX_SLIPPAGE)), 4), "p": best[1]["p"], "einsatz": E.WX_EINSATZ,
+                       "zeit": int(jetzt), "market_id": best[1]["id"]}
+    return True
+
+
+def _var_abrechnen(W, slug, ergebnis):
+    for V in (W.get("varianten") or {}).values():
+        for key in [k for k, t in V["offen"].items() if t["slug"] == slug]:
+            t = V["offen"].pop(key)
+            o = ergebnis.get(t["market_id"])
+            if o is None:
+                continue
+            gew = (o == 1) if t["seite"] == "JA" else (o == 0)
+            erg = (t["einsatz"] / t["preis"] if gew else 0) - t["einsatz"]
+            V["ergebnis"] += erg
+            V["einsatz_summe"] += t["einsatz"]
+            V["n"] += 1
+            V["gewonnen"] += gew
+            V["trades"] = (V["trades"] + [{**t, "gewonnen": gew, "erg": round(erg, 2), "aufgeloest": int(time.time())}])[-150:]
+            V["erledigt"] = (V.get("erledigt", []) + [key])[-1500:]
+
+
 def scannen(W, protokoll):
     """Ein Scan: Signale berechnen, Papier-Käufe tätigen, aufgelöste Märkte abrechnen."""
     jetzt = time.time()
@@ -235,7 +305,7 @@ def scannen(W, protokoll):
     icaos = sorted({i["icao"] for _, i in infos})
     W["stationen"] = stationen(icaos, W.get("stationen", {}))
     obs = beobachtet(icaos)
-    ens_cache, signale, kandidaten = {}, [], []
+    ens_cache, signale, kandidaten, var_kand = {}, [], [], {}
     for e, info in infos:
         st = W["stationen"].get(info["icao"])
         if not st:
@@ -308,6 +378,10 @@ def scannen(W, protokoll):
         signale.append(ev)
         if best:
             kandidaten.append((best, e, info))
+        for vn in VARIANTEN:
+            vb = _var_kandidaten(vn, zeilen, bool(nowcast), stunden_rest)
+            if vb:
+                var_kand.setdefault(vn, []).append((vb, e, info))
         # für die Treffsicherheits-Messung: letzte Schätzung je Spanne vor Marktende merken
         # erste Schätzung je Vorlauf-Fenster merken: so sieht man, ob das Modell früh (wenn der Markt noch dünn ist) besser liegt
         fenster = "> 36 Std." if stunden_rest > 36 else ("12–36 Std." if stunden_rest > 12 else "< 12 Std.")
@@ -328,6 +402,14 @@ def scannen(W, protokoll):
                            "seite": best[0], "preis": round(preis, 4), "p": best[1]["p"], "einsatz": E.WX_EINSATZ, "zeit": int(jetzt),
                            "market_id": best[1]["id"]}
         neu += 1
+    VS = W.setdefault("varianten", {})
+    for vn in VARIANTEN:
+        V = VS.setdefault(vn, {"start": int(jetzt * 1000), "offen": {}, "trades": [], "ergebnis": 0.0, "einsatz_summe": 0.0, "n": 0, "gewonnen": 0, "verlauf": []})
+        n_neu = 0
+        for vb, e, info in sorted(var_kand.get(vn, []), key=lambda k: -k[0][2]):
+            if n_neu >= E.WX_MAX_NEU_PRO_SCAN:
+                break
+            n_neu += _var_buchen(V, vb, e, info, jetzt)
     W["signale"] = sorted(signale, key=lambda s: -(s["signal"]["vorteil"] if s["signal"] else 0))
     W["letzter_scan"] = int(jetzt)
     abrechnen(W)
@@ -336,7 +418,8 @@ def scannen(W, protokoll):
 
 def abrechnen(W):
     """Aufgelöste Märkte: Papier-Trades abrechnen und Modell gegen Markt bewerten."""
-    slugs = sorted({t["slug"] for t in W["offen"].values()} | set(W["schaetzungen"]) | set(W.get("schaetzungen_h") or {}))
+    slugs = sorted({t["slug"] for t in W["offen"].values()} | set(W["schaetzungen"]) | set(W.get("schaetzungen_h") or {})
+                   | {t["slug"] for V in (W.get("varianten") or {}).values() for t in V["offen"].values()})
     heute = datetime.now(timezone.utc).date()
     for slug in slugs:
         datum = re.search(r"-on-([a-z]+-\d+-\d{4})$", slug)
@@ -389,6 +472,7 @@ def abrechnen(W):
                         B3["n"] += 1
                         B3["modell"] += (z["p"] - o) ** 2
                         B3["markt"] += (z["preis"] - o) ** 2
+        _var_abrechnen(W, slug, ergebnis)
         for key in [k for k, t in W["offen"].items() if t["slug"] == slug]:
             t = W["offen"].pop(key)
             o = ergebnis.get(t["market_id"])
@@ -428,5 +512,7 @@ def lauf(S, protokoll):
     jetzt = int(time.time() * 1000)
     if not W["verlauf"] or jetzt - W["verlauf"][-1][0] > 55 * 60_000:
         W["verlauf"].append([jetzt, round(E.WX_KAPITAL + W["ergebnis"], 2)])
+        for V in (W.get("varianten") or {}).values():
+            V["verlauf"] = (V["verlauf"] + [[jetzt, round(E.WX_KAPITAL + V["ergebnis"], 2)]])[-1500:]
         W["verlauf"] = W["verlauf"][-3000:]
     return W

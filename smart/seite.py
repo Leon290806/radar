@@ -31,7 +31,13 @@ def wx_daten(S):
     if not W:
         return None
     b = W.get("brier") or {}
-    return {"start": W.get("start"), "letzter_scan": W.get("letzter_scan"), "fehler": W.get("fehler"), "ergebnis": round(W.get("ergebnis", 0), 2),
+    import wetter as WXM
+    duenn = lambda v: v[::max(1, len(v) // 200)] + v[-1:] if v else []   # noqa: E731
+    varianten = [{"name": n, "regel": WXM.VARIANTEN.get(n, ""), "n": V.get("n", 0), "gewonnen": V.get("gewonnen", 0), "ergebnis": round(V.get("ergebnis", 0), 2),
+                  "einsatz_summe": V.get("einsatz_summe", 0), "offen": len(V.get("offen") or {}), "start": V.get("start"), "verlauf": duenn(V.get("verlauf") or [])}
+                 for n, V in (W.get("varianten") or {}).items()]
+    return {"varianten": varianten, "verlauf_haupt": duenn(W.get("verlauf") or []),
+            "start": W.get("start"), "letzter_scan": W.get("letzter_scan"), "fehler": W.get("fehler"), "ergebnis": round(W.get("ergebnis", 0), 2),
             "einsatz_summe": W.get("einsatz_summe", 0), "n": W.get("n", 0), "gewonnen": W.get("gewonnen", 0), "kapital": E.WX_KAPITAL,
             "brier": {"n": b.get("n", 0), "modell": b["modell"] / b["n"] if b.get("n") else None, "markt": b["markt"] / b["n"] if b.get("n") else None},
             "brier_h": {f: {"n": x["n"], "maerkte": x.get("maerkte", 0), "modell_besser": x.get("modell_besser", 0),
