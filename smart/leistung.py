@@ -97,7 +97,7 @@ def strategien(S):
 
     def neu(id_, name, gruppe, tab, start, pkt, info, einheit=""):
         if start and pkt:
-            out.append({"id": id_, "name": name, "gruppe": gruppe, "tab": tab, "start": _ms(start), "pkt": sorted(pkt), "info": info, "einheit": einheit})
+            out.append({"id": "".join(ch if ch.isalnum() else "_" for ch in id_), "name": name, "gruppe": gruppe, "tab": tab, "start": _ms(start), "pkt": sorted(pkt), "info": info, "einheit": einheit})
 
     SP = S.get("spiegel") or {}
     k = SP.get("kapital") or E.SPIEGEL_KAPITAL
