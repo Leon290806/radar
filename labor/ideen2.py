@@ -38,6 +38,8 @@ def _atr(D, n=14):
 
 
 def _halten_n(sig, n):
+    if n <= 1:
+        return np.asarray(sig, float)
     return pd.Series(np.where(sig != 0, sig, np.nan)).ffill(limit=max(0, n - 1)).fillna(0.0).to_numpy()
 
 
