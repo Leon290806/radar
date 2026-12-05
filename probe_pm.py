@@ -2,7 +2,8 @@ import os, requests
 TOK = os.environ["FREELANCER_TOKEN"].strip(); H = {"freelancer-oauth-v1": TOK}
 res = requests.get("https://www.freelancer.com/api/projects/0.1/projects/active/?query=writing&limit=30", headers=H, timeout=30).json()["result"]
 own = [p["owner_id"] for p in res["projects"]]
-u = requests.get("https://www.freelancer.com/api/users/0.1/users/", params=[("users[]", o) for o in own] + [("employer_reputation", "true"), ("status", "true"), ("reputation", "true")], headers=H, timeout=30).json()
+url = "https://www.freelancer.com/api/users/0.1/users/?" + "&".join(f"users[]={o}" for o in set(own)) + "&employer_reputation=true&status=true&reputation=true"
+u = requests.get(url, headers=H, timeout=30).json()
 U = (u.get("result") or {}).get("users") or {}
 print("U", len(U), "of", len(own), str(u)[:200] if not U else "")
 for k, v in list(U.items())[:3]:
