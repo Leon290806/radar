@@ -223,7 +223,7 @@ IDEEN2 = {
                "regel": "Starke Kursbewegung über k Stunden: steigt das Open Interest dabei (neue Positionen), mitgehen; fällt es (nur Eindeckungen/Liquidationen), dagegen. h Stunden halten.",
                "verlierer": "Wer eine Short-Eindeckungs-Rally für echte Nachfrage hält – und umgekehrt.",
                "grid": {"k": [6, 12, 24], "thr": [0.5, 1.0], "art": ["mit", "gegen", "beide"], "h": [6, 12]}},
-    "vorlauf": {"name": "BTC läuft vor (Nachzügler-Effekt)", "fn": vorlauf, "tf": "1h",
+    "vorlauf": {"name": "BTC läuft vor (Nachzügler-Effekt)", "fn": vorlauf, "tf": "1h", "gegenprobe": True,
                 "regel": "BTC (für BTC selbst: ETH) bewegt sich in k Stunden ungewöhnlich stark (z-Wert), der Coin hat höchstens halb so viel mitgemacht → h Stunden in BTC-Richtung.",
                 "verlierer": "Langsame Teilnehmer in kleineren Coins, die Bewegungen von BTC erst verzögert nachvollziehen.",
                 "grid": {"k": [1, 3, 6], "z": [1.5, 2.5], "h": [3, 6, 12], "modus": ["long", "ls"]}},

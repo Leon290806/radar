@@ -132,7 +132,7 @@ def alles(tfs=("4h",), extra=None):
         for c in list(E.COINS) + [x for x in (extra or {}).get(tf, []) if x not in E.COINS]:
             k = kerzen(c, tf)
             D[tf][c] = {"df": k, "f": funding(c, k.index, tf) if E.FUNDING else np.zeros(len(k))}
-            if tf in E.OI_TFS:
+            if tf in E.OI_TFS and c in E.COINS:          # Open Interest nur für die Haupt-Coins (Gegenprobe braucht es nicht)
                 D[tf][c]["oi"] = oi(c, k.index, tf)
                 print(f"  {c} {tf}: Open Interest für {np.isfinite(D[tf][c]['oi']).mean():.0%} der Kerzen")
             print(f"  {c} {tf}: {len(k)} Kerzen {k.index[0]:%Y-%m-%d} bis {k.index[-1]:%Y-%m-%d %H:%M}, Funding-Summe {D[tf][c]['f'].sum() * 100:.1f} %")
