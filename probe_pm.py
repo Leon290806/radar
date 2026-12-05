@@ -1,16 +1,23 @@
-import os, json, schutz, time
+import os, json, schutz
 PW = os.environ["RADAR_PASSWORT"]
-def lade(n):
-    try: return schutz.journal_laden(f"speicher/{n}.enc", PW)
-    except Exception as e: print("ERR", n, e); return {}
-def kurz(x, n=400): return json.dumps(x, default=str)[:n]
-I = lade("ideen"); P = I.get("papier_optionen", {})
-print("OPT offen", kurz(P.get("offen"), 800)); print("OPT summe", P.get("summe")); print("OPT letzte", kurz(P.get("trades", [])[-4:], 800))
-S = lade("stable"); L = S.get("papier_limit", {})
-print("STAB offen", kurz(L.get("offen"), 600)); print("STAB summe", L.get("summe")); print("STAB trades", len(L.get("trades", [])), kurz(L.get("trades", [])[-3:], 500))
-for n in ["smart", "bitcoin", "labor", "funding", "memecoin", "liqkarte"]:
-    J = lade(n)
-    print("==", n, "KEYS", list(J.keys())[:40])
-    for k, v in J.items():
-        if "papier" in k.lower() or k in ("depot", "konto", "signal", "signale", "position", "positionen", "spiegel", "stand"):
-            print("  ", k, kurz(v, 700))
+L = lambda n: schutz.journal_laden(f"speicher/{n}.enc", PW)
+S = L("smart"); sp = S["spiegel"]
+pnl = sum(p["r"] * p["menge"] * (p["letzter_px"] - p["einstieg"]) for p in sp["pos"].values())
+print("SPIEGEL kapital", sp["kapital"], "cash", round(sp["cash"]), "offen_pnl", round(pnl), "pos", [(p["coin"], p["r"]) for p in sp["pos"].values()])
+print("SPIEGEL weitere keys", [k for k in sp.keys() if k not in ("pos",)], json.dumps({k: v for k, v in sp.items() if k not in ("pos","verlauf","trades","kurve")}, default=str)[:400])
+for k in ("verlauf", "kurve"):
+    if k in sp: print("SPIEGEL", k, json.dumps(sp[k][-3:], default=str)[:300])
+K = L("liqkarte")["papier"]
+for c, d in K.items():
+    for v, x in d.items():
+        if isinstance(x, dict) and x.get("kurve"):
+            kv = x["kurve"]; wk = [p for p in kv if p[0] >= kv[-1][0] - 7*86400e3]
+            print("LIQ", c, v, "pos", x.get("pos"), "gesamt", kv[-1][1], "7T", round(kv[-1][1] - wk[0][1], 4))
+Lb = L("labor")["papier"]
+for k, P in Lb.items():
+    kv = P.get("live", {}).get("kurve", [])
+    print("LAB", k, "beob", P.get("beobachtung"), "letzt", kv[-1] if kv else None)
+B = L("bitcoin"); print("BTC zone", json.dumps(B.get("zone"), default=str)[:300], "score", json.dumps(B.get("score"), default=str)[:300])
+F = L("funding")["papier"]
+print("FUND", json.dumps({k: {kk: vv for kk, vv in v.items() if kk in ("summe", "drin")} for k, v in F.items()}, default=str)[:400])
+M = L("memecoin"); print("MEME pos", len(M.get("pos", {})), "trades", len(M.get("trades", [])))
