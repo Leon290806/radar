@@ -230,3 +230,285 @@ IDEEN2 = {
                 "verlierer": "Langsame Teilnehmer in kleineren Coins, die Bewegungen von BTC erst verzögert nachvollziehen.",
                 "grid": {"k": [1, 3, 6], "z": [1.5, 2.5], "h": [3, 6, 12], "modus": ["long", "ls"]}},
 }
+
+
+# ================================================================== Bootcamp-Setups (Tag 2–6), als Trades mit Stopp/Ziel in R
+@njit(cache=True)
+def _rsi(c, n):
+    m = len(c)
+    out = np.full(m, np.nan)
+    au = 0.0
+    ab = 0.0
+    for i in range(1, m):
+        d = c[i] - c[i - 1]
+        up = d if d > 0 else 0.0
+        dn = -d if d < 0 else 0.0
+        if i <= n:
+            au += up / n
+            ab += dn / n
+        else:
+            au = (au * (n - 1) + up) / n
+            ab = (ab * (n - 1) + dn) / n
+        if i >= n:
+            out[i] = 100.0 if ab == 0 else 100 - 100 / (1 + au / ab)
+    return out
+
+
+@njit(cache=True)
+def _ema_n(c, n):
+    out = np.full(len(c), np.nan)
+    a = 2.0 / (n + 1)
+    e = c[0]
+    for i in range(len(c)):
+        e = a * c[i] + (1 - a) * e
+        if i >= n:
+            out[i] = e
+    return out
+
+
+@njit(cache=True)
+def _atr_n(h, l, c, n):
+    m = len(c)
+    out = np.full(m, np.nan)
+    s = 0.0
+    tr = np.empty(m)
+    tr[0] = h[0] - l[0]
+    for i in range(1, m):
+        tr[i] = max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1]))
+    for i in range(m):
+        s += tr[i]
+        if i >= n:
+            s -= tr[i - n]
+        if i >= n - 1:
+            out[i] = s / n
+    return out
+
+
+@njit(cache=True)
+def _handel(o, h, l, c, sig_i, sig_d, sig_stop, tp_r, max_bars, kosten):
+    """Signale (Index, Richtung, Stopp) → Trades; ein Trade gleichzeitig. Einstieg zum Schluss der Signalkerze,
+    Ziel tp_r × Risiko, Stopp zuerst, nach max_bars Kerzen zum Schluss raus."""
+    n = len(c)
+    aus = np.empty(len(sig_i), np.int64)
+    ren = np.empty(len(sig_i))
+    k = 0
+    frei_ab = 0
+    for s in range(len(sig_i)):
+        i = sig_i[s]
+        if i < frei_ab or i >= n - 1:
+            continue
+        d = sig_d[s]
+        ein = c[i]
+        st = sig_stop[s]
+        risiko = (ein - st) * d
+        if risiko <= 0 or risiko > 0.2 * ein:
+            continue
+        ziel = ein + d * tp_r * risiko
+        j = i + 1
+        px = c[min(n - 1, i + max_bars)]
+        ende = min(n - 1, i + max_bars)
+        while j <= min(n - 1, i + max_bars):
+            if (d == 1 and l[j] <= st) or (d == -1 and h[j] >= st):
+                px = min(st, o[j]) if d == 1 else max(st, o[j])
+                ende = j
+                break
+            if (d == 1 and h[j] >= ziel) or (d == -1 and l[j] <= ziel):
+                px = max(ziel, o[j]) if d == 1 else min(ziel, o[j])
+                ende = j
+                break
+            j += 1
+        aus[k] = ende
+        ren[k] = d * (px / ein - 1.0) - 2 * kosten
+        k += 1
+        frei_ab = ende + 1
+    return aus[:k], ren[:k]
+
+
+@njit(cache=True)
+def _ifvg(o, h, l, c, k_imp, max_warten, seite):
+    """Inverse Fair Value Gap: Impulskerze (Körper ≥ k_imp × ATR) hinterlässt eine Lücke zwischen Docht davor und Docht
+    danach. Schließt der Kurs später auf der anderen Seite der Lücke (Inversion), wird sie zur Zone: rote Impulskerze →
+    Kaufzone, grüne → Verkaufszone. Einstieg, wenn der Kurs in die Zone zurückkommt, Stopp hinter der Zone."""
+    n = len(c)
+    atr = _atr_n(h, l, c, 14)
+    si = np.empty(n, np.int64)
+    sd = np.empty(n)
+    ss = np.empty(n)
+    k = 0
+    z_lo = np.nan
+    z_hi = np.nan
+    z_d = 0
+    z_inv = False
+    z_bis = 0
+    for i in range(16, n):
+        # neue Lücke aus Kerze i-1 (Impuls), Docht i-2 und i
+        b = c[i - 1] - o[i - 1]
+        if not np.isnan(atr[i - 1]) and abs(b) >= k_imp * atr[i - 1]:
+            if b < 0 and h[i] < l[i - 2]:          # rote Impulskerze: Lücke zwischen h[i] und l[i-2]
+                z_lo, z_hi, z_d, z_inv, z_bis = h[i], l[i - 2], 1, False, i + max_warten
+            elif b > 0 and l[i] > h[i - 2]:        # grüne Impulskerze: Lücke zwischen h[i-2] und l[i]
+                z_lo, z_hi, z_d, z_inv, z_bis = h[i - 2], l[i], -1, False, i + max_warten
+            continue
+        if z_d == 0 or i > z_bis:
+            z_d = 0
+            continue
+        if not z_inv:
+            if (z_d == 1 and c[i] > z_hi) or (z_d == -1 and c[i] < z_lo):
+                z_inv = True
+            continue
+        if z_d == 1 and l[i] <= z_hi and c[i] > z_lo and seite >= 0:
+            si[k] = i
+            sd[k] = 1
+            ss[k] = z_lo - 0.1 * (z_hi - z_lo)
+            k += 1
+            z_d = 0
+        elif z_d == -1 and h[i] >= z_lo and c[i] < z_hi and seite <= 0:
+            si[k] = i
+            sd[k] = -1
+            ss[k] = z_hi + 0.1 * (z_hi - z_lo)
+            k += 1
+            z_d = 0
+    return si[:k], sd[:k], ss[:k]
+
+
+@njit(cache=True)
+def _rsi_div(h, l, c, L, art, trend):
+    """RSI-Divergenz an bestätigten Pivots (L Kerzen links/rechts). art 0 = regulär (Umkehr), 1 = versteckt (Fortsetzung).
+    trend 1: versteckte nur mit EMA 200 in Trendrichtung, reguläre nur gegen eine überdehnte Bewegung (Abstand zur EMA 50 > 2 ATR)."""
+    n = len(c)
+    r = _rsi(c, 14)
+    e200 = _ema_n(c, 200)
+    e50 = _ema_n(c, 50)
+    atr = _atr_n(h, l, c, 14)
+    si = np.empty(n, np.int64)
+    sd = np.empty(n)
+    ss = np.empty(n)
+    k = 0
+    tl1 = -1
+    tl2 = -1
+    th1 = -1
+    th2 = -1
+    for i in range(2 * L + 210, n):
+        j = i - L
+        tief = True
+        hoch = True
+        for q in range(j - L, j + L + 1):
+            if q == j:
+                continue
+            if l[q] < l[j] or (q < j and l[q] == l[j]):
+                tief = False
+            if h[q] > h[j] or (q < j and h[q] == h[j]):
+                hoch = False
+        if tief:
+            tl2, tl1 = tl1, j
+            if tl2 >= 0 and j - tl2 <= 60 and not np.isnan(r[tl2]):
+                ok = False
+                if art == 0 and l[j] < l[tl2] and r[j] > r[tl2]:
+                    ok = trend == 0 or (e50[i] - c[i]) > 2 * atr[i]
+                elif art == 1 and l[j] > l[tl2] and r[j] < r[tl2]:
+                    ok = trend == 0 or c[i] > e200[i]
+                if ok:
+                    si[k] = i
+                    sd[k] = 1
+                    ss[k] = l[j] - 0.2 * atr[i]
+                    k += 1
+        if hoch:
+            th2, th1 = th1, j
+            if th2 >= 0 and j - th2 <= 60 and not np.isnan(r[th2]):
+                ok = False
+                if art == 0 and h[j] > h[th2] and r[j] < r[th2]:
+                    ok = trend == 0 or (c[i] - e50[i]) > 2 * atr[i]
+                elif art == 1 and h[j] < h[th2] and r[j] > r[th2]:
+                    ok = trend == 0 or c[i] < e200[i]
+                if ok:
+                    si[k] = i
+                    sd[k] = -1
+                    ss[k] = h[j] + 0.2 * atr[i]
+                    k += 1
+    return si[:k], sd[:k], ss[:k]
+
+
+@njit(cache=True)
+def _ema21(o, h, l, c, modus, eng):
+    """EMA21-Bounce (modus 0): EMAs 21 > 50 > 200 gestaffelt, Docht berührt die EMA21, Schluss bleibt darüber (kein
+    „Piano Close“), Kerze nicht größer als 1,5 ATR → Long, Stopp unter dem Docht. Short gespiegelt.
+    Failed Bounce (modus 1): nach so einer Berührung schließt die nächste Kerze durch die EMA21 → in Bruchrichtung.
+    eng 1: nicht handeln, wenn die drei EMAs eng zusammenliegen (Konsolidierung, Abstand 21↔200 < 1 ATR)."""
+    n = len(c)
+    e21 = _ema_n(c, 21)
+    e50 = _ema_n(c, 50)
+    e200 = _ema_n(c, 200)
+    atr = _atr_n(h, l, c, 14)
+    si = np.empty(n, np.int64)
+    sd = np.empty(n)
+    ss = np.empty(n)
+    k = 0
+    for i in range(210, n):
+        a = atr[i]
+        if np.isnan(a) or np.isnan(e200[i]):
+            continue
+        if eng == 1 and abs(e21[i] - e200[i]) < a:
+            continue
+        auf = e21[i] > e50[i] > e200[i]
+        ab = e21[i] < e50[i] < e200[i]
+        if modus == 0:
+            if h[i] - l[i] > 1.5 * a:
+                continue
+            if auf and l[i] <= e21[i] and c[i] > e21[i] and o[i] > e21[i]:
+                si[k] = i
+                sd[k] = 1
+                ss[k] = l[i] - 0.1 * a
+                k += 1
+            elif ab and h[i] >= e21[i] and c[i] < e21[i] and o[i] < e21[i]:
+                si[k] = i
+                sd[k] = -1
+                ss[k] = h[i] + 0.1 * a
+                k += 1
+        else:
+            p = i - 1
+            if auf and l[p] <= e21[p] and c[p] > e21[p] and c[i] < e21[i]:
+                si[k] = i
+                sd[k] = -1
+                ss[k] = max(h[p], h[i]) + 0.1 * a
+                k += 1
+            elif ab and h[p] >= e21[p] and c[p] < e21[p] and c[i] > e21[i]:
+                si[k] = i
+                sd[k] = 1
+                ss[k] = min(l[p], l[i]) - 0.1 * a
+                k += 1
+    return si[:k], sd[:k], ss[:k]
+
+
+def _trades(D, sig, tp_r, max_bars=48):
+    import einstellungen as E
+    si, sd, ss = sig
+    aus, ren = _handel(D["o"], D["h"], D["l"], D["c"], si, sd, ss, float(tp_r), int(max_bars), E.KOSTEN)
+    return list(zip(aus.tolist(), ren.tolist()))
+
+
+def ifvg(D, p):
+    return _trades(D, _ifvg(D["o"], D["h"], D["l"], D["c"], float(p["k"]), int(p["warten"]), {"beide": 0, "long": 1}[p["seite"]]), p["tp"])
+
+
+def rsi_div(D, p):
+    return _trades(D, _rsi_div(D["h"], D["l"], D["c"], int(p["L"]), int(p["art"]), int(p["trend"])), p["tp"])
+
+
+def ema21(D, p):
+    return _trades(D, _ema21(D["o"], D["h"], D["l"], D["c"], int(p["modus"]), int(p["eng"])), p["tp"])
+
+
+IDEEN2.update({
+    "ifvg": {"name": "Inverse Fair Value Gap (Bootcamp Tag 6)", "fn": ifvg, "art": "trades", "tf": "1h", "gegenprobe": True,
+             "regel": "Impulskerze (Körper ≥ k × ATR) hinterlässt eine Lücke zwischen dem Docht davor und dem Docht danach. Schließt der Kurs innerhalb von „warten“ Kerzen auf der anderen Seite der Lücke, wird sie zur Zone (rote Impulskerze → Kaufzone, grüne → Verkaufszone). Einstieg beim Rücklauf in die Zone, Stopp knapp hinter der Zone, Ziel tp × Risiko, max. 48 Kerzen.",
+             "verlierer": "Händler, die die ursprüngliche Lücke handeln und beim Durchbruch der Zone ausgestoppt werden.",
+             "grid": {"k": [1.5, 2.5], "warten": [24, 72], "seite": ["beide", "long"], "tp": [1.5, 2.0, 3.0]}},
+    "rsi_div": {"name": "RSI-Divergenz regulär/versteckt (Bootcamp Tag 4)", "fn": rsi_div, "art": "trades", "tf": "1h", "gegenprobe": True,
+                "regel": "Zwei bestätigte Tiefs (bzw. Hochs) innerhalb von 60 Kerzen. Regulär: Preis tieferes Tief, RSI(14) höheres Tief → Long (Umkehr); versteckt: Preis höheres Tief, RSI tieferes Tief → Long (Fortsetzung). Optional nur mit Trend (versteckt) bzw. nach Überdehnung (regulär). Stopp hinter dem Pivot, Ziel tp × Risiko.",
+                "verlierer": "Späte Trendfolger, die nach erschöpften Bewegungen einsteigen.",
+                "grid": {"L": [3, 5, 8], "art": [0, 1], "trend": [0, 1], "tp": [1.5, 2.0, 3.0]}},
+    "ema21": {"name": "21-EMA-Bounce / Failed Bounce (Bootcamp Tag 5)", "fn": ema21, "art": "trades", "tf": "1h", "gegenprobe": True,
+              "regel": "EMAs 21/50/200 gestaffelt. Bounce: Docht berührt die EMA21, Körper bleibt drüber, Kerze nicht zu groß → mit dem Trend, Stopp hinter dem Docht. Failed Bounce: die Kerze nach der Berührung schließt durch die EMA21 → in Bruchrichtung. Optional nicht handeln, wenn die EMAs eng beieinander liegen. Ziel tp × Risiko.",
+                "verlierer": "Händler, die jeden Rücksetzer an die EMA kaufen, auch wenn der Trend schon kippt (bzw. umgekehrt).",
+              "grid": {"modus": [0, 1], "eng": [0, 1], "tp": [1.5, 2.0, 3.0]}},
+})
