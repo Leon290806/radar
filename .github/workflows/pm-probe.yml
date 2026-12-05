@@ -7,10 +7,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: git fetch -q origin main && git checkout origin/main -- speicher schutz.py labor krypto.py zaehler
+      - run: git fetch -q origin main && git checkout origin/main -- speicher schutz.py labor krypto.py zaehler smart app.css menue.js
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install cryptography requests pandas numpy numba
+      - run: pip install cryptography requests pandas numpy numba playwright && python -m playwright install --with-deps chromium
       - run: python -u probe_pm.py
         env:
           RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
