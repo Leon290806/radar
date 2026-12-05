@@ -1,8 +1,5 @@
 import os, json, schutz
 J = schutz.journal_laden("speicher/labor.enc", os.environ["RADAR_PASSWORT"])
 for X in J["pruefung"]["ergebnisse"]:
-    if not X.get("idee", "").startswith("pivot"): continue
-    s1 = X.get("s1", {})
-    print("X", X["coin"], X["idee"], X["stufe"], "| bester", json.dumps(X.get("bester")))
-    print("  S1", json.dumps({k: v for k, v in s1.items() if not isinstance(v, (list, dict))})[:600])
-    if "s2" in X: print("  S2", json.dumps({k: v for k, v in X["s2"].items() if not isinstance(v, (list, dict))})[:400])
+    if X["idee"] in ("ausbruch", "momentum", "ema_kreuz", "sma"):
+        print("X", X["idee"], X["coin"], X["stufe"], X.get("grund"), "PF", X["s1"]["pf"], "Plateau", X["s1"]["plateau"], "p", (X.get("s2") or {}).get("p"), "WF", (X.get("s3") or {}).get("pf"), json.dumps(X.get("bester")))
