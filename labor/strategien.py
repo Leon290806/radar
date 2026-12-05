@@ -194,6 +194,19 @@ def flagge(D, p):
     return list(zip(aus_i.tolist(), ren.tolist()))
 
 
+def pivot_bruch(D, p):
+    """Leons TradingView-Strategie "Breakout Body Close v8" (Pivot-Ausbruch mit Kerzenkörper); Trades."""
+    import pivot as PV
+    v = D.get("v")
+    if v is None:
+        v = np.ones(len(D["c"]))
+    seite = {"beide": 0, "long": 1, "short": -1}[p.get("seite", "beide")]
+    aus_i, ren, _ = PV.pivot_ausbruch(D["o"], D["h"], D["l"], D["c"], np.nan_to_num(v), np.asarray(D["stunde"], np.int64),
+                                      int(p["piv"]), int(p["best"]), int(p["ema"]), float(p["adx"]), float(p["vmult"]),
+                                      int(p["session"]), int(p["modus"]), seite, E.KOSTEN)
+    return list(zip(aus_i.tolist(), ren.tolist()))
+
+
 IDEEN = {
     "sma": {"name": "Kurs über Durchschnitt (SMA)", "fn": sma,
             "regel": "Long, solange der Schlusskurs über dem gleitenden Durchschnitt liegt – sonst flach bzw. short.",
@@ -247,6 +260,14 @@ IDEEN = {
                "regel": "Gleiche Flaggen-Erkennung, aber gehandelt wird der Ausbruch auf der falschen Seite: Bull-Flagge fällt unter ihre Unterkante → Short, Bear-Flagge steigt über die Oberkante → Long. Stopp an der anderen Kante, Ziel = Mastlänge, spätestens nach 2 Tagen raus. Anlass: Im Labor verlassen nur ~45 % der Flaggen ihre Spanne in Lehrbuch-Richtung.",
                "verlierer": "Händler, die die Flagge nach Lehrbuch kaufen bzw. shorten und beim Bruch der falschen Kante ausgestoppt werden.",
                "grid": {"modus": [-1], "seite": ["beide", "bull", "bear"], "p_len": [12], "f_len": [6, 12], "k_pole": [4.0, 6.0], "brk": [0.0, 0.3], "vmult": [0.0, 1.5], "trend": [0, 1]}},
+    "pivot_bruch": {"name": "Pivot-Ausbruch mit Kerzenkörper (Leons TradingView-Strategie v8)", "fn": pivot_bruch, "art": "trades", "tf": "1h", "perm": 200, "perm4": 100,
+               "regel": "Letztes Pivot-Hoch/-Tief (piv Kerzen links und rechts). Signal, wenn Eröffnung und Schluss jenseits des Levels liegen, optional von der nächsten Kerze bestätigt. Filter: EMA 50, ADX > 20, Volumen > 1,8 × Schnitt, 7–21 Uhr, 8 Kerzen Pause nach Verlust. Ausstieg Original (Stopp 1 %, Ziel 5 %, Break-even ab +1 %, Trailing 2 % ab +2 %) oder ATR (Stopp 1,5 ATR, Trailing 3 ATR).",
+               "verlierer": "Händler, die am alten Hoch/Tief auf Umkehr setzen und beim Ausbruch eingedeckt werden müssen.",
+               "grid": {"piv": [20, 50], "best": [0, 1], "ema": [0, 1], "adx": [0.0, 20.0], "vmult": [0.0, 1.8], "session": [0, 1], "modus": [0, 1]}},
+    "pivot_bruch_4h": {"name": "Pivot-Ausbruch v8 auf 4-Std.-Kerzen", "fn": pivot_bruch, "art": "trades", "tf": "4h", "perm": 200, "perm4": 100,
+               "regel": "Wie Pivot-Ausbruch v8, aber auf 4-Stunden-Kerzen (größere Bewegungen, Gebühren fallen weniger ins Gewicht).",
+               "verlierer": "Händler, die am alten Hoch/Tief auf Umkehr setzen und beim Ausbruch eingedeckt werden müssen.",
+               "grid": {"piv": [10, 20, 50], "best": [0, 1], "ema": [0, 1], "adx": [0.0, 20.0], "vmult": [0.0, 1.8], "session": [0], "modus": [0, 1]}},
     "lsob": {"name": "LSOB · Liquidity Sweep Orderblock", "fn": lsob, "art": "trades", "tf": "1h", "perm": 300, "perm4": 100,
              "regel": "Sweep eines Swing-Hochs/-Tiefs, Reaktionskerze(n), Orderblock-Box, Retest mit Ablehnungskerze → Einstieg, Stopp hinter dem Docht, festes Ziel (Bootcamp Tag 7). 1 % Risiko je Trade.",
              "verlierer": "Händler, deren Stopps hinter offensichtlichen Hochs/Tiefs liegen und beim Sweep ausgelöst werden.",
