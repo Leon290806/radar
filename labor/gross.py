@@ -29,8 +29,8 @@ import numpy as np
 import pandas as pd
 
 BASIS = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, BASIS)
 sys.path.insert(0, os.path.dirname(BASIS))
+sys.path.insert(0, BASIS)                      # labor/ zuerst: dort liegen daten.py und einstellungen.py
 import einstellungen as E  # noqa: E402
 
 try:
