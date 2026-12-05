@@ -1,23 +1,16 @@
 import os, json, schutz
+from collections import Counter
 PW = os.environ["RADAR_PASSWORT"]
-L = lambda n: schutz.journal_laden(f"speicher/{n}.enc", PW)
-S = L("smart"); sp = S["spiegel"]
-pnl = sum(p["r"] * p["menge"] * (p["letzter_px"] - p["einstieg"]) for p in sp["pos"].values())
-print("SPIEGEL kapital", sp["kapital"], "cash", round(sp["cash"]), "offen_pnl", round(pnl), "pos", [(p["coin"], p["r"]) for p in sp["pos"].values()])
-print("SPIEGEL weitere keys", [k for k in sp.keys() if k not in ("pos",)], json.dumps({k: v for k, v in sp.items() if k not in ("pos","verlauf","trades","kurve")}, default=str)[:400])
-for k in ("verlauf", "kurve"):
-    if k in sp: print("SPIEGEL", k, json.dumps(sp[k][-3:], default=str)[:300])
-K = L("liqkarte")["papier"]
-for c, d in K.items():
-    for v, x in d.items():
-        if isinstance(x, dict) and x.get("kurve"):
-            kv = x["kurve"]; wk = [p for p in kv if p[0] >= kv[-1][0] - 7*86400e3]
-            print("LIQ", c, v, "pos", x.get("pos"), "gesamt", kv[-1][1], "7T", round(kv[-1][1] - wk[0][1], 4))
-Lb = L("labor")["papier"]
-for k, P in Lb.items():
-    kv = P.get("live", {}).get("kurve", [])
-    print("LAB", k, "beob", P.get("beobachtung"), "letzt", kv[-1] if kv else None)
-B = L("bitcoin"); print("BTC zone", json.dumps(B.get("zone"), default=str)[:300], "score", json.dumps(B.get("score"), default=str)[:300])
-F = L("funding")["papier"]
-print("FUND", json.dumps({k: {kk: vv for kk, vv in v.items() if kk in ("summe", "drin")} for k, v in F.items()}, default=str)[:400])
-M = L("memecoin"); print("MEME pos", len(M.get("pos", {})), "trades", len(M.get("trades", [])))
+J = schutz.journal_laden("speicher/auftraege.enc", PW); K = J.get("konto", {})
+G = K.get("gebote", {})
+print("KONTO verifiziert", K.get("verifiziert"), "status", K.get("status"), "skills", len(K.get("skills") or []), "frei", K.get("gebote_frei"))
+print("ZUSTAND", Counter(g["zustand"] for g in G.values()), "PSTATUS", Counter(g.get("projekt_status") for g in G.values()))
+for g in sorted(G.values(), key=lambda g: g.get("zeit") or "")[-40:]:
+    print("G", g.get("zeit"), g["zustand"], g.get("projekt_status"), g.get("betrag"), g.get("waehrung"), "|", (g.get("titel") or "")[:60], "| txt", len(g.get("text") or ""))
+g = sorted(G.values(), key=lambda g: g.get("zeit") or "")[-1]
+print("BEISPIELTEXT", (g.get("text") or "")[:900].replace("\n", " / "))
+L = schutz.journal_laden("speicher/loeser.enc", PW)
+print("LOESER auto", L.get("auto_status"))
+print("LOESER status", Counter(x.get("status") for x in L.get("loesungen", [])), "einreichung", Counter(str(x.get("einreichung"))[:40] for x in L.get("loesungen", [])))
+for x in L.get("loesungen", [])[:12]:
+    print("L", x.get("status"), "|", x.get("repo"), x.get("nr"), "|", x.get("betrag"), "|", x.get("sicherheit"), "|", str(x.get("einreichung"))[:60], "|", x.get("pr_url") or x.get("kommentar_url"))
