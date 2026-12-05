@@ -1,0 +1,50 @@
+name: BTC-Vorlauf Live-Papier
+
+# Erste Strategie, die alle 4 Labor-Stufen bestanden hat: stündlich (Hyperliquid-Kerzen) prüfen, Papier-Trades + Push.
+# Läuft in 6-Stunden-Schichten, damit der Einstieg pünktlich zur vollen Stunde passiert. Keine Orders.
+on:
+  schedule:
+    - cron: "3 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      sekunden:
+        description: "Laufzeit in Sekunden (leer = 5 Std. 50 Min.)"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vorlauf
+  cancel-in-progress: false
+
+jobs:
+  wachen:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: vorlauf
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42" "numpy>=1.26" "pandas>=2.1"
+      - name: Stündlich prüfen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+          NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
+          VL_LAUFZEIT_S: ${{ github.event.inputs.sekunden }}
+        run: python -u labor/vorlauf_live.py
+      - name: Ergebnis speichern
+        if: always()
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher/vorlauf_live.enc 2>/dev/null || true
+          git add speicher/zaehler 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "BTC-Vorlauf $(date -u +'%Y-%m-%d %H:%M')"
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs -q && git push -q && exit 0; sleep $((i*7)); done
+          exit 1
