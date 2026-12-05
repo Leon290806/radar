@@ -1,15 +1,16 @@
-import os, json, schutz
-J = schutz.journal_laden("speicher/labor.enc", os.environ["RADAR_PASSWORT"])
-print("FS", json.dumps(J.get("flaggen_stat")))
-P = J.get("pruefung") or {}
-print("ZR", P.get("zeitraum"))
-for X in P.get("ergebnisse", []):
-    if X.get("idee") != "flagge": continue
-    s1 = X.get("s1", {})
-    print("X", X["coin"], X["stufe"], X.get("grund"), "| bester", json.dumps(X.get("bester")))
-    print("  S1", json.dumps({k: v for k, v in s1.items() if not isinstance(v, (list, dict))}))
-    if "s2" in X: print("  S2", json.dumps({k: v for k, v in X["s2"].items() if not isinstance(v, (list, dict))}))
-    top = s1.get("top") or s1.get("tabelle") or s1.get("alle")
-    if isinstance(top, list):
-        for t in top[:12]: print("  T", json.dumps(t)[:300])
-    print("  KEYS", list(X.keys()), list(s1.keys()))
+import os, json, schutz, time
+PW = os.environ["RADAR_PASSWORT"]
+def lade(n):
+    try: return schutz.journal_laden(f"speicher/{n}.enc", PW)
+    except Exception as e: print("ERR", n, e); return {}
+def kurz(x, n=400): return json.dumps(x, default=str)[:n]
+I = lade("ideen"); P = I.get("papier_optionen", {})
+print("OPT offen", kurz(P.get("offen"), 800)); print("OPT summe", P.get("summe")); print("OPT letzte", kurz(P.get("trades", [])[-4:], 800))
+S = lade("stable"); L = S.get("papier_limit", {})
+print("STAB offen", kurz(L.get("offen"), 600)); print("STAB summe", L.get("summe")); print("STAB trades", len(L.get("trades", [])), kurz(L.get("trades", [])[-3:], 500))
+for n in ["smart", "bitcoin", "labor", "funding", "memecoin", "liqkarte"]:
+    J = lade(n)
+    print("==", n, "KEYS", list(J.keys())[:40])
+    for k, v in J.items():
+        if "papier" in k.lower() or k in ("depot", "konto", "signal", "signale", "position", "positionen", "spiegel", "stand"):
+            print("  ", k, kurz(v, 700))
