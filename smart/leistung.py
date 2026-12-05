@@ -97,7 +97,7 @@ def strategien(S):
 
     def neu(id_, name, gruppe, tab, start, pkt, info, einheit=""):
         if start and pkt:
-            out.append({"id": id_, "name": name, "gruppe": gruppe, "tab": tab, "start": int(start), "pkt": sorted(pkt), "info": info, "einheit": einheit})
+            out.append({"id": id_, "name": name, "gruppe": gruppe, "tab": tab, "start": _ms(start), "pkt": sorted(pkt), "info": info, "einheit": einheit})
 
     SP = S.get("spiegel") or {}
     k = SP.get("kapital") or E.SPIEGEL_KAPITAL
@@ -116,7 +116,7 @@ def strategien(S):
             werte = [w for w in werte if w is not None]
             if werte:
                 pkt.append([t, sum(w - E.PM_KAPITAL for w in werte) / (E.PM_KAPITAL * len(werte))])
-        neu("polymarket", "Polymarket-Kopien (alle Konten)", "Polymarket", "tracking", min(T.get("start") or 0 for T in PM.values()) * 1000, pkt,
+        neu("polymarket", "Polymarket-Kopien (alle Konten)", "Polymarket", "tracking", min(T.get("start") or 0 for T in PM.values()), pkt,
             f"{len(PM)} Konten realistisch kopiert (30 s später, mit Gebühren), je {E.PM_KAPITAL:,.0f} $".replace(",", "."))
     W = S.get("wetter") or {}
     if W.get("verlauf"):

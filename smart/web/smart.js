@@ -165,13 +165,16 @@ function leistungOben(k, el) {
   if (k === "uebersicht") return;
   const L = LS.filter(x => x.tab === k);
   if (!L.length) return;
-  el.insertAdjacentHTML("afterbegin", `<div class="grid" style="margin-bottom:4px">${L.map(x => leistungKachel(x, "lk-" + k + "-" + x.id, true)).join("")}</div>`);
-  L.forEach(x => leistungChart(x, $("#lk-" + k + "-" + x.id, el), 200));
+  const mehr = L.length > 1;
+  el.insertAdjacentHTML("afterbegin", mehr ? `<div class="grid" style="margin-bottom:0">${L.map(x => leistungKachel(x, "lk-" + k + "-" + x.id, false, true)).join("")}</div>`
+    : `<div style="margin-bottom:16px">${leistungKachel(L[0], "lk-" + k + "-" + L[0].id, true)}</div>`);
+  L.forEach(x => leistungChart(x, $("#lk-" + k + "-" + x.id, el), mehr ? 160 : 200));
 }
-function leistungKachel(x, id, gross) {
+function leistungKachel(x, id, gross, ohneKlick) {
   const vorn = ok(x.rendite) && ok(x.btc_r) ? x.rendite - x.btc_r : null;
-  return `<div class="card ${gross ? "" : "c6 klick"}" data-ziel="${esc(x.tab)}"><div class="ch"><div><h3 class="ct">${esc(x.name)}</h3><div class="cs">${esc(x.gruppe)} · seit ${esc(datum(x.start))} (${zahl(x.tage, x.tage < 10 ? 1 : 0)} Tage) · ${esc(x.info || "")}</div></div>
-    <div style="text-align:right"><b class="${kl(x.rendite)}" style="font-size:1.25em">${pct(x.rendite, 1)}</b><div class="klein mute">BTC ${pct(x.btc_r, 1)} · Nasdaq ${pct(x.ndx_r, 1)}</div></div></div>
+  return `<div class="card ${gross ? "" : "c6" + (ohneKlick ? "" : " klick")}" ${gross || ohneKlick ? "" : `data-ziel="${esc(x.tab)}"`}><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px">
+    <div style="min-width:0"><h3 class="ct" style="margin:0">${esc(x.name)}</h3><div class="cs">${esc(x.gruppe)} · seit ${esc(datum(x.start))} (${zahl(x.tage, x.tage < 10 ? 1 : 0)} Tage) · ${esc(x.info || "")}</div></div>
+    <div style="text-align:right;white-space:nowrap"><b class="${kl(x.rendite)}" style="font-size:1.35em">${pct(x.rendite, 1)}</b><div class="klein mute">BTC ${pct(x.btc_r, 1)} · Nasdaq ${pct(x.ndx_r, 1)}</div></div></div>
     <div class="chart" id="${id}"></div>
     <div class="legende" style="margin-top:4px"><span><i style="background:var(--s7)"></i>Strategie</span><span><i style="background:var(--s4)"></i>Bitcoin</span><span><i style="background:var(--s2)"></i>Nasdaq 100</span>${ok(vorn) ? `<span class="${kl(vorn)}">${vorn >= 0 ? "vor" : "hinter"} BTC: ${pct(vorn, 1)}</span>` : ""}</div></div>`;
 }
@@ -277,7 +280,7 @@ const RENDER = {
     el.insertAdjacentHTML("afterbegin", `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Varianten-Wettbewerb Wetter</h3><div class="cs">Alle Varianten laufen parallel im Papier-Test mit je ${usd(100)} pro Wette – die beste setzt sich mit der Zeit durch. Erst ab ~50 abgerechneten Wetten aussagekräftig.</div></div></div>
       <div class="chart" id="wx-arena"></div>
       <div class="tw"><table class="tbl"><thead><tr><th class="l">Variante</th><th class="l">Regel</th><th>Wetten</th><th>Treffer</th><th>Ergebnis</th><th>je Einsatz</th></tr></thead><tbody>
-      ${zeilen.map(v => `<tr><td class="l"><b>${esc(v.name)}</b></td><td class="l klein">${esc(v.regel)}</td><td>${zahl(v.n)}</td><td>${v.n ? pct(v.gewonnen / v.n, 0, false) : "–"}</td><td class="${kl(v.ergebnis)}">${usdVz(v.ergebnis)}</td><td class="${kl(v.ergebnis)}">${v.einsatz_summe ? pct(v.ergebnis / v.einsatz_summe, 1) : "–"}</td></tr>`).join("")}
+      ${zeilen.map((v, i) => `<tr><td class="l"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(${["--s7", "--s1", "--s2", "--s3", "--s4", "--s5"][i % 6]})"></i><b>${esc(v.name)}</b></td><td class="l klein">${esc(v.regel)}</td><td>${zahl(v.n)}</td><td>${v.n ? pct(v.gewonnen / v.n, 0, false) : "–"}</td><td class="${kl(v.ergebnis)}">${usdVz(v.ergebnis)}</td><td class="${kl(v.ergebnis)}">${v.einsatz_summe ? pct(v.ergebnis / v.einsatz_summe, 1) : "–"}</td></tr>`).join("")}
       </tbody></table></div></div>`);
     const ts = Array.from(new Set(zeilen.flatMap(v => (v.verlauf || []).map(p => p[0])))).sort((a, b) => a - b);
     const reihe = v => { let j = 0, l = null; const V = v.verlauf || []; return ts.map(t => { while (j < V.length && V[j][0] <= t) { l = V[j][1] - kap; j++; } return l; }); };
