@@ -124,12 +124,12 @@ def oi(coin, index, tf="1h"):
     return s.reindex(index).ffill(limit=3).to_numpy()
 
 
-def alles(tfs=("4h",)):
-    """{tf: {coin: {df, f}}}"""
+def alles(tfs=("4h",), extra=None):
+    """{tf: {coin: {df, f}}}; extra = {tf: [weitere Coins]} (Gegenprobe)"""
     D = {}
     for tf in tfs:
         D[tf] = {}
-        for c in E.COINS:
+        for c in list(E.COINS) + [x for x in (extra or {}).get(tf, []) if x not in E.COINS]:
             k = kerzen(c, tf)
             D[tf][c] = {"df": k, "f": funding(c, k.index, tf) if E.FUNDING else np.zeros(len(k))}
             if tf in E.OI_TFS:

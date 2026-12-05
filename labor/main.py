@@ -74,9 +74,13 @@ def tf_von(iid):
 def pruefen(DS, prot):
     t0 = time.time()
     erg = []
-    for coin in E.COINS:
+    for coin in list(E.COINS) + list(E.GEGENPROBE):
         for iid in ST.IDEEN:
-            D = DS[tf_von(iid)][coin]
+            if coin not in E.COINS and not ST.IDEEN[iid].get("gegenprobe"):
+                continue
+            D = DS[tf_von(iid)].get(coin)
+            if D is None:
+                continue
             X = PR.pruefe(D, iid, seed=zlib.crc32(f"{coin}{iid}".encode()))
             X["coin"] = coin
             erg.append(X)
@@ -184,7 +188,11 @@ def main():
     prot = []
     print("Daten laden …")
     tfs = sorted({tf_von(i) for i in ST.IDEEN})
-    roh = daten.alles(tfs)
+    extra = {}
+    for i in ST.IDEEN:
+        if ST.IDEEN[i].get("gegenprobe"):
+            extra.setdefault(tf_von(i), list(E.GEGENPROBE))
+    roh = daten.alles(tfs, extra)
     DS = {tf: {c: arrays(v["df"], v["f"], tf, v.get("oi")) for c, v in roh[tf].items()} for tf in tfs}
     K15 = J.setdefault("k15", {"m": [], "cursor": None})
     try:

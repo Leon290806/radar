@@ -13,6 +13,7 @@ DASHBOARD_URL = os.environ.get("DASHBOARD_URL", "")
 ZEITZONE = "Europe/Berlin"
 
 COINS = ["BTC", "ETH", "SOL"]
+GEGENPROBE = ["XRP", "DOGE", "BNB", "ADA", "LINK", "AVAX"]   # nur für Ideen mit "gegenprobe": nie zur Entwicklung benutzt
 START = "2020-09"                # SOL hat ab Aug. 2020 Binance-Historie
 TF = "4h"                        # Kerzen für alle Tests (aus 1h-Archiv zusammengesetzt)
 BARS_TAG = 6

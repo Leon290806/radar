@@ -203,7 +203,8 @@ def pivot_bruch(D, p):
     seite = {"beide": 0, "long": 1, "short": -1}[p.get("seite", "beide")]
     aus_i, ren, _ = PV.pivot_ausbruch(D["o"], D["h"], D["l"], D["c"], np.nan_to_num(v), np.asarray(D["stunde"], np.int64),
                                       int(p["piv"]), int(p["best"]), int(p["ema"]), float(p["adx"]), float(p["vmult"]),
-                                      int(p["session"]), int(p["modus"]), seite, E.KOSTEN)
+                                      int(p["session"]), int(p["modus"]), seite, E.KOSTEN,
+                                      float(p.get("k_stop", 1.5)), float(p.get("k_trail", 3.0)), float(p.get("squeeze", 0.0)))
     return list(zip(aus_i.tolist(), ren.tolist()))
 
 
@@ -268,6 +269,11 @@ IDEEN = {
                "regel": "Wie Pivot-Ausbruch v8, aber auf 4-Stunden-Kerzen (größere Bewegungen, Gebühren fallen weniger ins Gewicht).",
                "verlierer": "Händler, die am alten Hoch/Tief auf Umkehr setzen und beim Ausbruch eingedeckt werden müssen.",
                "grid": {"piv": [10, 20, 50], "best": [0, 1], "ema": [0, 1], "adx": [0.0, 20.0], "vmult": [0.0, 1.8], "session": [0], "modus": [0, 1]}},
+    "pivot_v9": {"name": "Pivot-Ausbruch v9 (verbessert, mit Gegenprobe)", "fn": pivot_bruch, "art": "trades", "tf": "4h", "gegenprobe": True,
+               "regel": "Vor dem Test festgelegt, danach nicht mehr verändert: 4-Std.-Kerzen, Ausbruch mit ganzem Kerzenkörper über das letzte Pivot-Hoch (unter das Pivot-Tief), keine Bestätigungskerze, keine Uhrzeit. Optional ADX > 20, Volumen > 1,5 × Schnitt, ruhige Phase vor dem Ausbruch (ATR < 0,9 × 100er-Schnitt). Ausstieg nur über ATR: Anfangsstopp k_stop × ATR, danach Trailing k_trail × ATR vom besten Schlusskurs, kein festes Ziel. Gegenprobe: dieselben Regeln auf 6 Coins, die bei der Entwicklung nie angeschaut wurden.",
+               "verlierer": "Händler, die am alten Hoch/Tief auf Umkehr setzen und beim Ausbruch eingedeckt werden müssen; Gewinne entstehen in wenigen langen Trends.",
+               "grid": {"piv": [10, 20, 30], "best": [0], "ema": [0], "adx": [0.0, 20.0], "vmult": [0.0, 1.5], "session": [0], "modus": [1],
+                        "squeeze": [0.0, 0.9], "k_stop": [1.5, 2.5], "k_trail": [3.0, 5.0]}},
     "lsob": {"name": "LSOB · Liquidity Sweep Orderblock", "fn": lsob, "art": "trades", "tf": "1h", "perm": 300, "perm4": 100,
              "regel": "Sweep eines Swing-Hochs/-Tiefs, Reaktionskerze(n), Orderblock-Box, Retest mit Ablehnungskerze → Einstieg, Stopp hinter dem Docht, festes Ziel (Bootcamp Tag 7). 1 % Risiko je Trade.",
              "verlierer": "Händler, deren Stopps hinter offensichtlichen Hochs/Tiefs liegen und beim Sweep ausgelöst werden.",

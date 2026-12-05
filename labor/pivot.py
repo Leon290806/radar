@@ -10,6 +10,8 @@ Filter – EMA 50 (Long nur darüber, Short nur darunter), ADX(14) > adx_min, Vo
          Handelszeit 7–21 Uhr UTC, 8 Kerzen Pause nach einem Verlust. Jeder Filter ist abschaltbar (0).
 Ausstieg – modus 0 = Original: Stopp 1 %, Ziel 5 %, ab +1 % Stopp auf +0,1 %, ab +2 % Trailing 2 % vom Hoch.
            modus 1 = ATR: Stopp 1,5 × ATR, danach Trailing 3 × ATR vom höchsten Schluss, kein festes Ziel.
+v9-Zusatz (Parameter k_stop, k_trail, squeeze): Stopp/Trailing in ATR frei wählbar; squeeze > 0 verlangt, dass die
+Schwankung vor dem Ausbruch unter squeeze × ihrem 100er-Schnitt lag (Ausbruch aus einer ruhigen Phase).
 Ausführung konservativ: Einstieg zum Schluss der Signalkerze; Stopp und Ziel in derselben Kerze → Stopp zählt;
 nachgezogene Stopps gelten erst ab der nächsten Kerze; Kurslücken werden zum Eröffnungskurs abgerechnet.
 """
@@ -78,13 +80,15 @@ def _sma(x, n):
 
 
 @njit(cache=True)
-def pivot_ausbruch(o, h, l, c, v, stunde, piv, bestaetigung, ema_an, adx_min, vmult, session, modus, seite, kosten):
+def pivot_ausbruch(o, h, l, c, v, stunde, piv, bestaetigung, ema_an, adx_min, vmult, session, modus, seite, kosten,
+                   k_stop=1.5, k_trail=3.0, squeeze=0.0):
     """Liefert Arrays: Ausstiegs-Index, Rendite je Trade (nach Kosten), Richtung."""
     n = len(c)
     ema = _ema(c, 50)
     adx = _adx(h, l, c, 14)
     vma = _sma(v, 20)
     atr = _atr(h, l, c, 14)
+    atr_lang = _sma(atr, 100)
     aus_i = np.empty(n, np.int64)
     ren = np.empty(n)
     rich = np.empty(n)
@@ -152,10 +156,10 @@ def pivot_ausbruch(o, h, l, c, v, stunde, piv, bestaetigung, ema_an, adx_min, vm
                     if not np.isnan(a):
                         if pos == 1:
                             bestes = max(bestes, c[i])
-                            stop = max(stop, bestes - 3 * a)
+                            stop = max(stop, bestes - k_trail * a)
                         else:
                             bestes = min(bestes, c[i])
-                            stop = min(stop, bestes + 3 * a)
+                            stop = min(stop, bestes + k_trail * a)
         # ---- Schritt 1: Ausbruch prüfen
         ueber = (not np.isnan(last_hi)) and i > hi_ab and o[i] > last_hi and c[i] > last_hi
         unter = (not np.isnan(last_lo)) and i > lo_ab and o[i] < last_lo and c[i] < last_lo
@@ -188,6 +192,8 @@ def pivot_ausbruch(o, h, l, c, v, stunde, piv, bestaetigung, ema_an, adx_min, vm
             filt = False
         if i - verlust_bar < 8:
             filt = False
+        if squeeze > 0 and not (atr[i - 1] < squeeze * atr_lang[i - 1]):
+            filt = False
         lang = long_roh and filt and seite >= 0 and (ema_an == 0 or c[i] > ema[i])
         kurz = short_roh and filt and seite <= 0 and (ema_an == 0 or c[i] < ema[i])
         for d in (1, -1):
@@ -214,7 +220,7 @@ def pivot_ausbruch(o, h, l, c, v, stunde, piv, bestaetigung, ema_an, adx_min, vm
                     ziel = ein * (1 + 0.05 * d)
                 else:
                     a = atr[i] if not np.isnan(atr[i]) else ein * 0.01
-                    stop = ein - d * 1.5 * a
+                    stop = ein - d * k_stop * a
                     ziel = 0.0
         # ---- Schritt 2: neue Pivots (Kerze i - piv ist jetzt bestätigt)
         j = i - piv
