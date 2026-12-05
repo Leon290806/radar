@@ -20,12 +20,24 @@ def daten(J, daten_bis):
         aktien = json.load(open(os.path.join(E.REPO_WURZEL, "speicher", "labor_aktien.json"), encoding="utf-8"))
     except (OSError, ValueError):
         aktien = None
+    gross = []
+    gdir = os.path.join(E.REPO_WURZEL, "speicher", "gross")
+    if os.path.isdir(gdir) and E.PASSWORT:
+        import schutz
+        for f in sorted(os.listdir(gdir)):
+            if f.endswith(".enc"):
+                try:
+                    g = schutz.journal_laden(os.path.join(gdir, f), E.PASSWORT)
+                    g.pop("raum", None)
+                    gross.append(g)
+                except Exception as ex:
+                    print("Großsuche nicht lesbar:", f, type(ex).__name__)
     papier = []
     for key, X in (J.get("papier") or {}).items():
         papier.append({"key": key, **{k: X.get(k) for k in ("idee", "coin", "start", "param", "beobachtung", "pos_jetzt", "kurs_jetzt",
                                                          "kerze_jetzt", "aktuelle_stufe", "live")}})
     return {"stand": J.get("stand"), "pruefung_zeit": P.get("zeit"), "zeitraum": P.get("zeitraum"), "daten_bis": daten_bis,
-            "ergebnisse": erg, "ideen": ideen, "papier": papier, "aktien": aktien, "protokoll": (J.get("protokoll") or [])[:40], "coins": list(E.COINS) + [c for c in E.GEGENPROBE if any(x.get("coin") == c for x in erg)], "flaggen_stat": J.get("flaggen_stat"),
+            "ergebnisse": erg, "ideen": ideen, "papier": papier, "aktien": aktien, "protokoll": (J.get("protokoll") or [])[:40], "coins": list(E.COINS) + [c for c in E.GEGENPROBE if any(x.get("coin") == c for x in erg)], "flaggen_stat": J.get("flaggen_stat"), "gross": gross,
             "regeln": {"s1_pf": E.S1_MIN_PF, "s1_max": E.S1_MAX_PF, "s1_plateau": E.S1_MIN_PLATEAU, "s1_wechsel": E.S1_MIN_WECHSEL,
                        "s2_n": E.S2_PERMUTATIONEN, "s2_p": E.S2_MAX_P, "s3_pf": E.S3_MIN_PF, "s4_n": E.S4_PERMUTATIONEN,
                        "s4_p_kurz": E.S4_MAX_P_KURZ, "s4_p_lang": E.S4_MAX_P_LANG, "kosten": E.KOSTEN, "jahre": E.ENTWICKLUNG_JAHRE,
