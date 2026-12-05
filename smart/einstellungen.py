@@ -66,9 +66,12 @@ PM_KOPIE_VERZUG_S = 30           # realistische Kopie: Preis ~30 s nach seinem T
 PM_SLIPPAGE = 0.01               # 1 % schlechterer Preis
 PM_GEBUEHR = 0.015               # (alt) – realistische Kopie nutzt jetzt den Gebührensatz des Markts: Satz × p × (1 − p)
 PM_RUECKBLICK_TAGE = 3          # neu aufgenommene Konten: so viele Tage rückwirkend nachrechnen
-PM_MAX_TRADER = 12               # so viele Konten höchstens im Tracking
-PM_AUSWAHL_ALLE_TAGE = 7         # Bestenliste wöchentlich nach neuen kopierbaren Konten durchsuchen
-PM_AUSWAHL_NEU_JE_MAL = 10
+PM_MAX_TRADER = 16               # so viele Konten höchstens gleichzeitig im Tracking (Rest ruht mit Verlauf)
+PM_AUSWAHL_ALLE_TAGE = 2         # Bestenliste alle 2 Tage nach neuen kopierbaren Konten durchsuchen
+PM_AUSWAHL_NEU_JE_MAL = 4
+PM_RUHE_MIN_TAGE = 14            # erst nach so vielen Tagen Tracking darf ein Konto pausiert werden
+PM_RUHE_INAKTIV_TAGE = 10        # so lange ohne Trade = inaktiv
+PM_WIEDER_NACH_TAGEN = 14        # pausierte Konten frühestens nach so vielen Tagen wieder aufnehmen, wenn sie wieder kopierbar wirken
 PM_AUSWAHL_MAX_PRUEFEN = 150     # so viele Konten der Monats-Bestenliste werden je Suche angeschaut
 PM_AUSWAHL_MIN_PNL_MONAT = 100_000   # Gewinn im letzten Monat (USD)
 PM_AUSWAHL_MIN_TRADES = 5        # Trades in den letzten 7 Tagen: mind. …

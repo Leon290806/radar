@@ -73,7 +73,9 @@ def pm_daten(S):
 
 def pm_meta(S):
     M = S.get("pm_meta") or {}
-    return {"auswahl_zeit": M.get("auswahl_zeit"), "kandidaten": sorted((M.get("kandidaten") or {}).values(), key=lambda x: -(x.get("pnl_monat") or 0))[:60],
+    ruh = [{k: T.get(k) for k in ("name", "wallet", "start", "real", "real_einsatz", "ideal", "n", "kaeufe", "verpasst", "ruhend_seit", "ruhe_grund", "pausen", "bestenliste")}
+           | {"kurve": _pm_kurve(T.get("pkt"), E.PM_KAPITAL)} for T in (S.get("pm_ruhend") or {}).values()]
+    return {"ruhend": sorted(ruh, key=lambda x: -(x.get("ruhend_seit") or 0)),"auswahl_zeit": M.get("auswahl_zeit"), "kandidaten": sorted((M.get("kandidaten") or {}).values(), key=lambda x: -(x.get("pnl_monat") or 0))[:60],
             "kriterien": {"pnl": E.PM_AUSWAHL_MIN_PNL_MONAT, "min_trades": E.PM_AUSWAHL_MIN_TRADES, "max_trades": E.PM_AUSWAHL_MAX_TRADES,
                           "einsatz": E.PM_AUSWAHL_MIN_EINSATZ, "max": E.PM_MAX_TRADER}}
 
@@ -188,6 +190,15 @@ def stable_daten():
             "verlauf": v[::max(1, len(v) // 400)], "namen": J.get("live_namen")}
 
 
+def _leistung(S):
+    try:
+        import leistung
+        return leistung.daten(S)
+    except Exception as ex:
+        print("Leistungs-Übersicht:", type(ex).__name__, str(ex)[:150])
+        return {"liste": []}
+
+
 def daten(S):
     P = S.get("portfolio") or {}
     preise = {c: {"px": px, "funding": 0} for c, px in (S.get("preise") or {}).items()}
@@ -245,7 +256,7 @@ def daten(S):
         "portfolio": {"start": P.get("start"), "wert": round(SG.portfolio_wert(P, preise), 2) if P else E.START_KAPITAL, "start_kapital": E.START_KAPITAL, "cash": round(P.get("cash", 0), 2),
                       "gebuehren": round(P.get("gebuehren", 0), 2), "funding": round(P.get("funding", 0), 2), "pos": pos,
                       "trades": list(reversed(P.get("trades", [])))[:200], "verlauf": P.get("verlauf", []), "btc_start": P.get("btc_start")},
-        "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "kanaele": kanaele_daten(), "meme": memecoin_daten(), "liq": liq_daten(), "stable": stable_daten(), "funding": funding_daten(), "ideen": ideen_daten(), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
+        "leistung": _leistung(S), "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "kanaele": kanaele_daten(), "meme": memecoin_daten(), "liq": liq_daten(), "stable": stable_daten(), "funding": funding_daten(), "ideen": ideen_daten(), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
         "kopien": alle_kopien[:150], "abgelehnt": [{k: t.get(k) for k in TRADER_FELDER + ("gruende",)} for t in S.get("abgelehnt", [])[:25]],
         "auswahl": S.get("auswahl_info"), "protokoll": (S.get("protokoll") or [])[:40], "laeufe": (S.get("laeufe") or [])[-120:],
         "preise": S.get("preise") or {},

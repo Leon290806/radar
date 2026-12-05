@@ -48,8 +48,13 @@ function vergleichsReihen() {
 }
 
 /* ---------- Kopf ---------- */
-const tabs = [["uebersicht", "Übersicht", null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["stable", "Stablecoins", null], ["funding", "Funding-Carry", null], ["ideen", "Ideen-Prüfstand", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
+const tabs = [["uebersicht", "Übersicht", null], ["konsens", "Konsens-Portfolio", P.pos.length || null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["stable", "Stablecoins", null], ["funding", "Funding-Carry", null], ["ideen", "Ideen-Prüfstand", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
   ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Konsens-Trades", zu.length || null], ["methode", "Methode", null]];
+const GRUPPEN = [["uebersicht", "Übersicht", ["uebersicht"]], ["hl", "Hyperliquid", ["konsens", "spiegel", "kopie", "trades", "trader", "bewegungen"]],
+  ["pm", "Polymarket", ["tracking", "scanner"]], ["tests", "Krypto-Tests", ["liq", "stable", "funding", "meme", "ideen"]],
+  ["kanaele", "Signal-Kanäle", ["kanaele"]], ["methode", "Methode", ["methode"]]];
+const TABNAME = {}; tabs.forEach(([k, t, z]) => TABNAME[k] = [t, z]);
+const gruppeVon = k => (GRUPPEN.find(g => g[2].includes(k)) || GRUPPEN[0]);
 document.body.innerHTML = `
 <header class="kopf"><div class="in">
   <div class="zeile1">
@@ -61,9 +66,9 @@ document.body.innerHTML = `
       <button class="ikon" id="thema" aria-label="Hell/Dunkel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     </div>
   </div>
-  <nav class="tabs">${tabs.map(([k, t, z], i) => `<button data-tab="${k}" class="${i === 0 ? "aktiv" : ""}">${t}${z ? `<span class="zahl">${z}</span>` : ""}</button>`).join("")}</nav>
+  <nav class="tabs">${GRUPPEN.map(([g, t, ks], i) => `<button data-gruppe="${g}" class="${i === 0 ? "aktiv" : ""}">${t}</button>`).join("")}</nav>
 </div></header>
-<main>${tabs.map(([k], i) => `<section class="tab${i === 0 ? " aktiv" : ""}" id="t-${k}"></section>`).join("")}</main>
+<main><div class="seg unterreiter" id="unternav" style="margin:0 0 16px;flex-wrap:wrap;display:none"></div>${tabs.map(([k], i) => `<section class="tab${i === 0 ? " aktiv" : ""}" id="t-${k}"></section>`).join("")}</main>
 <div class="modal"><div class="blatt"><div class="blatt-kopf"><div id="m-kopf"></div><button class="schliessen">×</button></div><div class="blatt-inhalt" id="m-inhalt"></div></div></div>`;
 $("#thema").addEventListener("click", () => {
   const dunkel = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
@@ -73,21 +78,30 @@ $("#thema").addEventListener("click", () => {
 });
 const gerendert = {};
 function zeigeTab(k) {
-  $$("nav.tabs button").forEach(b => b.classList.toggle("aktiv", b.dataset.tab === k));
+  if (!RENDER[k]) k = "uebersicht";
+  const g = gruppeVon(k);
+  $$("nav.tabs button").forEach(b => b.classList.toggle("aktiv", b.dataset.gruppe === g[0]));
+  const un = $("#unternav");
+  if (g[2].length > 1) {
+    un.style.display = "";
+    un.innerHTML = g[2].map(t => `<button data-tab="${t}" class="${t === k ? "an" : ""}">${esc(TABNAME[t][0])}${TABNAME[t][1] ? ` <span class="anz">${TABNAME[t][1]}</span>` : ""}</button>`).join("");
+    $$("button", un).forEach(b => b.addEventListener("click", () => zeigeTab(b.dataset.tab)));
+  } else { un.style.display = "none"; un.innerHTML = ""; }
   $$("section.tab").forEach(s => s.classList.toggle("aktiv", s.id === "t-" + k));
-  if (!gerendert[k]) { gerendert[k] = true; RENDER[k]($("#t-" + k)); }
+  if (!gerendert[k]) { gerendert[k] = true; RENDER[k]($("#t-" + k)); leistungOben(k, $("#t-" + k)); }
   try { history.replaceState(null, "", "#" + k); } catch (e) { }
+  window.scrollTo({ top: 0 });
   zeichneCharts();
 }
-$$("nav.tabs button").forEach(b => b.addEventListener("click", () => zeigeTab(b.dataset.tab)));
+$$("nav.tabs button").forEach(b => b.addEventListener("click", () => { const g = GRUPPEN.find(x => x[0] === b.dataset.gruppe); zeigeTab(g[2][0]); }));
 
 /* ---------- Linien-Chart ---------- */
 const CHARTS = [];
 const cssv = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-function linie(host, x, serien, fmt) {
+function linie(host, x, serien, fmt, hoehe) {
   CHARTS.push(() => {
     if (!host.isConnected || !host.offsetParent) return;
-    const W = host.clientWidth || 600, H = 260, pl = 4, pr = 62, pt = 12, pb = 24;
+    const W = host.clientWidth || 600, H = hoehe || 260, pl = 4, pr = 62, pt = 12, pb = 24;
     if (x.length < 2) { host.innerHTML = '<div class="leer">Noch zu wenige Messpunkte – der Verlauf füllt sich mit jedem Lauf.</div>'; return; }
     const alle = []; serien.forEach(s => s.v.forEach(v => ok(v) && alle.push(v)));
     let lo = Math.min(...alle), hi = Math.max(...alle); if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
@@ -146,8 +160,43 @@ function posTabelle(liste) {
 }
 
 /* ---------- Tabs ---------- */
+const LS = (D.leistung || {}).liste || [];
+function leistungOben(k, el) {
+  if (k === "uebersicht") return;
+  const L = LS.filter(x => x.tab === k);
+  if (!L.length) return;
+  el.insertAdjacentHTML("afterbegin", `<div class="grid" style="margin-bottom:4px">${L.map(x => leistungKachel(x, "lk-" + k + "-" + x.id, true)).join("")}</div>`);
+  L.forEach(x => leistungChart(x, $("#lk-" + k + "-" + x.id, el), 200));
+}
+function leistungKachel(x, id, gross) {
+  const vorn = ok(x.rendite) && ok(x.btc_r) ? x.rendite - x.btc_r : null;
+  return `<div class="card ${gross ? "" : "c6 klick"}" data-ziel="${esc(x.tab)}"><div class="ch"><div><h3 class="ct">${esc(x.name)}</h3><div class="cs">${esc(x.gruppe)} · seit ${esc(datum(x.start))} (${zahl(x.tage, x.tage < 10 ? 1 : 0)} Tage) · ${esc(x.info || "")}</div></div>
+    <div style="text-align:right"><b class="${kl(x.rendite)}" style="font-size:1.25em">${pct(x.rendite, 1)}</b><div class="klein mute">BTC ${pct(x.btc_r, 1)} · Nasdaq ${pct(x.ndx_r, 1)}</div></div></div>
+    <div class="chart" id="${id}"></div>
+    <div class="legende" style="margin-top:4px"><span><i style="background:var(--s7)"></i>Strategie</span><span><i style="background:var(--s4)"></i>Bitcoin</span><span><i style="background:var(--s2)"></i>Nasdaq 100</span>${ok(vorn) ? `<span class="${kl(vorn)}">${vorn >= 0 ? "vor" : "hinter"} BTC: ${pct(vorn, 1)}</span>` : ""}</div></div>`;
+}
+function leistungChart(x, host, h) {
+  if (!host) return;
+  linie(host, x.ts, [{ name: x.name, farbe: "--s7", v: x.s, breite: 2.4 }, { name: "Bitcoin", farbe: "--s4", v: x.btc, strich: true }, { name: "Nasdaq 100", farbe: "--s2", v: x.ndx, strich: true }], v => pct(v, 1), h);
+}
+
 const RENDER = {
   uebersicht(el) {
+    const L = LS.slice().sort((a, b) => (b.rendite ?? -9) - (a.rendite ?? -9));
+    const vorBtc = L.filter(x => ok(x.rendite) && ok(x.btc_r) && x.rendite > x.btc_r).length, imPlus = L.filter(x => (x.rendite || 0) > 0).length;
+    el.innerHTML = `<div class="h-held" style="margin-bottom:16px"><div>
+      <div class="h-datum">${L.length} Papier-Tests · kein Echtgeld</div>
+      <h2 class="h-titel">${imPlus} von ${L.length} Tests im Plus, ${vorBtc} schlagen Bitcoin</h2>
+      <p class="h-unter">Jede Kurve zeigt die Rendite seit dem Start des jeweiligen Tests – gestrichelt daneben Bitcoin und der Nasdaq 100 im selben Zeitraum. Kachel antippen für die Details.</p></div></div>
+    <div class="card" style="margin-bottom:16px"><div class="tw"><table class="tbl"><thead><tr><th class="l">Test</th><th class="l">Bereich</th><th>seit</th><th>Rendite</th><th>Bitcoin</th><th>Nasdaq 100</th><th>gegen BTC</th></tr></thead><tbody>
+      ${L.map(x => `<tr class="klick" data-ziel="${esc(x.tab)}"><td class="l"><b>${esc(x.name)}</b></td><td class="l mute">${esc(x.gruppe)}</td><td>${esc(datum(x.start))}</td><td class="${kl(x.rendite)}"><b>${pct(x.rendite, 1)}</b></td><td class="${kl(x.btc_r)}">${pct(x.btc_r, 1)}</td><td class="${kl(x.ndx_r)}">${pct(x.ndx_r, 1)}</td><td class="${kl(ok(x.rendite) && ok(x.btc_r) ? x.rendite - x.btc_r : null)}">${ok(x.rendite) && ok(x.btc_r) ? pct(x.rendite - x.btc_r, 1) : "–"}</td></tr>`).join("")}
+    </tbody></table></div></div>
+    <div class="grid">${L.map(x => leistungKachel(x, "lu-" + x.id, false)).join("")}</div>`;
+    L.forEach(x => leistungChart(x, $("#lu-" + x.id, el), 170));
+    $$("[data-ziel]", el).forEach(z => z.addEventListener("click", () => zeigeTab(z.dataset.ziel)));
+  },
+
+  konsens(el) {
     const signale = D.konsens.filter(c => c.signal).length;
     const vg = ok(spR) && ok(spBtcR) ? spR - spBtcR : null;
     const kopienErg = D.trader.reduce((s, t) => s + (t.kopie ? t.kopie.ergebnis + t.kopie.offen_erg : 0), 0);
@@ -377,7 +426,7 @@ const RENDER = {
           <td class="${kl((t.bestenliste || {}).pnl_monat)}">${t.bestenliste ? kurz(t.bestenliste.pnl_monat) + `<div class="firma">Rang ${t.bestenliste.rang_monat}</div>` : "–"}</td>
           <td class="l"><span class="badge ${uu[0]}">${uu[1]}</span></td></tr>`; }).join("")}
       </tbody></table></div>
-      <p class="fuss" style="margin:10px 0 0">Aufnahme aus der Bestenliste (wöchentlich, max. ${KR.max} Konten): mind. ${kurz(KR.pnl)} Gewinn im letzten Monat und gesamt im Plus, ${KR.min_trades}–${KR.max_trades} Trades in 7 Tagen (mehr = Bot), typischer Einsatz ab ${usd(KR.einsatz)}, überwiegend Käufe, in den letzten 3 Tagen aktiv. Viele Top-Konten fallen raus, weil sie Tausende Mini-Trades am Tag machen – das ist nicht kopierbar.</p></div>
+      <p class="fuss" style="margin:10px 0 0">Aufnahme aus der Bestenliste (alle 2 Tage, max. ${KR.max} gleichzeitig; schwache Konten werden pausiert statt gelöscht): mind. ${kurz(KR.pnl)} Gewinn im letzten Monat und gesamt im Plus, ${KR.min_trades}–${KR.max_trades} Trades in 7 Tagen (mehr = Bot), typischer Einsatz ab ${usd(KR.einsatz)}, überwiegend Käufe, in den letzten 3 Tagen aktiv. Viele Top-Konten fallen raus, weil sie Tausende Mini-Trades am Tag machen – das ist nicht kopierbar.</p></div>
     <div class="seg unterreiter" id="pm-wahl" style="margin-bottom:16px;flex-wrap:wrap">${sortiert.map(t => `<button data-pm="${esc(t.wallet)}" class="${t.wallet === wahl ? "an" : ""}">${esc(t.name)}</button>`).join("")}</div>
     <div class="h-held" id="pm-detail" style="margin-bottom:16px">
       <div><div class="h-datum">Polymarket-Tracking seit ${esc(zeit(T.start * 1000))} · Fokus ${esc(T.fokus || "–")}</div>
@@ -406,6 +455,10 @@ const RENDER = {
         <td class="l">${!t.aufgeloest ? '<span class="status">verkauft</span>' : t.auszahlung >= 1 ? '<span class="status aktiv">gewonnen</span>' : t.auszahlung > 0 ? '<span class="status">halb</span>' : '<span class="status" style="background:var(--badbg);color:var(--bad)">verloren</span>'}</td>
         <td class="${kl(t.erg_i)}">${usdVz(t.erg_i, 2)}</td><td class="${kl(t.erg_r)}">${t.erg_r === null ? "–" : usdVz(t.erg_r, 2)}</td><td class="m-r ${kl(t.er_erg)}">${usdVz(t.er_erg, 0)}<div class="firma">Einsatz ${usd(t.er_usdc)}</div></td></tr>`).join("")}
       </tbody></table></div>` : '<div class="leer">Noch keine Position abgerechnet. Sport- und Politik-Märkte laufen oft Stunden bis Wochen.</div>'}</div>
+    ${(M.ruhend || []).length ? `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Pausierte Konten (nicht vergessen)</h3><div class="cs">Werden nicht mehr laufend kopiert, aber bei jeder Suche weiter beobachtet – wirken sie wieder kopierbar, kommen sie nach frühestens ${zahl(14)} Tagen zurück</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Konto</th><th>verfolgt seit</th><th>pausiert seit</th><th class="l">Grund</th><th>Positionen</th><th>Kopie realistisch</th><th>Monat (Bestenliste)</th></tr></thead><tbody>
+      ${M.ruhend.map(T => `<tr><td class="l"><b>${esc(T.name)}</b>${(T.pausen || []).length > 1 ? `<div class="firma">${T.pausen.length}. Pause</div>` : ""}</td><td>${esc(datum((T.start || 0) * 1000))}</td><td>${esc(datum((T.ruhend_seit || 0) * 1000))}</td><td class="l klein">${esc(T.ruhe_grund || "")}</td><td>${zahl(T.n)}</td><td class="${kl(T.real)}">${usdVz(T.real)}${T.real_einsatz ? ` <span class="klein">(${pct(T.real / T.real_einsatz, 1)})</span>` : ""}</td><td class="${kl((T.bestenliste || {}).pnl_monat)}">${T.bestenliste ? kurz(T.bestenliste.pnl_monat) : "–"}</td></tr>`).join("")}
+      </tbody></table></div></div>` : ""}
     ${kand.length ? `<div class="card"><div class="ch"><div><h3 class="ct">Geprüfte Konten der letzten Suche</h3><div class="cs">${esc(zeit((M.auswahl_zeit || 0) * 1000))} · warum die meisten nicht kopierbar sind</div></div></div>
       <div class="tw"><table class="tbl"><thead><tr><th class="l">Konto</th><th>Monat</th><th>gesamt</th><th>Trades 7 T.</th><th>typ. Einsatz</th><th class="l">Fokus</th><th class="l">kopierbar?</th></tr></thead><tbody>
       ${kand.slice(0, 40).map(k => `<tr><td class="l">${esc((k.name || "").slice(0, 26))}</td><td class="pos">${kurz(k.pnl_monat)}</td><td class="${kl(k.pnl_gesamt)}">${ok(k.pnl_gesamt) ? kurz(k.pnl_gesamt) : "–"}</td><td>${zahl(k.trades)}${k.voll ? "+" : ""}</td><td>${usd(k.median)}</td><td class="l">${esc(k.fokus || "–")}</td>

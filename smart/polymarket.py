@@ -5,7 +5,9 @@ an Polymarket ohnehin nicht erlaubt; hier werden nur öffentliche Daten gelesen)
 
 Auswahl: neben fest eingetragenen Konten (E.PM_TRADER) sucht der Radar wöchentlich in der Polymarket-Bestenliste
 (Monat und Gesamt) nach Konten, die man überhaupt kopieren könnte: im Plus, aktiv, nicht Tausende Mini-Trades am Tag
-(Bots/Market-Maker), echte Einsätze, überwiegend Käufe. Einmal aufgenommene Konten bleiben drin (Historie).
+(Bots/Market-Maker), echte Einsätze, überwiegend Käufe. Suche alle 2 Tage. Ist das Tracking voll, werden Konten
+pausiert, die nach genug Daten keinen Vorteil zeigen, zu schnell für eine Kopie sind oder nicht mehr handeln – sie
+bleiben mit ihrem ganzen Verlauf gespeichert (S["pm_ruhend"]) und kommen zurück, wenn sie wieder kopierbar wirken.
 
 Kopie je Position (Token), sobald der Markt aufgelöst ist:
   • ideal:        Käufe und Verkäufe zu seinem Preis (in der Praxis unmöglich – Obergrenze)
@@ -275,6 +277,31 @@ def profil(wallet, tage=7):
             "fokus": max(kat, key=kat.get) if kat else None}
 
 
+RUHE = None
+
+
+def schwache(PM, fest):
+    """Konten, die pausiert werden dürfen – schlechteste zuerst: (wallet, Grund)."""
+    jetzt = time.time()
+    out = []
+    for w, T in PM.items():
+        if w in fest or jetzt - (T.get("start") or jetzt) < E.PM_RUHE_MIN_TAGE * 86400:
+            continue
+        n, kaeufe = T.get("n") or 0, T.get("kaeufe") or 0
+        roi = T["real"] / T["real_einsatz"] if T.get("real_einsatz") else 0.0
+        letzter = T.get("letzter_trade") or T.get("letzte_ts") or 0
+        if letzter and letzter > 1e11:
+            letzter /= 1000
+        if jetzt - letzter > E.PM_RUHE_INAKTIV_TAGE * 86400:
+            out.append((w, "handelt nicht mehr", -9.0))
+        elif kaeufe and T.get("verpasst", 0) / kaeufe > 0.5:
+            out.append((w, "zu schnell zum Kopieren", -5.0 + roi))
+        elif n >= 100 and roi <= 0:
+            out.append((w, f"kein Vorteil nach {n} Positionen ({roi * 100:+.1f} %)", roi))
+    out.sort(key=lambda x: x[2])
+    return [(w, g) for w, g, _ in out]
+
+
 def auswahl(PM, info):
     """Kandidaten prüfen und bis zu PM_MAX_TRADER Konten aufnehmen. Kriterien in einstellungen.py (PM_AUSWAHL_*)."""
     mon = bestenliste("month", 300)
@@ -298,13 +325,44 @@ def auswahl(PM, info):
                    "pnl_gesamt": round(alle[w]["pnl"]) if w in alle else None, "rang_monat": x["rank"], **pr, "kopierbar": ok}
         if ok:
             kandidaten.append(w)
+    ruhend = RUHE if RUHE is not None else {}
+    fest = {t["wallet"] for t in E.PM_TRADER}
+    jetzt = time.time()
+    # wie viele dürfen rein? Platz schaffen durch Pausieren schwacher Konten (nur so viele, wie neue warten)
+    wollen = min(E.PM_AUSWAHL_NEU_JE_MAL, len(kandidaten))
     platz = max(0, E.PM_MAX_TRADER - len(PM))
-    neu_auf = kandidaten[:min(platz, E.PM_AUSWAHL_NEU_JE_MAL)]
-    for w in neu_auf:
-        name = info[w]["name"]
-        if re.match(r"^0x[0-9a-fA-F]{40}", name or ""):
-            name = w[:6] + "…" + w[-4:]
-        PM[w] = neu(name, w, quelle="Bestenliste")
+    if wollen > platz:
+        for w, grund in schwache(PM, fest)[:wollen - platz]:
+            T = PM.pop(w)
+            T["ruhend_seit"] = int(jetzt)
+            T["ruhe_grund"] = grund
+            T.setdefault("pausen", []).append({"von": int(jetzt), "grund": grund})
+            ruhend[w] = T
+            info.setdefault(w, {})["pausiert"] = grund
+        platz = max(0, E.PM_MAX_TRADER - len(PM))
+    neu_auf = []
+    for w in kandidaten:
+        if len(neu_auf) >= min(platz, E.PM_AUSWAHL_NEU_JE_MAL):
+            break
+        if w in ruhend:
+            T = ruhend[w]
+            if jetzt - T.get("ruhend_seit", 0) < E.PM_WIEDER_NACH_TAGEN * 86400:
+                continue
+            T = ruhend.pop(w)
+            T["pausen"][-1]["bis"] = int(jetzt)
+            T.pop("ruhend_seit", None)
+            T["ruhe_grund"] = None
+            T["letzte_ts"] = int(jetzt - E.PM_RUECKBLICK_TAGE * 86400)     # Lücke nicht nachrechnen, nur die letzten Tage
+            PM[w] = T
+        else:
+            name = info[w]["name"]
+            if re.match(r"^0x[0-9a-fA-F]{40}", name or ""):
+                name = w[:6] + "…" + w[-4:]
+            PM[w] = neu(name, w, quelle="Bestenliste")
+        neu_auf.append(w)
+    for x in mon:                                       # pausierte Konten: Bestenlisten-Werte weiter mitschreiben
+        if x["user_id"] in ruhend:
+            ruhend[x["user_id"]]["bestenliste"] = {"pnl_monat": round(x["pnl"]), "rang_monat": x["rank"]}
     # Bestenlisten-Werte auch für bereits verfolgte Konten aktualisieren
     for x in mon:
         if x["user_id"] in PM:
@@ -317,7 +375,9 @@ def auswahl(PM, info):
 # ---------------------------------------------------------------------------
 def lauf(S, protokoll):
     """Ein Durchgang je Trader. Fehler stoppen den Smart-Money-Radar nicht."""
+    global RUHE
     PM = S.setdefault("polymarket", {})
+    RUHE = S.setdefault("pm_ruhend", {})
     for w, T in list(PM.items()):
         if T.get("version") != VERSION:                    # alte Rechenweise -> mit neuer Methode frisch starten
             PM[w] = neu(T["name"], w, T.get("quelle", "fest"))
@@ -331,7 +391,11 @@ def lauf(S, protokoll):
             neu_auf, geprueft, n_ok = auswahl(PM, info)
             meta["auswahl_zeit"] = int(time.time())
             meta["kandidaten"] = info
-            print(f"Polymarket-Auswahl: {geprueft} Konten geprüft, {n_ok} kopierbar, aufgenommen: {', '.join(PM[w]['name'] for w in neu_auf) or '–'}")
+            pausiert = [f"{RUHE[w]['name']} ({x['pausiert']})" for w, x in info.items() if x.get("pausiert") and w in RUHE]
+            print(f"Polymarket-Auswahl: {geprueft} Konten geprüft, {n_ok} kopierbar, aufgenommen: {', '.join(PM[w]['name'] for w in neu_auf) or '–'}"
+                  f", pausiert: {', '.join(pausiert) or '–'}")
+            if pausiert:
+                protokoll.append(f"Polymarket-Tracking: pausiert {', '.join(pausiert)}")
             if neu_auf:
                 protokoll.append(f"Polymarket-Tracking: neu aufgenommen {', '.join(PM[w]['name'] for w in neu_auf)}")
         except Exception as ex:
