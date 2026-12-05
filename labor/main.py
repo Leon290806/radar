@@ -172,6 +172,11 @@ def befoerdern(J, erg, prot):
             prot.append(f"Bestanden: {name} auf {X['coin']} – ab jetzt im Papier-Test")
             push(f"{name} auf {X['coin']} hat alle 4 Prüfstufen bestanden (Permutation p = {X['s2']['p']:.3f}, Walk-Forward PF {X['s3']['pf']:.2f}, "
                  f"WF-Permutation p = {X['s4']['p']:.3f}). Ab jetzt Papier-Test – kein Echtgeld.", "🧪 Labor: Strategie bestanden", dringend=True)
+    for X in erg:                                               # Walk-Forward geschafft (Stufe 3): als Beobachtung live mitlaufen lassen
+        key = f"{X['idee']}|{X['coin']}"
+        if X["stufe"] == 3 and X["idee"] in ST.IDEEN and key not in pap:
+            pap[key] = {"idee": X["idee"], "coin": X["coin"], "start": jetzt, "beobachtung": True, "param": X["s3"]["letzte_wahl"]}
+            prot.append(f"{ST.IDEEN[X['idee']]['name']} auf {X['coin']} hat Stufe 3 geschafft – läuft ab jetzt als Beobachtung im Papier-Test")
     for key, P in pap.items():                                  # bestandene, die bei der Neuprüfung durchfallen, markieren
         X = next((x for x in erg if f"{x['idee']}|{x['coin']}" == key), None)
         P["aktuelle_stufe"] = X["stufe"] if X else None
