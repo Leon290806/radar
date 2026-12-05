@@ -1,5 +1,5 @@
 import sys, os, numpy as np, pandas as pd
-sys.path.insert(0, "labor"); sys.path.insert(0, ".")
+sys.path.insert(0, "."); sys.path.insert(0, "labor")
 import daten, strategien as ST
 def lade(c):
     df = daten.kerzen(c, "1h"); f = daten.funding(c, df.index, "1h")
