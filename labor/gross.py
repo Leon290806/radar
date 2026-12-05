@@ -368,7 +368,8 @@ def basis_1h(coin):
     import daten
     df = daten.kerzen(coin, "1h")
     f = daten.funding(coin, df.index, "1h")
-    t = df.index.asi8 // 10 ** 6
+    t = df.index.values.astype("datetime64[ms]").astype(np.int64)
+    print(f"  Daten {coin}: {df.index[0]} bis {df.index[-1]}, t[0]={t[0]}", flush=True)
     return {"o": df["o"].to_numpy(float), "h": df["h"].to_numpy(float), "l": df["l"].to_numpy(float), "c": df["c"].to_numpy(float),
             "v": np.nan_to_num(df["v"].to_numpy(float)), "f": np.nan_to_num(np.asarray(f, float)), "t": t.astype(np.int64)}
 
@@ -633,7 +634,7 @@ def kurz_check(coin, B_cut_ms):
                     teile.append(daten._kl(df))
             df = pd.concat(teile).sort_index()
             df = df[~df.index.duplicated()]
-            t = df.index.asi8 // 10 ** 6
+            t = df.index.values.astype("datetime64[ms]").astype(np.int64)
             df = df[t < B_cut_ms]
             o, h, l, c = (df[k].to_numpy(float) for k in "ohlc")
             v = np.nan_to_num(df["v"].to_numpy(float))
@@ -670,7 +671,7 @@ def laufen(coin):
     print(f"{coin}: {n} Stunden-Kerzen, {sum(len(x) for x in V.values())} Varianten auf {len(TFS)} Zeitebenen", flush=True)
     T = alle_trades(B, V)
     I = Index(T)
-    print(f"  Simulation echt: {time.time() - t0:.0f} s", flush=True)
+    print(f"  Simulation echt: {time.time() - t0:.0f} s, {len(I.ren)} Trades insgesamt, Entwicklung bis {pd.Timestamp(cut_ms, unit='ms')}", flush=True)
     tab = je_tf_tabelle(I, 0, cut_ms)
     tf, j, x, _ = I.bester(0, cut_ms)
     pf_b = float(I.pf(0, cut_ms)[int(_.argmax())]) if j >= 0 else 0.0
