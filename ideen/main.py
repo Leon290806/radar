@@ -681,6 +681,12 @@ def main():
                            "kosten": KOSTEN, "ankuendigungen": len(A)}
         print(f"Rückblick in {time.time() - t0:.0f} s")
     try:
+        import orderflow
+        if not (J.get("orderflow") or {}).get("fertig") or (J.get("orderflow") or {}).get("version") != orderflow.VERSION:
+            orderflow.schritt(J, budget_s=22 * 60)
+    except Exception as ex:
+        print("Orderflow-Test:", type(ex).__name__, str(ex)[:150])
+    try:
         mo = papier_optionen(J, ts)
         if mo:
             push("Options-Papier-Test: " + " | ".join(mo) + " (nur Simulation)", "Optionsprämie")

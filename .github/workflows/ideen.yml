@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install "requests>=2.31" "cryptography>=42" "numpy>=1.26"
+      - run: pip install "requests>=2.31" "cryptography>=42" "numpy>=1.26" "pandas>=2.1"
       - uses: actions/cache/restore@v4
         with:
           path: cache/ideen

@@ -169,7 +169,8 @@ def ideen_daten():
     felder = ("ticker", "ank", "start", "vorlauf_h", "erste_stunde", "gate_sprung", "ank_kauf", "perp", "funding_30", "short_d1_30", "short_d1_30_stop50", "short_d1_30_stop50_perp")
     L = [{k: z.get(k) for k in felder} for z in (R.get("listings") or [])][-40:]
     return {"stand": J.get("stand"), "listing_stat": R.get("listing_stat"), "muster": R.get("muster"), "listings": L, "anzahl": len(R.get("listings") or []),
-            "papier": J.get("papier_listings"), "kosten": R.get("kosten"), "optionen": R.get("optionen"), "papier_optionen": J.get("papier_optionen")}
+            "papier": J.get("papier_listings"), "kosten": R.get("kosten"), "optionen": R.get("optionen"), "papier_optionen": J.get("papier_optionen"),
+            "orderflow": {k: v for k, v in (J.get("orderflow") or {}).items() if k != "tage"} | {"tage_fertig": sum(1 for T in ((J.get("orderflow") or {}).get("tage") or {}).values() for x in T.values() if x), "tage_plan": len((J.get("orderflow") or {}).get("plan") or []) * len((J.get("orderflow") or {}).get("tage") or {})}}
 
 
 def stable_daten():
