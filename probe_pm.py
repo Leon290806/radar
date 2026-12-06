@@ -1,7 +1,7 @@
 import sys, os, json, asyncio
 sys.path.insert(0, os.path.abspath("smart")); sys.path.insert(0, os.path.abspath("."))
 import seite, schutz
-S = schutz.journal_laden("speicher/smart.enc") if os.path.exists("speicher/smart.enc") else {}
+S = schutz.journal_laden("speicher/smart.enc", os.environ["RADAR_PASSWORT"]) if os.path.exists("speicher/smart.enc") else {}
 d = seite._v9(S)
 print("v9 Daten:", bool(d), "Trades:", len(d.get("trades", [])) if d else 0, "Schluessel:", sorted(d.keys())[:30] if d else None)
 html = seite.erstelle(S)
