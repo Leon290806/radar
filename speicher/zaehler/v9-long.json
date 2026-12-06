@@ -1,1 +1,1 @@
-{"tage":{"2026-12-06":{"laeufe":1,"sek":20.9,"hosts":{"data.binance.vision":[27,9414,0],"query1.finance.yahoo.com":[1,275190,17634]},"analysiert":78745536}},"letzter_lauf":{"ts":1796552821603,"sek":20.9,"anfragen":28,"bytes":284604,"werte":17634,"hosts":2,"analysiert":78745536}}
+{"tage":{"2026-12-06":{"laeufe":2,"sek":571.1,"hosts":{"data.binance.vision":[54,18688,0],"query1.finance.yahoo.com":[2,550481,35268]},"analysiert":5238339264}},"letzter_lauf":{"ts":1796553507587,"sek":550.2,"anfragen":28,"bytes":284565,"werte":17634,"hosts":2,"analysiert":5159593728}}
