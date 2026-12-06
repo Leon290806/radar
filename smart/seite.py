@@ -196,6 +196,20 @@ def stable_daten():
             "verlauf": v[::max(1, len(v) // 400)], "namen": J.get("live_namen")}
 
 
+def _v9(S):
+    """Daten für den Reiter „Pivot v9“: Bericht aus dem Labor + Live-Papier."""
+    import leistung
+    B = leistung._laden("v9_bericht.enc")
+    if not B:
+        return None
+    for t in B.get("trades") or []:
+        t.pop("param", None)
+    V = leistung._laden("v9_live.enc")
+    B["live"] = {"start": V.get("start"), "stand": V.get("stand"), "offen": V.get("offen") or {}, "trades": V.get("trades") or [],
+                 "summe": V.get("summe") or {}, "strategien": V.get("strategien") or {}}
+    return B
+
+
 def _leistung(S):
     try:
         import leistung
@@ -262,7 +276,7 @@ def daten(S):
         "portfolio": {"start": P.get("start"), "wert": round(SG.portfolio_wert(P, preise), 2) if P else E.START_KAPITAL, "start_kapital": E.START_KAPITAL, "cash": round(P.get("cash", 0), 2),
                       "gebuehren": round(P.get("gebuehren", 0), 2), "funding": round(P.get("funding", 0), 2), "pos": pos,
                       "trades": list(reversed(P.get("trades", [])))[:200], "verlauf": P.get("verlauf", []), "btc_start": P.get("btc_start")},
-        "leistung": _leistung(S), "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "kanaele": kanaele_daten(), "meme": memecoin_daten(), "liq": liq_daten(), "stable": stable_daten(), "funding": funding_daten(), "ideen": ideen_daten(), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
+        "leistung": _leistung(S), "v9": _v9(S), "spiegel": spiegel, "polymarket": pm_daten(S), "pm_meta": pm_meta(S), "wetter": wx_daten(S), "vergleich": vg_daten(S), "krypto15": K15.seiten_daten(S), "kanaele": kanaele_daten(), "meme": memecoin_daten(), "liq": liq_daten(), "stable": stable_daten(), "funding": funding_daten(), "ideen": ideen_daten(), "trader": trader, "konsens": konsens[:40], "bewegungen": (S.get("bewegungen") or [])[:150],
         "kopien": alle_kopien[:150], "abgelehnt": [{k: t.get(k) for k in TRADER_FELDER + ("gruende",)} for t in S.get("abgelehnt", [])[:25]],
         "auswahl": S.get("auswahl_info"), "protokoll": (S.get("protokoll") or [])[:40], "laeufe": (S.get("laeufe") or [])[-120:],
         "preise": S.get("preise") or {},

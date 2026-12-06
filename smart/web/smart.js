@@ -48,9 +48,9 @@ function vergleichsReihen() {
 }
 
 /* ---------- Kopf ---------- */
-const tabs = [["uebersicht", "Übersicht", null], ["konsens", "Konsens-Portfolio", P.pos.length || null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["stable", "Stablecoins", null], ["funding", "Funding-Carry", null], ["ideen", "Ideen-Prüfstand", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
+const tabs = [["uebersicht", "Übersicht", null], ["v9", "Pivot v9", null], ["konsens", "Konsens-Portfolio", P.pos.length || null], ["spiegel", "Spiegel-Portfolio", SPG.pos.length || null], ["scanner", "Markt-Scanner", ((D.wetter && D.wetter.signale || []).filter(x => x.signal).length + ((D.vergleich && D.vergleich.zeilen) || []).filter(z => z.signal).length) || null], ["tracking", "Tracking", (D.polymarket || []).length || null], ["kanaele", "Signal-Kanäle", D.kanaele && D.kanaele.kanaele ? D.kanaele.kanaele.length : null], ["meme", "Memecoins", null], ["liq", "Liquidationen", null], ["stable", "Stablecoins", null], ["funding", "Funding-Carry", null], ["ideen", "Ideen-Prüfstand", null], ["trader", "Trader", D.trader.length], ["bewegungen", "Bewegungen", D.bewegungen.length || null],
   ["kopie", "Kopier-Test", D.kopien.length || null], ["trades", "Konsens-Trades", zu.length || null], ["methode", "Methode", null]];
-const GRUPPEN = [["uebersicht", "Übersicht", ["uebersicht"]], ["hl", "Hyperliquid", ["konsens", "spiegel", "kopie", "trades", "trader", "bewegungen"]],
+const GRUPPEN = [["uebersicht", "Übersicht", ["uebersicht"]], ["v9", "Pivot v9 ✓", ["v9"]], ["hl", "Hyperliquid", ["konsens", "spiegel", "kopie", "trades", "trader", "bewegungen"]],
   ["pm", "Polymarket", ["tracking", "scanner"]], ["tests", "Krypto-Tests", ["liq", "stable", "funding", "meme", "ideen"]],
   ["kanaele", "Signal-Kanäle", ["kanaele"]], ["methode", "Methode", ["methode"]]];
 const TABNAME = {}; tabs.forEach(([k, t, z]) => TABNAME[k] = [t, z]);
@@ -183,7 +183,177 @@ function leistungChart(x, host, h) {
   linie(host, x.ts, [{ name: x.name, farbe: "--s7", v: x.s, breite: 2.4 }, { name: "Bitcoin", farbe: "--s4", v: x.btc, strich: true }, { name: "Nasdaq 100", farbe: "--s2", v: x.ndx, strich: true }], v => pct(v, 1), h);
 }
 
+
+// ------------------------------------------------------------------ Reiter „Pivot v9“
+function svgHisto(werte, echt, breite, hoehe, nKlassen = 30) {
+  const w = werte.filter(ok); if (!w.length) return "";
+  const lo = Math.min(...w, echt), hi = Math.max(...w, echt), b = (hi - lo) / nKlassen || 1;
+  const k = new Array(nKlassen).fill(0); w.forEach(x => k[Math.min(nKlassen - 1, Math.floor((x - lo) / b))]++);
+  const m = Math.max(...k), X = x => 6 + (breite - 12) * (x - lo) / ((hi - lo) || 1);
+  return `<svg viewBox="0 0 ${breite} ${hoehe}" style="width:100%;height:${hoehe}px">${k.map((n, i) => `<rect x="${X(lo + i * b) + 0.5}" y="${hoehe - 18 - (hoehe - 34) * n / m}" width="${Math.max(1, (breite - 12) / nKlassen - 1)}" height="${(hoehe - 34) * n / m}" fill="var(--s2)" opacity=".55" rx="1"/>`).join("")}
+    <line x1="${X(echt)}" x2="${X(echt)}" y1="8" y2="${hoehe - 18}" stroke="var(--s7)" stroke-width="3"/><text x="${Math.min(breite - 60, X(echt) + 4)}" y="16" font-size="11" fill="var(--s7)" font-weight="700">echt ${zahl(echt, 2)}</text>
+    <text x="6" y="${hoehe - 4}" font-size="10" fill="var(--ink3)">${zahl(lo, 2)}</text><text x="${breite - 6}" y="${hoehe - 4}" font-size="10" fill="var(--ink3)" text-anchor="end">${zahl(hi, 2)}</text></svg>`;
+}
+function svgKreis(teile, groesse = 170) {
+  const sum = teile.reduce((a, t) => a + t.n, 0) || 1; let w = -Math.PI / 2; const r = groesse / 2 - 6, c = groesse / 2, ri = r * 0.58;
+  const seg = teile.filter(t => t.n > 0).map(t => {
+    const a = 2 * Math.PI * t.n / sum, x1 = c + r * Math.cos(w), y1 = c + r * Math.sin(w), x2 = c + r * Math.cos(w + a), y2 = c + r * Math.sin(w + a);
+    const xi1 = c + ri * Math.cos(w + a), yi1 = c + ri * Math.sin(w + a), xi2 = c + ri * Math.cos(w), yi2 = c + ri * Math.sin(w); const gr = a > Math.PI ? 1 : 0;
+    const d = a >= 2 * Math.PI - 1e-6 ? `M ${c} ${c - r} A ${r} ${r} 0 1 1 ${c - 0.01} ${c - r} L ${c - 0.01} ${c - ri} A ${ri} ${ri} 0 1 0 ${c} ${c - ri} Z`
+      : `M ${x1} ${y1} A ${r} ${r} 0 ${gr} 1 ${x2} ${y2} L ${xi1} ${yi1} A ${ri} ${ri} 0 ${gr} 0 ${xi2} ${yi2} Z`;
+    w += a; return `<path d="${d}" fill="${t.farbe}"/>`;
+  }).join("");
+  return `<svg viewBox="0 0 ${groesse} ${groesse}" style="width:${groesse}px;height:${groesse}px">${seg}<text x="${c}" y="${c - 2}" text-anchor="middle" font-size="20" font-weight="700" fill="var(--ink)">${pct(teile[0].n / sum, 0, false)}</text><text x="${c}" y="${c + 16}" text-anchor="middle" font-size="11" fill="var(--ink3)">profitabel</text></svg>`;
+}
+function svgHebel(K, breite, hoehe, empf, best) {
+  const xs = K.map(k => k[0]), ys = K.map(k => k[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(-1, ...ys), y1 = Math.max(...ys);
+  const X = x => 44 + (breite - 56) * (x - x0) / ((x1 - x0) || 1), Y = y => 10 + (hoehe - 34) * (1 - (y - y0) / ((y1 - y0) || 1));
+  const pfad = K.map((k, i) => `${i ? "L" : "M"}${X(k[0]).toFixed(1)},${Y(k[1]).toFixed(1)}`).join(" ");
+  const liq = K.filter(k => k[3] > 0)[0];
+  return `<svg viewBox="0 0 ${breite} ${hoehe}" style="width:100%;height:${hoehe}px">
+    ${liq ? `<rect x="${X(liq[0])}" y="10" width="${breite - 12 - X(liq[0])}" height="${hoehe - 34}" fill="var(--bad)" opacity=".08"/><text x="${X(liq[0]) + 4}" y="22" font-size="10" fill="var(--bad)">ab hier Liquidationen</text>` : ""}
+    <line x1="44" x2="${breite - 12}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line2)"/>
+    <path d="${pfad}" fill="none" stroke="var(--s7)" stroke-width="2.4"/>
+    ${[empf, best].filter(Boolean).map((e, i) => `<circle cx="${X(e.hebel)}" cy="${Y(e.rendite)}" r="5" fill="${i ? "var(--s4)" : "var(--good)"}"/><text x="${X(e.hebel) + 7}" y="${Y(e.rendite) - 7}" font-size="11" font-weight="700" fill="${i ? "var(--s4)" : "var(--good)"}">${i ? "Maximum" : "Empfehlung"} ${zahl(e.hebel, e.hebel % 1 ? 2 : 0)}×</text>`).join("")}
+    ${[x0, (x0 + x1) / 2, x1].map(x => `<text x="${X(x)}" y="${hoehe - 4}" font-size="10" fill="var(--ink3)" text-anchor="middle">${zahl(x, 0)}×</text>`).join("")}
+    ${[y0, 0, y1].map(y => `<text x="40" y="${Y(y) + 3}" font-size="10" fill="var(--ink3)" text-anchor="end">${pct(y, 0)}</text>`).join("")}</svg>`;
+}
 const RENDER = {
+  v9(el) {
+    const B = D.v9;
+    if (!B) { el.innerHTML = `<div class="card">Der Bericht wird noch erstellt – er läuft nach jedem Labor-Lauf und täglich um ~6:40 Uhr.</div>`; return; }
+    const L = B.labor || {}, KZ = B.kennzahlen || {}, TK = B.trade_kennzahlen || {}, KV = B.kennzahlen_vergleich || {}, H = B.hebel || {}, LV = B.live || {};
+    const wf = KZ.vorwaerts || {}, wt = TK.vorwaerts || {};
+    const s1 = L.s1 || {}, s2 = L.s2 || {}, s3 = L.s3 || {}, s4 = L.s4 || {};
+    const kachel = (t, v, sub, c) => `<div class="kpi"><div class="k">${t}</div><div class="v ${c || ""}">${v}</div>${sub ? `<div class="n">${sub}</div>` : ""}</div>`;
+    const P = B.labor.bester || {};
+    el.innerHTML = `<div class="h-held" style="margin-bottom:16px"><div>
+      <div class="h-datum">Strategie-Labor · alle 4 Stufen bestanden · ${B.coins.length} Coins zu gleichen Teilen · Papier-Test</div>
+      <h2 class="h-titel">Pivot-Ausbruch v9: ${pct(wf.rendite, 0)} im Vorwärtstest, Bitcoin ${pct((KV.btc || {}).rendite, 0)}</h2>
+      <p class="h-unter">Deine Ausbruchs-Strategie (Pivot-Level, Ausbruch mit Kerzenkörper), verbessert um ATR-Stopp mit Trailing, auf 4-Stunden-Kerzen – mit EINER Einstellung auf ${esc(B.coins.join(", "))}. Vorwärtstest = seit ${esc(datum(B.entwicklung_bis))} jeden Monat nur mit Wissen aus der Vergangenheit gehandelt.</p></div></div>
+
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Verlauf im Vergleich</h3><div class="cs">Wert von 1 € seit Beginn · gestrichelt: Vergleiche im selben Zeitraum</div></div>
+      <div class="seg" id="v9-zr"><button data-zr="vorwaerts" class="an">Vorwärtstest (ehrlich)</button><button data-zr="gesamt">Seit 2020 (inkl. Entwicklung)</button></div></div>
+      <div class="chart" id="v9-chart"></div><div class="legende" id="v9-leg"></div>
+      <p class="klein mute" style="margin:6px 0 0">„Seit 2020“ enthält die ersten 4 Jahre, auf denen die Einstellung gewählt wurde – dieser Teil ist geschönt. Aussagekräftig ist der Vorwärtstest. „mit Funding“ zieht die geschätzten Finanzierungskosten ab, die im Labor-Test nicht enthalten waren.</p></div>
+
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Kennzahlen Vorwärtstest</h3><div class="cs">${zahl(wf.tage)} Tage · ${zahl(wt.n)} Trades · tägliche Bewertung inkl. offener Positionen</div></div></div>
+      <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">
+      ${kachel("Rendite", pct(wf.rendite, 1), `pro Jahr ${pct(wf.jahr, 1)}`, kl(wf.rendite))}
+      ${kachel("Max. Rückgang", pct(wf.maxdd, 1), "größter Verlust vom Hoch", "neg")}
+      ${kachel("Profit-Faktor", zahl(wt.pf, 2), "Gewinne ÷ Verluste")}
+      ${kachel("Sharpe", zahl(wf.sharpe, 2), "Rendite je Schwankung")}
+      ${kachel("Sortino", zahl(wf.sortino, 2), "nur Abwärts-Schwankung")}
+      ${kachel("Omega", zahl(wf.omega, 2), "Gewinntage ÷ Verlusttage")}
+      ${kachel("Calmar", zahl(wf.calmar, 2), "Jahresrendite ÷ Rückgang")}
+      ${kachel("Trefferquote", pct(wt.trefferquote, 0, false), `${zahl(wt.gewinner)} von ${zahl(wt.n)}`)}
+      ${kachel("Gewinn/Verlust", zahl(wt.payoff, 2) + "×", `Ø ${pct(wt.schnitt_gewinn, 1)} / ${pct(wt.schnitt_verlust, 1)}`)}
+      ${kachel("Ø Trade", pct(wt.schnitt, 2), `bester ${pct(wt.bester, 0)} · schlechtester ${pct(wt.schlechtester, 0)}`, kl(wt.schnitt))}
+      ${kachel("Verlustserie", zahl(wt.max_verlustserie), "längste in Folge")}
+      ${kachel("Haltedauer", zahl(wt.dauer_median_h / 24, 1) + " Tage", "Median")}
+      ${kachel("Mit Funding", pct((KZ.vorwaerts_funding || {}).rendite, 1), `Funding gesamt ${pct(wt.funding_summe / B.coins.length, 1)}`, kl((KZ.vorwaerts_funding || {}).rendite))}
+      ${kachel("Long / Short", `${zahl(wt.long)} / ${zahl(wt.short)}`, `PF ${zahl(wt.pf_long, 2)} / ${zahl(wt.pf_short, 2)}`)}
+      </div>
+      <div class="tw" style="margin-top:14px"><table class="tbl"><thead><tr><th class="l">Im selben Zeitraum</th><th>Rendite</th><th>pro Jahr</th><th>Max. Rückgang</th><th>Sharpe</th><th>Sortino</th><th>Omega</th><th>Calmar</th></tr></thead><tbody>
+      ${[["Pivot v9", wf, true], ["Bitcoin halten", KV.btc], ["Ethereum halten", KV.eth], ["Krypto-Korb halten (9 Coins)", KV.korb_halten], ["Nasdaq 100 (QQQ)", KV.nasdaq]].filter(x => x[1]).map(([n, k, f]) => `<tr${f ? ' style="font-weight:700"' : ""}><td class="l">${n}</td><td class="${kl(k.rendite)}">${pct(k.rendite, 1)}</td><td class="${kl(k.jahr)}">${pct(k.jahr, 1)}</td><td class="neg">${pct(k.maxdd, 1)}</td><td>${zahl(k.sharpe, 2)}</td><td>${zahl(k.sortino, 2)}</td><td>${zahl(k.omega, 2)}</td><td>${zahl(k.calmar, 2)}</td></tr>`).join("")}
+      </tbody></table></div></div>
+
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Warum sie alle 4 Stufen bestanden hat</h3><div class="cs">Geprüft am ${esc(datum(L.zeit))} · Regel: ${esc(L.regel || "")}</div></div></div>
+      <div class="grid">
+      <div class="card c6"><h4 style="margin:0 0 4px">1 · Entwicklung 2020–${esc(datum(B.entwicklung_bis).slice(-2))}: funktioniert sie überhaupt – und nicht nur in einer Einstellung?</h4>
+        <p class="klein">Beste Einstellung Profit-Faktor <b>${zahl(s1.pf, 2)}</b> (Hürde 1,10). Entscheidend: <b>${pct(s1.plateau, 0, false)}</b> aller ${zahl((s1.raster_pf || []).length)} getesteten Einstellungen sind im Plus (Hürde 50 %) – kein Glückstreffer, sondern ein breites Plateau.</p>
+        ${svgHisto(s1.raster_pf || [], s1.pf, 520, 120)}<p class="klein mute">Profit-Faktor aller Einstellungen · violett = gewählte</p></div>
+      <div class="card c6"><h4 style="margin:0 0 4px">2 · Zufallstest: findet dieselbe Suche das auch in Zufallskursen?</h4>
+        <p class="klein">Die Kurse aller 9 Coins wurden ${zahl((s2.zufall || []).length)}-mal zufällig durchgemischt (gleiche Schwankung, kein Muster) und jedes Mal die komplette Suche wiederholt. Bestes Zufallsergebnis: <b>${zahl(Math.max(...(s2.zufall || [0])), 2)}</b>, echt: <b>${zahl(s2.echt, 2)}</b> → p = <b>${zahl(s2.p, 3)}</b> (Hürde 0,01).</p>
+        ${svgHisto(s2.zufall || [], s2.echt, 520, 120)}<p class="klein mute">Profit-Faktor der besten Einstellung je Zufallsreihe</p></div>
+      <div class="card c6"><h4 style="margin:0 0 4px">3 · Vorwärtstest: hält sie ohne Blick in die Zukunft?</h4>
+        <p class="klein">Ab ${esc(datum(B.entwicklung_bis))} wurde jeden Monat nur mit den 4 Jahren davor die beste Einstellung gewählt und den nächsten Monat gehandelt – wie live. Profit-Faktor <b>${zahl(s3.pf, 2)}</b> (Hürde 1,05) über ${zahl(s3.tage)} Tage, BTC halten im selben Zeitraum ${pct(s3.halten, 0)}.</p>
+        <p class="klein">Am häufigsten gewählt: Pivot ${esc(P.piv)} Kerzen, ADX > ${esc(P.adx)}, Stopp ${esc(P.k_stop)} ATR, Trailing ${esc(P.k_trail)} ATR${P.vmult ? `, Volumen > ${esc(P.vmult)}×` : ""}.</p></div>
+      <div class="card c6"><h4 style="margin:0 0 4px">4 · Vorwärtstest gegen Zufall</h4>
+        <p class="klein">Derselbe Monat-für-Monat-Test auf ${zahl((s4.zufall || []).length)} Zufallsreihen: typisch ${zahl((s4.zufall || []).slice().sort((a, b) => a - b)[Math.floor((s4.zufall || []).length / 2)], 2)}, echt <b>${zahl(s4.echt, 2)}</b> → p = <b>${zahl(s4.p, 3)}</b> (Hürde ${zahl(s4.grenze, 2)}). Keine einzige Zufallsreihe war so gut.</p>
+        ${svgHisto(s4.zufall || [], s4.echt, 520, 120)}<p class="klein mute">Profit-Faktor im Vorwärtstest je Zufallsreihe</p></div>
+      </div>
+      <p class="klein mute" style="margin:8px 0 0">Ehrlich: Der Korb-Test entstand, nachdem v9 einzeln auf 8 von 9 Coins gut aussah; die Regeln standen vor dem Lauf fest. Die Renditekurve oben nutzt einfache Verzinsung (das Labor rechnet zur Prüfung mit einer Log-Näherung: ${pct(B.labor_log_naeherung, 0)}).</p></div>
+
+    <div class="grid" style="margin-bottom:16px">
+      <div class="card c6"><div class="ch"><div><h3 class="ct">Profitable und verlorene Trades</h3><div class="cs">Vorwärtstest · nach Gebühren</div></div></div>
+        <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">${svgKreis([{ n: wt.gewinner, farbe: "var(--good)" }, { n: wt.verlierer, farbe: "var(--bad)" }, { n: wt.null, farbe: "var(--line2)" }])}
+        <div class="klein"><p><span style="color:var(--good)">■</span> ${zahl(wt.gewinner)} profitabel (${pct(wt.trefferquote, 0, false)}) · Ø ${pct(wt.schnitt_gewinn, 1)}</p><p><span style="color:var(--bad)">■</span> ${zahl(wt.verlierer)} verloren · Ø ${pct(wt.schnitt_verlust, 1)}</p>
+        <p>Typisch für Trendfolge: weniger als die Hälfte gewinnt, aber die Gewinner sind ${zahl(wt.payoff, 1)}-mal so groß wie die Verlierer.</p></div></div></div>
+      <div class="card c6"><div class="ch"><div><h3 class="ct">Je Coin</h3><div class="cs">Vorwärtstest</div></div></div>
+        <div class="tw"><table class="tbl"><thead><tr><th class="l">Coin</th><th>Trades</th><th>Treffer</th><th>PF</th><th>Summe</th></tr></thead><tbody>
+        ${Object.entries(B.je_coin || {}).map(([c, k]) => `<tr><td class="l"><b>${esc(c)}</b></td><td>${zahl(k.n)}</td><td>${pct(k.trefferquote, 0, false)}</td><td>${zahl(k.pf, 2)}</td><td class="${kl(k.schnitt * k.n)}">${pct(k.schnitt * k.n, 0)}</td></tr>`).join("")}
+        </tbody></table></div></div></div>
+
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Live-Papier (Hyperliquid, seit ${esc(datum(LV.start))})</h3><div class="cs">Alle 4 Stunden nachgerechnet · Push bei jedem Ein- und Ausstieg</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Coin</th><th>Richtung</th><th>seit</th><th>Einstieg</th><th>aktuell</th><th>offen</th></tr></thead><tbody>
+      ${Object.entries(LV.offen || {}).map(([c, o]) => `<tr><td class="l"><b>${esc(c)}</b></td><td>${o.r > 0 ? "Long" : "Short"}</td><td>${esc(zeit(o.ein_zeit))}</td><td>${zahl(o.ein, o.ein < 10 ? 4 : 2)}</td><td>${zahl(o.jetzt, o.jetzt < 10 ? 4 : 2)}</td><td class="${kl(o.ren)}"><b>${pct(o.ren, 1)}</b></td></tr>`).join("") || `<tr><td class="l" colspan="6">keine offene Position</td></tr>`}
+      </tbody></table></div>
+      <p class="klein mute" style="margin:6px 0 0">${zahl((LV.trades || []).length)} abgeschlossene Live-Trades${(LV.trades || []).length ? ` · Summe ${pct((LV.trades || []).reduce((a, t) => a + t.ren, 0) / B.coins.length, 1)} aufs Gesamtkapital` : ""}. Offene Positionen wurden teils vor dem Live-Start eröffnet (Stand der Strategie).</p></div>
+
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Alle Trades</h3><div class="cs" id="v9-tr-info"></div></div>
+      <button class="seg" style="padding:7px 12px;font-weight:600;cursor:pointer;border:1px solid var(--line);border-radius:10px;background:var(--card2)" id="v9-csv">Als CSV exportieren</button></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px;align-items:center" class="klein">
+        <label>von <input type="date" id="v9-von"></label><label>bis <input type="date" id="v9-bis"></label>
+        <label>Phase <select id="v9-ph"><option value="alle">alle</option><option value="Vorwärtstest" selected>Vorwärtstest</option><option value="Entwicklung">Entwicklung</option><option value="Live">Live</option></select></label>
+        <label>Coin <select id="v9-coin"><option value="alle">alle</option>${B.coins.map(c => `<option>${esc(c)}</option>`).join("")}</select></label>
+        <label>Ergebnis <select id="v9-erg"><option value="alle">alle</option><option value="g">nur Gewinner</option><option value="v">nur Verlierer</option></select></label></div>
+      <div class="tw" style="max-height:520px;overflow:auto"><table class="tbl"><thead><tr><th class="l">Coin</th><th>Richtung</th><th>Einstieg</th><th>Kurs</th><th>Ausstieg</th><th>Kurs</th><th>Dauer</th><th>Rendite</th><th>Gegenbew.</th><th>Funding</th><th class="l">Phase</th></tr></thead><tbody id="v9-tr"></tbody></table></div></div>
+
+    <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Welcher Hebel wäre am besten gewesen?</h3><div class="cs">Vorwärtstest · jede Position mit eigener Sicherheit (1/${B.coins.length} des Kapitals) · Liquidation, wenn die schlimmste Gegenbewegung im Trade × Hebel die Sicherheit aufzehrt</div></div></div>
+      <div class="grid">
+      <div class="card c4"><div class="klein mute">Höchster Gewinn</div><div style="font-size:1.6em;font-weight:700">${zahl(H.max_gewinn?.hebel, 2)}× → <span class="${kl(H.max_gewinn?.rendite)}">${pct(H.max_gewinn?.rendite, 0)}</span></div><div class="klein">pro Jahr ${pct(H.max_gewinn?.jahr, 0)} · Rückgang ${pct(H.max_gewinn?.maxdd, 0)} · <b class="neg">${zahl(H.max_gewinn?.liquidationen)} Liquidationen</b></div></div>
+      <div class="card c4"><div class="klein mute">Höchster Hebel ohne Liquidation</div><div style="font-size:1.6em;font-weight:700">${zahl(H.max_ohne_liquidation?.hebel, 2)}× → <span class="${kl(H.max_ohne_liquidation?.rendite)}">${pct(H.max_ohne_liquidation?.rendite, 0)}</span></div><div class="klein">pro Jahr ${pct(H.max_ohne_liquidation?.jahr, 0)} · Rückgang ${pct(H.max_ohne_liquidation?.maxdd, 0)}</div></div>
+      <div class="card c4" style="outline:2px solid var(--good)"><div class="klein mute">Empfehlung (kein Margin Call, Rückgang ≤ 35 %)</div><div style="font-size:1.6em;font-weight:700">${zahl(H.empfehlung?.hebel, 2)}× → <span class="${kl(H.empfehlung?.rendite)}">${pct(H.empfehlung?.rendite, 0)}</span></div><div class="klein">pro Jahr ${pct(H.empfehlung?.jahr, 0)} · Rückgang ${pct(H.empfehlung?.maxdd, 0)}</div></div>
+      </div>
+      ${(H.kurve || []).length ? svgHebel(H.kurve, 900, 230, H.empfehlung, H.max_gewinn) : ""}
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Hebel</th><th>Rendite</th><th>pro Jahr</th><th>Max. Rückgang</th><th>Liquidationen</th></tr></thead><tbody>
+      ${(H.tabelle || []).map(x => `<tr${H.empfehlung && x.hebel === H.empfehlung.hebel ? ' style="font-weight:700;background:var(--goodbg)"' : ""}><td class="l">${zahl(x.hebel, x.hebel % 1 ? 1 : 0)}×</td><td class="${kl(x.rendite)}">${pct(x.rendite, 0)}</td><td class="${kl(x.jahr)}">${pct(x.jahr, 0)}</td><td class="neg">${pct(x.maxdd, 0)}</td><td class="${x.liquidationen ? "neg" : ""}">${zahl(x.liquidationen)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <p class="klein" style="margin:8px 0 0">Schlimmste Gegenbewegung in einem Trade: ${pct(H.schlimmste_gegenbewegung, 1, false)} (95 % der Trades unter ${pct(H.mae_95, 1, false)}). Das Maximum ist im Nachhinein auf genau diese Vergangenheit optimiert – live kommt die schlimmste Phase immer erst noch. Darum ist die Empfehlung bewusst kleiner. Hebel ändert nichts am Vorteil, er vergrößert Gewinne <b>und</b> Rückgänge.</p></div>`;
+
+    // Verlaufs-Chart mit Zeitraum-Umschalter
+    const zeichne = zr => {
+      const V = zr === "gesamt" ? B.vergleich_gesamt : B.vergleich_vorwaerts, K = zr === "gesamt" ? B.kurve_gesamt : B.kurve_vorwaerts, KF = B.kurve_vorwaerts_funding;
+      const host = $("#v9-chart", el); host.innerHTML = "";
+      const wert = (P, t) => { let l = null; for (const p of P) { if (p[0] <= t + 864e5) l = p[1]; else break; } return l; };
+      const ser = [{ name: "Pivot v9", farbe: "--s7", v: V.t.map(t => { const w = wert(K, t); return ok(w) ? w - 1 : null; }), breite: 2.6 }];
+      if (zr !== "gesamt") ser.push({ name: "Pivot v9 mit Funding", farbe: "--s1", v: V.t.map(t => { const w = wert(KF, t); return ok(w) ? w - 1 : null; }), breite: 1.4, strich: true });
+      [["btc", "Bitcoin", "--s4"], ["eth", "Ethereum", "--s3"], ["korb_halten", "Korb halten", "--s5"], ["nasdaq", "Nasdaq 100", "--s2"]].forEach(([k, n, f]) => { if (V[k]) ser.push({ name: n, farbe: f, v: V[k].map(x => ok(x) ? x - 1 : null), strich: true }); });
+      linie(host, V.t, ser, v => pct(v, 0), 340);
+      $("#v9-leg", el).innerHTML = ser.map(x => `<span><i style="background:var(${x.farbe})"></i>${esc(x.name)}</span>`).join("");
+      zeichneCharts();
+    };
+    $$("#v9-zr button", el).forEach(b => b.addEventListener("click", () => { $$("#v9-zr button", el).forEach(x => x.classList.toggle("an", x === b)); zeichne(b.dataset.zr); }));
+    zeichne("vorwaerts");
+
+    // Trade-Tabelle mit Filter und CSV-Export
+    const live = (LV.trades || []).map(t => ({ ...t, phase: "Live", ein_ms: t.ein_zeit, aus_ms: t.aus_zeit, mae: null, funding: null, dauer_h: t.aus_zeit && t.ein_zeit ? (t.aus_zeit - t.ein_zeit) / 36e5 : null }));
+    const alle = (B.trades || []).concat(live).sort((a, b) => b.aus_ms - a.aus_ms);
+    const tag = ms => new Date(ms).toISOString().slice(0, 10);
+    const zeitJ = ms => ms ? new Date(ms).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "–";
+    if (alle.length) { $("#v9-von", el).value = tag(B.entwicklung_bis); $("#v9-bis", el).value = tag(Date.now()); }
+    const gefiltert = () => {
+      const von = $("#v9-von", el).value ? Date.parse($("#v9-von", el).value) : 0, bis = $("#v9-bis", el).value ? Date.parse($("#v9-bis", el).value) + 864e5 : 9e15;
+      const ph = $("#v9-ph", el).value, co = $("#v9-coin", el).value, er = $("#v9-erg", el).value;
+      return alle.filter(t => t.ein_ms >= von && t.ein_ms < bis && (ph === "alle" || t.phase === ph) && (co === "alle" || t.coin === co) && (er === "alle" || (er === "g" ? t.ren > 0 : t.ren <= 0)));
+    };
+    const tabelle = () => {
+      const F = gefiltert(), sum = F.reduce((a, t) => a + t.ren, 0), gw = F.filter(t => t.ren > 0).length;
+      $("#v9-tr-info", el).textContent = `${zahl(F.length)} Trades im Filter · ${pct(F.length ? gw / F.length : null, 0, false)} profitabel · Summe der Trade-Renditen ${pct(sum, 0)} (je Coin-Anteil) · ${F.length > 400 ? "die neuesten 400 angezeigt, Export enthält alle" : ""}`;
+      $("#v9-tr", el).innerHTML = F.slice(0, 400).map(t => `<tr><td class="l"><b>${esc(t.coin)}</b></td><td>${t.r > 0 ? "Long" : "Short"}</td><td>${esc(zeitJ(t.ein_ms))}</td><td>${zahl(t.ein, t.ein < 10 ? 4 : 2)}</td><td>${esc(zeitJ(t.aus_ms))}</td><td>${zahl(t.aus, t.aus < 10 ? 4 : 2)}</td><td>${ok(t.dauer_h) ? zahl(t.dauer_h / 24, 1) + " T" : "–"}</td><td class="${kl(t.ren)}"><b>${pct(t.ren, 1)}</b></td><td>${ok(t.mae) ? pct(-t.mae, 1) : "–"}</td><td class="${kl(t.funding)}">${ok(t.funding) ? pct(t.funding, 2) : "–"}</td><td class="l klein">${esc(t.phase)}</td></tr>`).join("");
+    };
+    ["#v9-von", "#v9-bis", "#v9-ph", "#v9-coin", "#v9-erg"].forEach(q => $(q, el).addEventListener("change", tabelle));
+    tabelle();
+    $("#v9-csv", el).addEventListener("click", () => {
+      const F = gefiltert(), iso = ms => ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) : "";
+      const zeilen = [["Coin", "Richtung", "Einstieg (UTC)", "Einstiegskurs", "Ausstieg (UTC)", "Ausstiegskurs", "Dauer Std", "Rendite % (nach Gebühren)", "Schlimmste Gegenbewegung %", "Funding % (geschätzt)", "Phase"]]
+        .concat(F.map(t => [t.coin, t.r > 0 ? "Long" : "Short", iso(t.ein_ms), t.ein, iso(t.aus_ms), t.aus, ok(t.dauer_h) ? Math.round(t.dauer_h) : "", (t.ren * 100).toFixed(3), ok(t.mae) ? (t.mae * 100).toFixed(2) : "", ok(t.funding) ? (t.funding * 100).toFixed(3) : "", t.phase]));
+      const csv = "﻿" + zeilen.map(z => z.map(x => String(x).replace(/;/g, ",").replace(".", ",")).join(";")).join("\n");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      a.download = `pivot-v9-trades_${$("#v9-von", el).value || "alle"}_${$("#v9-bis", el).value || "heute"}.csv`; document.body.appendChild(a); a.click(); a.remove();
+    });
+  },
   uebersicht(el) {
     const L = LS.slice().sort((a, b) => (b.rendite ?? -9) - (a.rendite ?? -9));
     const vorBtc = L.filter(x => ok(x.rendite) && ok(x.btc_r) && x.rendite > x.btc_r).length, imPlus = L.filter(x => (x.rendite || 0) > 0).length;
