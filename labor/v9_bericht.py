@@ -149,24 +149,36 @@ def kurve_mtm(T, DS, start_ms, ende_ms, n_coins, mit_funding=False):
 
 
 def hebel_rechnung(T, n_coins):
-    """Hebel L je Position (isolierte Sicherheit = 1/n des Kapitals). Liquidation, wenn L × Gegenbewegung die Sicherheit
-    bis auf die Wartungsmarge aufzehrt – dann ist der Einsatz dieser Position weg."""
-    T = sorted(T, key=lambda x: x["aus_ms"])
+    """Hebel L je Position: beim Einstieg bekommt jede Position 1/n des dann vorhandenen Kapitals als eigene Sicherheit
+    (isoliert), Positionsgröße = L × Sicherheit. Liquidation, wenn L × schlimmste Gegenbewegung die Sicherheit bis auf die
+    Wartungsmarge aufzehrt – dann ist genau diese Sicherheit weg. Abgerechnet wird beim Ausstieg (wie im echten Konto)."""
     if not T:
         return {}
-    tage = max((T[-1]["aus_ms"] - T[0]["ein_ms"]) / 86_400_000, 1)
+    ev = sorted([(t["ein_ms"], 1, k) for k, t in enumerate(T)] + [(t["aus_ms"], 0, k) for k, t in enumerate(T)])
+    tage = max((max(t["aus_ms"] for t in T) - min(t["ein_ms"] for t in T)) / 86_400_000, 1)
     out = []
     for L in HEBEL + [x / 4 for x in range(4, 121) if x / 4 not in HEBEL]:
-        eq, top, dd, liq = 1.0, 1.0, 0.0, 0
-        for t in T:
-            if L * t["mae"] >= 1 - WARTUNG:
-                beitrag = -1.0
-                liq += 1
-            else:
-                beitrag = max(-1.0, L * t["ren"])
-            eq *= max(1e-12, 1 + beitrag / n_coins)
-            top = max(top, eq)
-            dd = min(dd, eq / top - 1)
+        frei, sicherheit, top, dd, liq = 1.0, {}, 1.0, 0.0, 0
+        for _, art, k in ev:
+            t = T[k]
+            if art == 1:
+                gesamt = frei + sum(sicherheit.values())
+                m = gesamt / n_coins
+                m = min(m, frei)
+                frei -= m
+                sicherheit[k] = m
+            elif k in sicherheit:
+                m = sicherheit.pop(k)
+                if L * t["mae"] >= 1 - WARTUNG:
+                    liq += 1
+                    erg = 0.0
+                else:
+                    erg = m * (1 + max(-1.0, L * t["ren"]))
+                frei += erg
+                gesamt = frei + sum(sicherheit.values())
+                top = max(top, gesamt)
+                dd = min(dd, gesamt / top - 1)
+        eq = frei + sum(sicherheit.values())
         out.append({"hebel": L, "rendite": round(eq - 1, 4), "jahr": round(eq ** (365 / tage) - 1, 4) if eq > 0 else -1.0,
                     "maxdd": round(dd, 4), "liquidationen": liq})
     out.sort(key=lambda x: x["hebel"])
@@ -174,14 +186,10 @@ def hebel_rechnung(T, n_coins):
     bester = max(out, key=lambda x: x["rendite"])
     ohne_liq = [x for x in out if x["liquidationen"] == 0]
     sicher = [x for x in ohne_liq if x["maxdd"] >= -0.35]
-    r = np.array([t["ren"] for t in T]) / n_coins
-    kelly = float(r.mean() / (r ** 2).mean()) / n_coins if (r ** 2).mean() > 0 else None   # je Position
     return {"tabelle": tab, "kurve": [[x["hebel"], x["rendite"], x["maxdd"], x["liquidationen"]] for x in out],
             "max_gewinn": bester, "max_ohne_liquidation": max(ohne_liq, key=lambda x: x["hebel"]) if ohne_liq else None,
             "empfehlung": max(sicher, key=lambda x: x["hebel"]) if sicher else None,
-            "halber_optimaler": next((x for x in out if x["hebel"] >= bester["hebel"] / 2), None),
-            "schlimmste_gegenbewegung": round(max(t["mae"] for t in T), 4), "mae_95": round(float(np.quantile([t["mae"] for t in T], 0.95)), 4),
-            "kelly_position": round(kelly, 2) if kelly else None}
+            "schlimmste_gegenbewegung": round(max(t["mae"] for t in T), 4), "mae_95": round(float(np.quantile([t["mae"] for t in T], 0.95)), 4)}
 
 
 def vergleich(DS, coins, ref, start_ms, ende_ms):
