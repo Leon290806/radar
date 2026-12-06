@@ -1,1 +1,1 @@
-{"tage":{"2026-12-05":{"laeufe":2,"sek":124.3,"hosts":{"api.hyperliquid.xyz":[9,1113369,72981]},"analysiert":0}},"letzter_lauf":{"ts":1796511221209,"sek":62.2,"anfragen":5,"bytes":619419,"werte":40545,"hosts":1,"analysiert":0}}
+{"tage":{"2026-12-05":{"laeufe":2,"sek":124.3,"hosts":{"api.hyperliquid.xyz":[9,1113369,72981]},"analysiert":0},"2026-12-06":{"laeufe":1,"sek":21001.8,"hosts":{"api.hyperliquid.xyz":[26,3214085,210816]},"analysiert":0}},"letzter_lauf":{"ts":1796532278770,"sek":21001.8,"anfragen":26,"bytes":3214085,"werte":210816,"hosts":1,"analysiert":0}}
