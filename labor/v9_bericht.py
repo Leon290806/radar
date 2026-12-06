@@ -114,6 +114,40 @@ def kapitalkurve(T, n_coins, start_ms, ende_ms, mit_funding=False):
     return pkt
 
 
+def kurve_mtm(T, DS, start_ms, ende_ms, n_coins, mit_funding=False):
+    """Tägliche Kapitalkurve mit offenen Positionen zum Tagesschluss bewertet. Jede Position bekommt beim Einstieg
+    1/n des aktuellen Kapitals (einfache Verzinsung, keine Log-Näherung); Gebühren und ggf. Funding beim Ausstieg."""
+    tage = pd.date_range(pd.to_datetime(start_ms, unit="ms").normalize(), pd.to_datetime(ende_ms, unit="ms").normalize(), freq="1D")
+    schluss = {c: pd.Series(D["c"], index=pd.DatetimeIndex(D["t"])).resample("1D").last().ffill().reindex(tage, method="ffill")
+               for c, D in DS.items()}
+    ev = sorted(T, key=lambda t: t["ein_ms"])
+    kap = 1.0
+    offen = []
+    i = 0
+    pkt = []
+    for d in tage:
+        d_ende = int((d + pd.Timedelta(days=1)).value // 10 ** 6)
+        # Ausstiege bis Tagesende verbuchen
+        for t in [o for o in offen if o[0]["aus_ms"] <= d_ende]:
+            tr, anteil = t
+            kap += anteil * (tr["ren"] + (tr["funding"] if mit_funding else 0.0))
+            offen.remove(t)
+        while i < len(ev) and ev[i]["ein_ms"] <= d_ende:
+            tr = ev[i]
+            if tr["aus_ms"] <= d_ende:                       # am selben Tag rein und raus
+                kap += kap / n_coins * (tr["ren"] + (tr["funding"] if mit_funding else 0.0))
+            else:
+                offen.append((tr, kap / n_coins))
+            i += 1
+        wert = kap
+        for tr, anteil in offen:
+            px = schluss[tr["coin"]].get(d)
+            if px is not None and np.isfinite(px):
+                wert += anteil * tr["r"] * (px / tr["ein"] - 1)
+        pkt.append([int(d_ende), round(float(wert), 6)])
+    return pkt
+
+
 def hebel_rechnung(T, n_coins):
     """Hebel L je Position (isolierte Sicherheit = 1/n des Kapitals). Liquidation, wenn L × Gegenbewegung die Sicherheit
     bis auf die Wartungsmarge aufzehrt – dann ist der Einsatz dieser Position weg."""
@@ -228,11 +262,13 @@ def main():
     Te = [t for t in T if t["phase"] == "Entwicklung"]
     nc = len(Ds)
     start_all, cut, ende = int(t_ref[0]), int(t_ref[dev]), int(t_ref[-1])
-    k_wf = kapitalkurve(Tw, nc, cut, ende)
-    k_wf_f = kapitalkurve(Tw, nc, cut, ende, mit_funding=True)
-    k_all = kapitalkurve(T, nc, start_all, ende)
-    lg = float(np.log(k_wf[-1][1]))
-    print(f"Nachgebaut: {len(Tw)} Vorwärts-Trades, Kapital {np.exp(lg) - 1:+.1%} (Labor-Kurve {X['s3'].get('rendite')})", flush=True)
+    DSc = {c: DS[c] for c in coins if c in DS}
+    k_wf = kurve_mtm(Tw, DSc, cut, ende, nc)
+    k_wf_f = kurve_mtm(Tw, DSc, cut, ende, nc, mit_funding=True)
+    k_all = kurve_mtm(T, DSc, start_all, ende, nc)
+    k_dev = kurve_mtm(Te, DSc, start_all, cut, nc)
+    log_naeherung = float(np.exp(sum(t["ren"] for t in Tw) / nc) - 1)
+    print(f"Nachgebaut: {len(Tw)} Vorwärts-Trades, Kapital {k_wf[-1][1] - 1:+.1%} (Labor-Log-Näherung {log_naeherung:+.1%})", flush=True)
     B = {
         "stand": int(time.time() * 1000), "coins": [c for c in coins if c in DS], "entwicklung_bis": cut, "start": start_all, "ende": ende,
         "labor": {k: X.get(k) for k in ("stufe", "grund", "bester")} | {
@@ -242,7 +278,8 @@ def main():
         "kurve_vorwaerts": k_wf, "kurve_vorwaerts_funding": k_wf_f, "kurve_gesamt": k_all,
         "vergleich_vorwaerts": vergleich(DS, coins, ref, cut, ende), "vergleich_gesamt": vergleich(DS, coins, ref, start_all, ende),
         "kennzahlen": {"vorwaerts": kennzahlen_tage(*zip(*k_wf)), "vorwaerts_funding": kennzahlen_tage(*zip(*k_wf_f)),
-                       "gesamt": kennzahlen_tage(*zip(*k_all)), "entwicklung": kennzahlen_tage(*zip(*kapitalkurve(Te, nc, start_all, cut)))},
+                       "gesamt": kennzahlen_tage(*zip(*k_all)), "entwicklung": kennzahlen_tage(*zip(*k_dev))},
+        "labor_log_naeherung": round(log_naeherung, 4),
         "trade_kennzahlen": {"vorwaerts": kennzahlen_trades(Tw), "entwicklung": kennzahlen_trades(Te), "gesamt": kennzahlen_trades(T)},
         "je_coin": {c: kennzahlen_trades([t for t in Tw if t["coin"] == c]) for c in coins},
         "hebel": hebel_rechnung(Tw, nc), "hebel_gesamt": hebel_rechnung(T, nc), "trades": T,
