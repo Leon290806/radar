@@ -1,10 +1,29 @@
-import os, json, schutz, numpy as np
-B = schutz.journal_laden("speicher/v9_bericht.enc", os.environ["RADAR_PASSWORT"])
-T = B["trades"]; W = [t for t in T if t["phase"] == "Vorwärtstest"]
-for t in sorted(W, key=lambda t: -abs(t["ren"]))[:8]: print("TOP", json.dumps({k: t[k] for k in ("coin", "r", "ein_ms", "ein", "aus", "ren", "mae", "dauer_h")}))
-eq = 1.0
-for t in sorted(W, key=lambda t: t["aus_ms"]): eq *= 1 + t["ren"] / 9
-print("EINFACH", eq - 1, "LOG", np.exp(sum(t["ren"] for t in W) / 9) - 1)
-from collections import Counter
-tage = Counter(t["aus_ms"] // 86400000 for t in W); d = max(tage, key=lambda k: sum(x["ren"] for x in W if x["aus_ms"] // 86400000 == k))
-print("BESTER TAG", d, [(x["coin"], x["ren"]) for x in W if x["aus_ms"] // 86400000 == d])
+import sys, os, json, asyncio
+sys.path.insert(0, os.path.abspath("smart")); sys.path.insert(0, os.path.abspath("."))
+import seite, schutz
+S = schutz.journal_laden("speicher/smart.enc") if os.path.exists("speicher/smart.enc") else {}
+d = seite._v9(S)
+print("v9 Daten:", bool(d), "Trades:", len(d.get("trades", [])) if d else 0, "Schluessel:", sorted(d.keys())[:30] if d else None)
+html = seite.erstelle(S)
+open("/tmp/i.html", "w").write(html)
+from playwright.async_api import async_playwright
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); pg = await b.new_page(viewport={"width": 1300, "height": 900}); err = []
+        pg.on("pageerror", lambda e: err.append(str(e)[:200]))
+        await pg.goto("file:///tmp/i.html"); await pg.wait_for_timeout(800)
+        pw = os.environ.get("RADAR_PASSWORT", "")
+        if await pg.locator("input[type=password]").count():
+            await pg.fill("input[type=password]", pw); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(2500)
+        await pg.click("nav.tabs button[data-gruppe=v9]"); await pg.wait_for_timeout(1200)
+        n_svg = await pg.locator("#inhalt svg, main svg").count()
+        n_rows = await pg.locator("table tbody tr").count()
+        for lab in ["Seit 2020", "Vorwärtstest"]:
+            if await pg.get_by_text(lab, exact=False).count(): 
+                try: await pg.get_by_text(lab, exact=False).first.click(); await pg.wait_for_timeout(300)
+                except Exception: pass
+        txt = await pg.inner_text("body")
+        print("SVGs:", n_svg, "Tabellenzeilen:", n_rows, "Textlaenge:", len(txt), "NaN:", txt.count("NaN"), "undefined:", txt.count("undefined"), "Infinity:", txt.count("Infinity"))
+        print("JS-Fehler:", err)
+        await b.close()
+asyncio.run(main())
