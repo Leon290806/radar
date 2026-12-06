@@ -42,7 +42,7 @@ def _trades(D, p):
     v = np.nan_to_num(D.get("v", np.ones(len(D["c"]))))
     aus, ren, rich, ein = PV.pivot_ausbruch(D["o"], D["h"], D["l"], D["c"], v, np.asarray(D["stunde"], np.int64),
                                             int(p["piv"]), int(p["best"]), int(p["ema"]), float(p["adx"]), float(p["vmult"]),
-                                            int(p["session"]), int(p["modus"]), 0, E.KOSTEN, float(p.get("k_stop", 1.5)),
+                                            int(p["session"]), int(p["modus"]), {"beide": 0, "long": 1, "short": -1}[p.get("seite", "beide")], E.KOSTEN, float(p.get("k_stop", 1.5)),
                                             float(p.get("k_trail", 3.0)), float(p.get("squeeze", 0.0)), 1)
     return aus, ren, rich, ein
 

@@ -1,0 +1,48 @@
+name: Pivot v9 Long-Test
+
+# Prüft Long vs. Short von Pivot v9: vorher erkennbar?, 4 Labor-Stufen für „nur Long“, Vorwärtstest und Hebel je Variante.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v9-long
+  cancel-in-progress: false
+
+jobs:
+  bericht:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: v9-long
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42" "numpy>=1.26" "pandas>=2.1" "numba>=0.59"
+      - name: Kursarchiv aus dem Cache
+        uses: actions/cache@v4
+        with:
+          path: cache/krypto
+          key: v9l-kurse-${{ github.run_id }}
+          restore-keys: |
+            v9-kurse-
+            labor-kurse-
+      - name: Bericht bauen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+        run: python -u labor/v9_long.py
+      - name: Speichern
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher/v9_long.enc 2>/dev/null || true
+          git add speicher/zaehler 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Pivot v9 Long-Test $(date -u +'%Y-%m-%d %H:%M')"
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs -q && git push -q && exit 0; sleep $((i*7)); done
+          exit 1
