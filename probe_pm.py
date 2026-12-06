@@ -1,10 +1,21 @@
-import os, sys, json
-sys.path.insert(0, "."); import schutz
-B = schutz.journal_laden("speicher/v9_long.enc", os.environ["RADAR_PASSWORT"])
-V = B["varianten"]["long"]
-print("LETZTE", json.dumps(V.get("letzte_wahl"))); print("HAEUFIG", V.get("haeufigste"))
-w = (B.get("diagnose_long") or {}).get("s3", {}).get("wahl") or []
-from collections import Counter
-c = Counter(json.dumps(x["p"], sort_keys=True) for x in w)
-print("MONATE", len(w)); [print("WAHL", n, k) for k, n in c.most_common(5)]
-print("BESTER_DEV", json.dumps((B.get("pruefung_long") or {}).get("bester")))
+import sys, os, asyncio
+sys.path.insert(0, os.path.abspath("smart")); sys.path.insert(0, os.path.abspath("."))
+import seite, schutz
+S = schutz.journal_laden("speicher/smart.enc", os.environ["RADAR_PASSWORT"])
+d = seite._v9(S)
+print("hebel_test:", bool((d.get("long_test") or {}).get("hebel_test")))
+open("/tmp/i.html", "w").write(seite.erstelle(S))
+from playwright.async_api import async_playwright
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); pg = await b.new_page(viewport={"width": 1300, "height": 900}); err = []
+        pg.on("pageerror", lambda e: err.append(str(e)[:200]))
+        await pg.goto("file:///tmp/i.html"); await pg.wait_for_timeout(800)
+        if await pg.locator("input[type=password]").count():
+            await pg.fill("input[type=password]", os.environ["RADAR_PASSWORT"]); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(2500)
+        await pg.click("nav.tabs button[data-gruppe=v9]"); await pg.wait_for_timeout(1200)
+        txt = await pg.inner_text("body")
+        print("SVGs:", await pg.locator("svg").count(), "HB-SVG:", await pg.locator("#v9-hb svg").count(), "Abschnitt:", "Nur Long, nur Short" in txt, "NaN:", txt.count("NaN"), "undefined:", txt.count("undefined"))
+        print("JS-Fehler:", err)
+        await b.close()
+asyncio.run(main())
