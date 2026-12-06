@@ -1,25 +1,11 @@
-import os, sys, json, asyncio
-sys.path.insert(0, "."); sys.path.insert(0, "smart")
-import schutz, einstellungen as E
-S = schutz.journal_laden("speicher/smart.enc", os.environ["RADAR_PASSWORT"])
-import seite, leistung
-D = leistung.daten(S)
-for x in D["liste"]:
-    print("L", x["name"], "| tab", x["tab"], "| seit", x["tage"], "T | R", None if x["rendite"] is None else round(x["rendite"], 4), "| BTC", None if x["btc_r"] is None else round(x["btc_r"], 4), "| NDX", None if x["ndx_r"] is None else round(x["ndx_r"], 4))
-print("BENCH", {k: len(v) for k, v in S.get("benchmarks", {}).items() if isinstance(v, list)})
-open("/tmp/s.html", "w").write(seite.erstelle(S))
-from playwright.async_api import async_playwright
-async def main():
-    async with async_playwright() as p:
-        b = await p.chromium.launch(); pg = await b.new_page(viewport={"width": 1300, "height": 900}); err = []
-        pg.on("pageerror", lambda e: err.append(str(e)))
-        await pg.goto("file:///tmp/s.html"); await pg.wait_for_timeout(800)
-        for g, tabs in [("hl", ["konsens", "spiegel", "kopie", "trades", "trader", "bewegungen"]), ("pm", ["tracking", "scanner"]), ("tests", ["liq", "stable", "funding", "meme", "ideen"]), ("kanaele", []), ("methode", [])]:
-            await pg.click(f"nav.tabs button[data-gruppe={g}]"); await pg.wait_for_timeout(300)
-            for t in tabs:
-                await pg.click(f"#unternav button[data-tab={t}]"); await pg.wait_for_timeout(300)
-                n = await pg.evaluate(f"document.querySelectorAll('#t-{t} svg').length")
-                print("TAB", t, "svgs", n)
-        print("JSFEHLER", err)
-        await b.close()
-asyncio.run(main())
+import os, json, schutz
+J = schutz.journal_laden("speicher/labor.enc", os.environ["RADAR_PASSWORT"])
+for X in J["pruefung"]["ergebnisse"]:
+    if X.get("idee") == "pivot_v9" and str(X.get("coin")).startswith("Korb"):
+        print("BESTER", json.dumps(X["bester"])); print("S1", json.dumps({k: v for k, v in X["s1"].items() if not isinstance(v, (list, dict))}))
+        print("S3", json.dumps({k: v for k, v in X["s3"].items() if k not in ("kurve", "wahl")}))
+        from collections import Counter
+        print("WAHL", Counter(json.dumps(w["p"], sort_keys=True) for w in X["s3"]["wahl"]).most_common(4))
+        print("S4", json.dumps({k: v for k, v in X["s4"].items() if k != "zufall"}), "Zufall-Median", sorted(X["s4"]["zufall"])[len(X["s4"]["zufall"]) // 2])
+        print("S2 Zufall-Median", sorted(X["s2"]["zufall"])[len(X["s2"]["zufall"]) // 2], "max", max(X["s2"]["zufall"]))
+        k = X["s3"]["kurve"]; print("KURVE", k[:1], k[len(k)//2:len(k)//2+1], k[-1:])
