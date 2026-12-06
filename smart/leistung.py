@@ -169,10 +169,21 @@ def strategien(S):
             _stufen([[x["aus_zeit"], x["ren"] / n] for x in V.get("trades") or []], V["start"]),
             "erste Strategie mit allen 4 Labor-Stufen · ETH, DOGE, AVAX je ein Drittel")
 
+    V9 = _laden("v9_live.enc")
+    if V9.get("start"):
+        n9 = max(1, len(V9.get("strategien") or {}) or 1)
+        ev = [[x["aus_zeit"], x["ren"] / n9] for x in V9.get("trades") or []]
+        offen = sum((o.get("ren") or 0) for o in (V9.get("offen") or {}).values()) / n9
+        pkt = _stufen(ev, V9["start"])
+        if V9.get("stand"):
+            pkt.append([V9["stand"], pkt[-1][1] + offen])
+        neu("v9", "Pivot-Ausbruch v9 (Live-Papier)", "Strategie-Labor", "ideen", V9["start"], pkt,
+            f"deine Strategie, verbessert · {', '.join(V9.get('strategien') or {})} · Stand inkl. offener Position")
+
     L = _laden("labor.enc")
     for key, Pp in (L.get("papier") or {}).items():
         kv = (Pp.get("live") or {}).get("kurve") or []
-        if Pp.get("idee") == "vorlauf":
+        if Pp.get("idee") in ("vorlauf", "pivot_v9"):
             continue                                   # läuft oben mit echten Hyperliquid-Kursen
         name = {"momentum": "Labor: Momentum", "pivot_v9": "Labor: Pivot-Ausbruch v9"}.get(Pp.get("idee"), "Labor: " + str(Pp.get("idee")))
         neu("labor_" + key, f"{name} ({Pp.get('coin')})", "Strategie-Labor", "ideen", Pp.get("start"),

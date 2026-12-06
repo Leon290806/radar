@@ -81,8 +81,9 @@ def _sma(x, n):
 
 @njit(cache=True)
 def pivot_ausbruch(o, h, l, c, v, stunde, piv, bestaetigung, ema_an, adx_min, vmult, session, modus, seite, kosten,
-                   k_stop=1.5, k_trail=3.0, squeeze=0.0):
-    """Liefert Arrays: Ausstiegs-Index, Rendite je Trade (nach Kosten), Richtung."""
+                   k_stop=1.5, k_trail=3.0, squeeze=0.0, offen_lassen=0):
+    """Liefert Arrays: Ausstiegs-Index, Rendite je Trade (nach Kosten), Richtung, Einstiegs-Index.
+    offen_lassen=1: eine am Ende offene Position wird nicht geschlossen, sondern mit Ausstiegs-Index −1 gemeldet."""
     n = len(c)
     ema = _ema(c, 50)
     adx = _adx(h, l, c, 14)
@@ -92,6 +93,8 @@ def pivot_ausbruch(o, h, l, c, v, stunde, piv, bestaetigung, ema_an, adx_min, vm
     aus_i = np.empty(n, np.int64)
     ren = np.empty(n)
     rich = np.empty(n)
+    ein_i = np.empty(n, np.int64)
+    e_i = 0
     k = 0
     last_hi = np.nan
     last_lo = np.nan
@@ -132,6 +135,7 @@ def pivot_ausbruch(o, h, l, c, v, stunde, piv, bestaetigung, ema_an, adx_min, vm
                 aus_i[k] = i
                 ren[k] = r
                 rich[k] = pos
+                ein_i[k] = e_i
                 k += 1
                 if r < 0:
                     verlust_bar = i
@@ -209,10 +213,12 @@ def pivot_ausbruch(o, h, l, c, v, stunde, piv, bestaetigung, ema_an, adx_min, vm
                     aus_i[k] = i
                     ren[k] = r
                     rich[k] = pos
+                    ein_i[k] = e_i
                     k += 1
                     if r < 0:
                         verlust_bar = i
                 pos = d
+                e_i = i
                 ein = c[i]
                 bestes = c[i]
                 if modus == 0:
@@ -246,8 +252,9 @@ def pivot_ausbruch(o, h, l, c, v, stunde, piv, bestaetigung, ema_an, adx_min, vm
             lo_aktiv = c[i] > l[j]
             lo_wartet = False
     if pos != 0:
-        aus_i[k] = n - 1
+        aus_i[k] = -1 if offen_lassen == 1 else n - 1
         ren[k] = pos * (c[n - 1] / ein - 1.0) - 2 * kosten
         rich[k] = pos
+        ein_i[k] = e_i
         k += 1
-    return aus_i[:k], ren[:k], rich[:k]
+    return aus_i[:k], ren[:k], rich[:k], ein_i[:k]

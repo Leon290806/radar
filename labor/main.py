@@ -87,6 +87,21 @@ def pruefen(DS, prot):
             print(f"  {coin} {iid:16s} Stufe {X['stufe']} · {X['grund']:38s} S1 PF {X['s1']['pf']:.2f} Plateau {X['s1']['plateau']:.0%}"
                   + (f" · S2 p {X['s2']['p']:.3f}" if "s2" in X else "") + (f" · S3 PF {X['s3']['pf']:.2f}" if "s3" in X else "")
                   + (f" · S4 p {X['s4']['p']:.3f}" if "s4" in X else ""), flush=True)
+    import korb
+    for iid, I in ST.IDEEN.items():                 # Korb: eine Einstellung auf allen Coins zugleich
+        if not I.get("korb"):
+            continue
+        tf = tf_von(iid)
+        Ds = [DS[tf][c] for c in list(E.COINS) + list(E.GEGENPROBE) if c in DS.get(tf, {})]
+        try:
+            X = korb.pruefe_korb(Ds, iid, DS[tf]["BTC"], seed=zlib.crc32(f"korb{iid}".encode()))
+            erg.append(X)
+            print(f"  KORB {iid:16s} Stufe {X['stufe']} · {X.get('grund', ''):38s} S1 PF {X['s1']['pf']:.2f} Plateau {X['s1']['plateau']:.0%}"
+                  + (f" · S2 p {X['s2']['p']:.3f}" if "s2" in X else "") + (f" · S3 PF {X['s3']['pf']:.2f}" if "s3" in X else "")
+                  + (f" · S4 p {X['s4']['p']:.3f}" if "s4" in X else ""), flush=True)
+        except Exception as ex:
+            prot.append(f"Korb {iid}: {type(ex).__name__}: {str(ex)[:120]}")
+            print("Korb-Fehler:", iid, type(ex).__name__, ex)
     print(f"Prüfung fertig in {time.time() - t0:.0f} s")
     return erg
 
