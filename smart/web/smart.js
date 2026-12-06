@@ -300,6 +300,21 @@ const RENDER = {
         <label>Ergebnis <select id="v9-erg"><option value="alle">alle</option><option value="g">nur Gewinner</option><option value="v">nur Verlierer</option></select></label></div>
       <div class="tw" style="max-height:520px;overflow:auto"><table class="tbl"><thead><tr><th class="l">Coin</th><th>Richtung</th><th>Einstieg</th><th>Kurs</th><th>Ausstieg</th><th>Kurs</th><th>Dauer</th><th>Rendite</th><th>Gegenbew.</th><th>Funding</th><th class="l">Phase</th></tr></thead><tbody id="v9-tr"></tbody></table></div></div>
 
+    ${B.long_test ? `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Nur Long, nur Short oder beides?</h3><div class="cs">Gleiche Regeln, gleicher Vorwärtstest (jeden Monat beste Einstellung der 4 Jahre davor) – nur die Richtung ist eingeschränkt</div></div></div>
+      <div class="chart" id="v9-lvs"></div><div class="legende" id="v9-lvs-leg"></div>
+      <div class="tw" style="margin-top:10px"><table class="tbl"><thead><tr><th class="l">Variante</th><th>Rendite</th><th>pro Jahr</th><th>Max. Rückgang</th><th>Sortino</th><th>Omega</th><th>Profit-Faktor</th><th>Trades</th><th>Treffer</th><th>Empf. Hebel</th><th>→ Rendite</th><th>Max. ohne Liq.</th></tr></thead><tbody>
+      ${[["long", "Nur Long"], ["beide", "Beide (v9 wie geprüft)"], ["short", "Nur Short"]].map(([k, n]) => { const v = B.long_test.varianten[k]; if (!v) return ""; const z = v.kennzahlen, t = v.trades, h = v.hebel || {};
+        return `<tr${k === "long" ? ' style="font-weight:700;background:var(--goodbg)"' : ""}><td class="l">${n}</td><td class="${kl(z.rendite)}">${pct(z.rendite, 0)}</td><td class="${kl(z.jahr)}">${pct(z.jahr, 0)}</td><td class="neg">${pct(z.maxdd, 0)}</td><td>${zahl(z.sortino, 2)}</td><td>${zahl(z.omega, 2)}</td><td>${zahl(v.wf_pf, 2)}</td><td>${zahl(t.n)}</td><td>${pct(t.trefferquote, 0, false)}</td><td>${h.empfehlung && h.empfehlung.rendite > 0 ? zahl(h.empfehlung.hebel, 2) + "×" : "–"}</td><td class="${kl(h.empfehlung?.rendite)}">${h.empfehlung && h.empfehlung.rendite > 0 ? pct(h.empfehlung.rendite, 0) : "–"}</td><td>${h.max_ohne_liquidation && h.max_ohne_liquidation.rendite > 0 ? zahl(h.max_ohne_liquidation.hebel, 2) + "× → " + pct(h.max_ohne_liquidation.rendite, 0) : "–"}</td></tr>`; }).join("")}
+      </tbody></table></div>
+      ${(() => { const vo = B.long_test.vorher || {}, pl = B.long_test.pruefung_long || {}, dg = B.long_test.diagnose_long, ll = B.long_live;
+        const hv = (B.long_test.varianten.long || {}).hebel || {};
+        return `<div class="grid" style="margin-top:12px">
+        <div class="card c4"><b>Hätte man es vorher wissen können?</b><p class="klein">Nur in den Entwicklungsjahren (vor dem Vorwärtstest), ${zahl(vo.einstellungen)} Einstellungen: Long besser als Short in <b>${pct(vo.anteil_long_besser, 0, false)}</b>. Short im Plus (PF > 1) in <b>${pct(vo.anteil_short_ueber_1, 0, false)}</b> der Einstellungen, Long in ${pct(vo.anteil_long_ueber_1, 0, false)}. Auf den nie angeschauten Gegenprobe-Coins dasselbe Bild (Long besser in ${pct(vo.gruppen?.gegenprobe?.anteil_long_besser, 0, false)}). Die Shorts waren also schon vor dem Vorwärtstest der schwache Teil.</p></div>
+        <div class="card c4"><b>Labor-Prüfung „nur Long“</b><p class="klein">Stufe ${zahl(pl.stufe)} von 4 – <b>${esc(pl.grund || "")}</b>${pl.grund === "verdächtig perfekt" ? ` (Profit-Faktor in der Entwicklung ${zahl((pl.s1 || {}).pf, 2)}, Deckel 3,0). Der Deckel soll Datenfehler fangen; hier kommt der hohe Wert vom Wegfall der verlierenden Shorts plus dem Krypto-Aufwärtstrend 2020–24.` : ""}${dg ? ` Diagnose mit ignoriertem Deckel: Zufallstest p = ${zahl(dg.s2?.p, 3)}, Vorwärtstest PF ${zahl(dg.s3?.pf, 2)}, Vorwärts-Zufallstest p = ${zahl(dg.s4?.p, 3)} → ${dg.stufe >= 4 ? "<b>Stufen 2–4 bestanden</b>" : "Stufe " + dg.stufe + ": " + esc(dg.grund || "")}. Zählt trotzdem nicht als offiziell bestanden, weil die Idee erst nach dem Vorwärtstest entstand.` : ""}</p></div>
+        <div class="card c4"><b>Live-Papier nur Long</b><p class="klein">Läuft seit ${ll && ll.start ? esc(new Date(ll.start).toLocaleDateString("de-DE")) : "dem nächsten 4h-Lauf"} parallel zu v9 (ohne eigene Push – dieselben Long-Einstiege meldet schon v9). Erst diese Daten sind ein unabhängiger Test. ${ll ? `Offen: ${Object.keys(ll.offen || {}).length} · abgeschlossen: ${(ll.trades || []).length}` : ""}<br>Hebel nur Long: Empfehlung ${zahl(hv.empfehlung?.hebel, 2)}× (${pct(hv.empfehlung?.rendite, 0)}, Rückgang ${pct(hv.empfehlung?.maxdd, 0)}), ohne Liquidation bis ${zahl(hv.max_ohne_liquidation?.hebel, 2)}×.</p></div></div>
+        ${(hv.kurve || []).length ? `<div class="klein mute" style="margin-top:6px">Hebel-Kurve nur Long (Vorwärtstest)</div>` + svgHebel(hv.kurve, 900, 200, hv.empfehlung, hv.max_gewinn) : ""}`; })()}
+    </div>` : ""}
+
     <div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Welcher Hebel wäre am besten gewesen?</h3><div class="cs">Vorwärtstest · jede Position mit eigener Sicherheit (1/${B.coins.length} des Kapitals) · Liquidation, wenn die schlimmste Gegenbewegung im Trade × Hebel die Sicherheit aufzehrt</div></div></div>
       <div class="grid">
       <div class="card c4"><div class="klein mute">Höchster Gewinn</div><div style="font-size:1.6em;font-weight:700">${zahl(H.max_gewinn?.hebel, 2)}× → <span class="${kl(H.max_gewinn?.rendite)}">${pct(H.max_gewinn?.rendite, 0)}</span></div><div class="klein">pro Jahr ${pct(H.max_gewinn?.jahr, 0)} · Rückgang ${pct(H.max_gewinn?.maxdd, 0)} · <b class="neg">${zahl(H.max_gewinn?.liquidationen)} Liquidationen</b></div></div>
@@ -326,6 +341,16 @@ const RENDER = {
     };
     $$("#v9-zr button", el).forEach(b => b.addEventListener("click", () => { $$("#v9-zr button", el).forEach(x => x.classList.toggle("an", x === b)); zeichne(b.dataset.zr); }));
     zeichne("vorwaerts");
+    if (B.long_test && $("#v9-lvs", el)) {
+      const LT = B.long_test, VV = LT.vergleich || {}, ts = VV.t || [];
+      const wert = (P, t) => { let l = null; for (const p of P || []) { if (p[0] <= t + 864e5) l = p[1]; else break; } return l; };
+      const ser = [["long", "Nur Long", "--s3", 2.6], ["beide", "Beide (v9)", "--s7", 2], ["short", "Nur Short", "--s5", 1.6]].filter(([k]) => LT.varianten[k])
+        .map(([k, n, f, b]) => ({ name: n, farbe: f, breite: b, v: ts.map(t => { const w = wert(LT.varianten[k].kurve, t); return ok(w) ? w - 1 : null; }) }));
+      if (VV.btc) ser.push({ name: "Bitcoin", farbe: "--s4", strich: true, v: VV.btc.map(x => ok(x) ? x - 1 : null) });
+      linie($("#v9-lvs", el), ts, ser, v => pct(v, 0), 300);
+      $("#v9-lvs-leg", el).innerHTML = ser.map(x => `<span><i style="background:var(${x.farbe})"></i>${esc(x.name)}</span>`).join("");
+      zeichneCharts();
+    }
 
     // Trade-Tabelle mit Filter und CSV-Export
     const live = (LV.trades || []).map(t => ({ ...t, phase: "Live", ein_ms: t.ein_zeit, aus_ms: t.aus_zeit, mae: null, funding: null, dauer_h: t.aus_zeit && t.ein_zeit ? (t.aus_zeit - t.ein_zeit) / 36e5 : null }));

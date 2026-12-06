@@ -207,6 +207,13 @@ def _v9(S):
     V = leistung._laden("v9_live.enc")
     B["live"] = {"start": V.get("start"), "stand": V.get("stand"), "offen": V.get("offen") or {}, "trades": V.get("trades") or [],
                  "summe": V.get("summe") or {}, "strategien": V.get("strategien") or {}}
+    LT = leistung._laden("v9_long.enc")
+    if LT:
+        for v in (LT.get("varianten") or {}).values():
+            v.pop("kurve_funding", None)
+        B["long_test"] = LT
+        LL = leistung._laden("v9_long_live.enc")
+        B["long_live"] = {"start": LL.get("start"), "offen": LL.get("offen") or {}, "trades": LL.get("trades") or [], "summe": LL.get("summe") or {}} if LL else None
     return B
 
 
