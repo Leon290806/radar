@@ -1,21 +1,24 @@
-import sys, os, asyncio
-sys.path.insert(0, os.path.abspath("smart")); sys.path.insert(0, os.path.abspath("."))
-import seite, schutz
-S = schutz.journal_laden("speicher/smart.enc", os.environ["RADAR_PASSWORT"])
-d = seite._v9(S)
-print("hebel_test:", bool((d.get("long_test") or {}).get("hebel_test")))
-open("/tmp/i.html", "w").write(seite.erstelle(S))
-from playwright.async_api import async_playwright
-async def main():
-    async with async_playwright() as p:
-        b = await p.chromium.launch(); pg = await b.new_page(viewport={"width": 1300, "height": 900}); err = []
-        pg.on("pageerror", lambda e: err.append(str(e)[:200]))
-        await pg.goto("file:///tmp/i.html"); await pg.wait_for_timeout(800)
-        if await pg.locator("input[type=password]").count():
-            await pg.fill("input[type=password]", os.environ["RADAR_PASSWORT"]); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(2500)
-        await pg.click("nav.tabs button[data-gruppe=v9]"); await pg.wait_for_timeout(1200)
-        txt = await pg.inner_text("body")
-        print("SVGs:", await pg.locator("svg").count(), "HB-SVG:", await pg.locator("#v9-hb svg").count(), "Abschnitt:", "Nur Long, nur Short" in txt, "NaN:", txt.count("NaN"), "undefined:", txt.count("undefined"))
-        print("JS-Fehler:", err)
-        await b.close()
-asyncio.run(main())
+import os, sys, json, time
+sys.path.insert(0, "."); sys.path.insert(0, "smart")
+import schutz
+PW = os.environ["RADAR_PASSWORT"]
+S = schutz.journal_laden("speicher/smart.enc", PW)
+import leistung
+D = leistung.daten(S)
+for x in D["liste"]:
+    r = x.get("rendite"); b = x.get("btc_r")
+    print("L", x["name"][:40], "| seit", x.get("tage"), "T | R", None if r is None else round(r, 3), "| BTC", None if b is None else round(b, 3))
+W = S.get("wetter") or {}
+print("WETTER haupt", {k: W.get(k) for k in ("ergebnis", "einsatz_summe", "n", "gewonnen") if k in W})
+for k, V in (W.get("varianten") or {}).items():
+    print("WVAR", k, "n", V.get("n"), "gew", V.get("gewonnen"), "erg", round(V.get("ergebnis", 0), 1), "einsatz", round(V.get("einsatz_summe", 0), 1), "offen", len(V.get("offen", {})))
+R = S.get("pm_ruhend") or {}
+print("PM ruhend", len(R), "aktiv-trader", len(S.get("pm_trader") or S.get("pm_tracking") or {}))
+print("PM keys", [k for k in S.keys() if k.startswith("pm")])
+if os.path.exists("speicher/vorlauf_live.enc"):
+    J = schutz.journal_laden("speicher/vorlauf_live.enc", PW)
+    print("VORLAUF trades", len(J.get("trades", [])), "summe", J.get("summe"), "offen", list((J.get("offen") or {}).keys()), "start", time.strftime("%d.%m.%y", time.gmtime(J.get("start", 0) / 1000)))
+for f in ("v9_live.enc", "v9_long_live.enc"):
+    if os.path.exists("speicher/" + f):
+        J = schutz.journal_laden("speicher/" + f, PW)
+        print("V9", f, "trades", len(J.get("trades", [])), "summe", {k: round(v, 3) for k, v in (J.get("summe") or {}).items()}, "offen", {k: round(v.get("ren", 0) or 0, 3) for k, v in (J.get("offen") or {}).items()})
