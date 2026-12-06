@@ -220,6 +220,10 @@ def main():
             if ref in DS[tf]:
                 R_ = DS[tf][ref]
                 D["ref_c"] = pd.Series(R_["c"], index=R_["t"]).reindex(D["t"]).ffill().to_numpy()
+                D["ref_name"] = ref
+            if c not in ("BTC", "ETH") and "ETH" in DS[tf]:            # ETH als Vorläufer der kleineren Alts
+                R_ = DS[tf]["ETH"]
+                D["eth_c"] = pd.Series(R_["c"], index=R_["t"]).reindex(D["t"]).ffill().to_numpy()
     K15 = J.setdefault("k15", {"m": [], "cursor": None})
     try:
         neu = PM15.laden(K15, 900)

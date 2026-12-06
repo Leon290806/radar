@@ -185,6 +185,10 @@ def verbuchen(T, trades, maerkte):
                     T["verpasst"] += 1
                 else:
                     pr = min(0.99, spaeter[1] * (1 + E.PM_SLIPPAGE))
+                    if "var" not in P and P["r_ein"] <= 0:          # Varianten beim ersten kopierten Kauf festlegen
+                        P["var"] = ["basis"] + [v for v, ok_ in (("mitte", 0.20 <= pr <= 0.80),
+                                                                ("frueh", P["vor_ende"] is not None and P["vor_ende"] > 6 * 3600),
+                                                                ("gross", bool(typisch) and usdc >= 2 * typisch)) if ok_]
                     P["r_sh"] += einsatz / pr
                     P["r_ein"] += einsatz + einsatz / pr * _gebuehr(satz, pr)
                     P["preis_r"] = P["preis_r"] or round(pr, 4)
@@ -226,6 +230,12 @@ def abrechnen(T, maerkte):
             T["gewonnen_ideal"] += erg_i > 0
             T["n"] += 1
         if P["r_ein"] > 0:
+            for v in P.get("var") or []:
+                V = T.setdefault("varianten", {}).setdefault(v, {"ein": 0.0, "erg": 0.0, "n": 0, "gew": 0})
+                V["ein"] += P["r_ein"]
+                V["erg"] += erg_r
+                V["n"] += 1
+                V["gew"] += erg_r > 0
             T["real"] += erg_r
             T["real_einsatz"] += P["r_ein"]
             T["gewonnen_real"] += erg_r > 0
@@ -278,6 +288,15 @@ def profil(wallet, tage=7):
 
 
 RUHE = None
+
+# Verbesserungsrunde 06.12.2026: Kopien verlieren (realistisch ≈ −50 %). Drei VORAB festgelegte Filter laufen ab jetzt
+# parallel mit (zählen nur Positionen ab Einbau, alte Verläufe bleiben unverändert). „basis“ = alle Kopien im selben Zeitraum.
+KOPIE_VARIANTEN = {
+    "basis": "Alle Kopien (Vergleich, ab Einbau)",
+    "mitte": "Nur Preise 20–80 ¢ (keine Außenseiter- und Fast-sicher-Wetten)",
+    "frueh": "Nur Märkte, die beim Einstieg noch > 6 h laufen (keine Live-/Minutenmärkte)",
+    "gross": "Nur Überzeugungs-Käufe (Einsatz ≥ 2 × sein üblicher)",
+}
 
 
 def schwache(PM, fest):

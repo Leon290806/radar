@@ -81,7 +81,16 @@ def pm_meta(S):
     M = S.get("pm_meta") or {}
     ruh = [{k: T.get(k) for k in ("name", "wallet", "start", "real", "real_einsatz", "ideal", "n", "kaeufe", "verpasst", "ruhend_seit", "ruhe_grund", "pausen", "bestenliste")}
            | {"kurve": _pm_kurve(T.get("pkt"), E.PM_KAPITAL)} for T in (S.get("pm_ruhend") or {}).values()]
-    return {"ruhend": sorted(ruh, key=lambda x: -(x.get("ruhend_seit") or 0)),"auswahl_zeit": M.get("auswahl_zeit"), "kandidaten": sorted((M.get("kandidaten") or {}).values(), key=lambda x: -(x.get("pnl_monat") or 0))[:60],
+    kv = {}
+    for T in list((S.get("polymarket") or {}).values()) + list((S.get("pm_ruhend") or {}).values()):
+        for v, x in (T.get("varianten") or {}).items():
+            z = kv.setdefault(v, {"ein": 0.0, "erg": 0.0, "n": 0, "gew": 0})
+            for k in z:
+                z[k] += x.get(k, 0)
+    import polymarket as _PMV
+    kopie_var = [{"id": v, "name": n, **{k: round(x, 2) if isinstance(x, float) else x for k, x in kv.get(v, {"ein": 0.0, "erg": 0.0, "n": 0, "gew": 0}).items()}}
+                 for v, n in _PMV.KOPIE_VARIANTEN.items()]
+    return {"kopie_varianten": kopie_var, "ruhend": sorted(ruh, key=lambda x: -(x.get("ruhend_seit") or 0)),"auswahl_zeit": M.get("auswahl_zeit"), "kandidaten": sorted((M.get("kandidaten") or {}).values(), key=lambda x: -(x.get("pnl_monat") or 0))[:60],
             "kriterien": {"pnl": E.PM_AUSWAHL_MIN_PNL_MONAT, "min_trades": E.PM_AUSWAHL_MIN_TRADES, "max_trades": E.PM_AUSWAHL_MAX_TRADES,
                           "einsatz": E.PM_AUSWAHL_MIN_EINSATZ, "max": E.PM_MAX_TRADER}}
 

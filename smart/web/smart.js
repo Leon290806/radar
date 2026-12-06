@@ -704,6 +704,11 @@ const RENDER = {
       ${kand.slice(0, 40).map(k => `<tr><td class="l">${esc((k.name || "").slice(0, 26))}</td><td class="pos">${kurz(k.pnl_monat)}</td><td class="${kl(k.pnl_gesamt)}">${ok(k.pnl_gesamt) ? kurz(k.pnl_gesamt) : "–"}</td><td>${zahl(k.trades)}${k.voll ? "+" : ""}</td><td>${usd(k.median)}</td><td class="l">${esc(k.fokus || "–")}</td>
         <td class="l">${k.kopierbar ? '<span class="badge b-kauf">ja</span>' : `<span class="mute klein">${k.voll || k.trades > KR.max_trades ? "zu viele Trades (Bot)" : k.trades < KR.min_trades ? "zu wenig aktiv" : k.median < KR.einsatz ? "Mini-Einsätze" : "andere Gründe"}</span>`}</td></tr>`).join("")}
       </tbody></table></div></div>` : ""}`;
+    const KVr = M.kopie_varianten || [];
+    if (KVr.length) el.insertAdjacentHTML("afterbegin", `<div class="card" style="margin-bottom:16px"><div class="ch"><div><h3 class="ct">Verbesserungs-Wettbewerb der Kopien</h3><div class="cs">Seit 06.12.2026 · drei vorab festgelegte Filter laufen parallel mit · realistisch (Verzug, Slippage, Gebühr) · nur Positionen ab Einbau</div></div></div>
+      <div class="tw"><table class="tbl"><thead><tr><th class="l">Variante</th><th>Positionen</th><th>Treffer</th><th>Einsatz</th><th>Ergebnis</th><th>Rendite auf Einsatz</th></tr></thead><tbody>
+      ${KVr.map(v => `<tr${v.id === "basis" ? ' style="font-weight:600"' : ""}><td class="l">${esc(v.name)}</td><td>${zahl(v.n)}</td><td>${v.n ? pct(v.gew / v.n, 0, false) : "–"}</td><td>${usd(v.ein)}</td><td class="${kl(v.erg)}">${usd(v.erg)}</td><td class="${kl(v.erg)}">${v.ein ? pct(v.erg / v.ein, 1) : "–"}</td></tr>`).join("")}
+      </tbody></table></div><p class="klein mute" style="margin:6px 0 0">Urteil erst ab etwa 100 abgerechneten Positionen je Variante – vorher ist es Zufall.</p></div>`);
     const V2 = T.kurve || [];
     linie($("#ch-pm", el), V2.map(v => v[0]), [{ name: "realistisch", farbe: "--s7", v: V2.map(v => v[1]), breite: 2.4 }, { name: "ideal", farbe: "--s1", v: V2.map(v => v[2]) }], v => usd(v));
     $$("[data-pm]", el).forEach(z => z.addEventListener("click", () => {

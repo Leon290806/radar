@@ -12,6 +12,12 @@ Weitere Ideen-Familien für das Strategie-Labor (alle Regeln vor dem ersten Test
   oi_div        Open-Interest-Divergenz: Kursbewegung mit steigendem OI = echte neue Positionen (mitgehen),
                 mit fallendem OI = nur Eindeckungen (dagegen).
   vorlauf       BTC läuft vor: starke BTC-Bewegung, der Coin hat noch nicht nachgezogen → in BTC-Richtung.
+Ideen-Fabrik Runde 06.12.2026 (vorab festgelegt, Raster danach nicht mehr ändern):
+  verh_rueck    Verhältnis zu BTC (BTC selbst: ETH) weicht stark vom Durchschnitt ab (z-Wert) → auf Rückkehr setzen.
+  eth_vorlauf   ETH läuft vor: wie „vorlauf“, aber ETH als Vorläufer der kleineren Alts (BTC und ETH selbst: kein Handel).
+  vorlauf_korb  BTC-Vorlauf als Portfolio: dieselbe Einstellung auf allen Alts zugleich (Korb-Test; BTC selbst flach).
+  monatswechsel Monatswechsel-Effekt: nur in den letzten `vor` und ersten `nach` Tagen des Monats long.
+  wochenende    Wochenend-Bewegung (Fr-Schluss bis So-Schluss) stark → ab Montag 0 Uhr UTC h Stunden dagegen bzw. mit.
 Alle Positions-Ideen: pos[i] nutzt nur Daten bis zum Schluss von Kerze i.
 """
 import numpy as np
@@ -179,8 +185,8 @@ def oi_div(D, p):
 
 
 # ------------------------------------------------------------------ BTC läuft vor
-def vorlauf(D, p):
-    ref = D.get("ref_c")
+def vorlauf(D, p, ref=None):
+    ref = D.get("ref_c") if ref is None else ref
     c = D["c"]
     if ref is None:
         return np.zeros(len(c))
@@ -197,6 +203,56 @@ def vorlauf(D, p):
     if p["modus"] == "long":
         sig = np.where(sig > 0, 1.0, 0.0)
     sig = np.nan_to_num(sig)
+    return _halten_n(sig, p["h"])
+
+
+# ------------------------------------------------------------------ Ideen-Fabrik 06.12.2026
+def verh_rueck(D, p):
+    ref, c = D.get("ref_c"), D["c"]
+    if ref is None:
+        return np.zeros(len(c))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        lr = pd.Series(np.log(c / ref))
+    m, sd = lr.rolling(p["n"], min_periods=p["n"]).mean(), lr.rolling(p["n"], min_periods=p["n"]).std()
+    z = ((lr - m) / sd).to_numpy()
+    with np.errstate(invalid="ignore"):
+        sig = np.where(z < -p["k"], 1.0, np.where((z > p["k"]) & (p["modus"] == "ls"), -1.0, 0.0))
+    return _halten_n(np.nan_to_num(sig), p["h"])
+
+
+def eth_vorlauf(D, p):
+    ref = D.get("eth_c")
+    if ref is None:
+        return np.zeros(len(D["c"]))
+    return vorlauf(D, p, ref)
+
+
+def vorlauf_korb(D, p):
+    if D.get("ref_name") != "BTC":
+        return np.zeros(len(D["c"]))
+    return vorlauf(D, p)
+
+
+def monatswechsel(D, p):
+    t = pd.DatetimeIndex(D["t"])
+    tag, laenge = t.day.to_numpy(), t.days_in_month.to_numpy()
+    return np.where((tag > laenge - p["vor"]) | (tag <= p["nach"]), 1.0, 0.0)
+
+
+def wochenende(D, p):
+    t = pd.DatetimeIndex(D["t"])
+    c = D["c"]
+    bt = D["bars_tag"]
+    lr = np.r_[0.0, np.diff(np.log(c))]
+    tag_sd = pd.Series(lr).rolling(30 * bt, min_periods=10 * bt).std().to_numpy() * np.sqrt(bt)
+    letzte = (t.dayofweek == 6) & (t.hour == 24 - 24 // bt)          # letzte Kerze am Sonntag (schließt Mo 0 Uhr)
+    sig = np.zeros(len(c))
+    for i in np.where(letzte)[0]:
+        if i < 2 * bt or not np.isfinite(tag_sd[i]) or tag_sd[i] <= 0:
+            continue
+        z = np.log(c[i] / c[i - 2 * bt]) / (tag_sd[i] * np.sqrt(2))
+        if abs(z) > p["k"]:
+            sig[i] = -np.sign(z) if p["art"] == "gegen" else np.sign(z)
     return _halten_n(sig, p["h"])
 
 
@@ -230,6 +286,30 @@ IDEEN2 = {
                 "verlierer": "Langsame Teilnehmer in kleineren Coins, die Bewegungen von BTC erst verzögert nachvollziehen.",
                 "grid": {"k": [1, 3, 6], "z": [1.5, 2.5], "h": [3, 6, 12], "modus": ["long", "ls"]}},
 }
+
+
+IDEEN2.update({
+    "verh_rueck": {"name": "Verhältnis zu BTC: Rückkehr zum Schnitt", "fn": verh_rueck, "tf": "4h", "gegenprobe": True,
+                   "regel": "z-Wert des Verhältnisses Coin/BTC (BTC selbst: /ETH) über n Kerzen. Unter −k → h Kerzen long (Coin hat zu stark verloren); im Modus ls über +k short.",
+                   "verlierer": "Panische Rotation: wer einen Coin relativ zu BTC zu billig abgibt, weil er gerade schlechter läuft.",
+                   "grid": {"n": [30, 90], "k": [2.0, 3.0], "h": [6, 18], "modus": ["long", "ls"]}},
+    "eth_vorlauf": {"name": "ETH läuft vor (Nachzügler-Effekt bei Alts)", "fn": eth_vorlauf, "tf": "1h", "gegenprobe": True,
+                    "regel": "ETH bewegt sich in k Stunden ungewöhnlich stark (z-Wert), der Alt hat höchstens halb so viel mitgemacht → h Stunden in ETH-Richtung. BTC und ETH selbst: kein Handel.",
+                    "verlierer": "Langsame Teilnehmer in kleineren Coins, die ETH-Bewegungen erst verzögert nachvollziehen.",
+                    "grid": {"k": [1, 3], "z": [2.0, 2.5], "h": [3, 6], "modus": ["long", "ls"]}},
+    "vorlauf_korb": {"name": "BTC-Vorlauf als Portfolio über alle Alts", "fn": vorlauf_korb, "tf": "1h", "gegenprobe": True, "korb": True,
+                     "regel": "Wie „BTC läuft vor“, aber eine Einstellung zugleich auf allen Alts (Korb, gleich gewichtet). BTC selbst handelt nicht.",
+                     "verlierer": "Wie beim BTC-Vorlauf: Nachzügler in Alts.",
+                     "grid": {"k": [1, 3, 6], "z": [1.5, 2.5], "h": [3, 6, 12], "modus": ["long", "ls"]}},
+    "monatswechsel": {"name": "Monatswechsel-Effekt", "fn": monatswechsel, "tf": "4h", "gegenprobe": True,
+                      "regel": "Nur in den letzten `vor` Tagen eines Monats und den ersten `nach` Tagen des neuen Monats long, sonst flach.",
+                      "verlierer": "Keiner direkt – Zuflüsse um den Monatswechsel (Sparpläne, Gehälter, Fonds-Umschichtungen) drücken Kurse dann nach oben.",
+                      "grid": {"vor": [1, 2, 3], "nach": [1, 3, 5]}},
+    "wochenende": {"name": "Montag nach starker Wochenend-Bewegung", "fn": wochenende, "tf": "1h", "gegenprobe": True,
+                   "regel": "Bewegung Freitag- bis Sonntag-Schluss (UTC) größer als k Tages-Schwankungen → ab Montag 0 Uhr h Stunden dagegen (art gegen) bzw. mit (art mit).",
+                   "verlierer": "Wochenend-Händler in dünnen Märkten, deren Bewegung am Montag von Profis korrigiert – oder fortgesetzt – wird.",
+                   "grid": {"k": [1.0, 2.0], "art": ["gegen", "mit"], "h": [12, 24, 48]}},
+})
 
 
 # ================================================================== Bootcamp-Setups (Tag 2–6), als Trades mit Stopp/Ziel in R
