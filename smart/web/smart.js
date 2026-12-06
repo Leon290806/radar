@@ -312,6 +312,19 @@ const RENDER = {
         <div class="card c4"><b>Hätte man es vorher wissen können?</b><p class="klein">Nur in den Entwicklungsjahren (vor dem Vorwärtstest), ${zahl(vo.einstellungen)} Einstellungen: Long besser als Short in <b>${pct(vo.anteil_long_besser, 0, false)}</b>. Short im Plus (PF > 1) in <b>${pct(vo.anteil_short_ueber_1, 0, false)}</b> der Einstellungen, Long in ${pct(vo.anteil_long_ueber_1, 0, false)}. Auf den nie angeschauten Gegenprobe-Coins dasselbe Bild (Long besser in ${pct(vo.gruppen?.gegenprobe?.anteil_long_besser, 0, false)}). Die Shorts waren also schon vor dem Vorwärtstest der schwache Teil.</p></div>
         <div class="card c4"><b>Labor-Prüfung „nur Long“</b><p class="klein">Stufe ${zahl(pl.stufe)} von 4 – <b>${esc(pl.grund || "")}</b>${pl.grund === "verdächtig perfekt" ? ` (Profit-Faktor in der Entwicklung ${zahl((pl.s1 || {}).pf, 2)}, Deckel 3,0). Der Deckel soll Datenfehler fangen; hier kommt der hohe Wert vom Wegfall der verlierenden Shorts plus dem Krypto-Aufwärtstrend 2020–24.` : ""}${dg ? ` Diagnose mit ignoriertem Deckel: Zufallstest p = ${zahl(dg.s2?.p, 3)}, Vorwärtstest PF ${zahl(dg.s3?.pf, 2)}, Vorwärts-Zufallstest p = ${zahl(dg.s4?.p, 3)} → ${dg.stufe >= 4 ? "<b>Stufen 2–4 bestanden</b>" : "Stufe " + dg.stufe + ": " + esc(dg.grund || "")}. Zählt trotzdem nicht als offiziell bestanden, weil die Idee erst nach dem Vorwärtstest entstand.` : ""}</p></div>
         <div class="card c4"><b>Live-Papier nur Long</b><p class="klein">Läuft seit ${ll && ll.start ? esc(new Date(ll.start).toLocaleDateString("de-DE")) : "dem nächsten 4h-Lauf"} parallel zu v9 (ohne eigene Push – dieselben Long-Einstiege meldet schon v9). Erst diese Daten sind ein unabhängiger Test. ${ll ? `Offen: ${Object.keys(ll.offen || {}).length} · abgeschlossen: ${(ll.trades || []).length}` : ""}<br>Hebel nur Long: Empfehlung ${zahl(hv.empfehlung?.hebel, 2)}× (${pct(hv.empfehlung?.rendite, 0)}, Rückgang ${pct(hv.empfehlung?.maxdd, 0)}), ohne Liquidation bis ${zahl(hv.max_ohne_liquidation?.hebel, 2)}×.</p></div></div>
+        ${(() => { const HT = B.long_test.hebel_test; if (!HT) return "";
+          const st = HT.stufen || {}, ha = HT.halten || {}, en = HT.entwicklung || {};
+          const zeile = (n, z, liq, fett) => `<tr${fett ? ' style="font-weight:700;background:var(--goodbg)"' : ""}><td class="l">${esc(n)}</td><td class="${kl(z.rendite)}">${pct(z.rendite, 0)}</td><td class="${kl(z.jahr)}">${pct(z.jahr, 0)}</td><td class="neg">${pct(z.maxdd, 0)}</td><td>${zahl(z.sortino, 2)}</td><td>${zahl(z.calmar, 2)}</td><td class="${liq ? "neg" : ""}">${liq === true ? "liquidiert" : liq === false || liq === 0 ? "–" : zahl(liq)}</td></tr>`;
+          return `<div style="margin-top:14px"><b>Mit Hebel gegen Kaufen und Halten</b> <span class="klein mute">· Vorwärtstest, inkl. Funding und Liquidation je Position</span>
+          <div class="chart" id="v9-hb"></div><div class="legende" id="v9-hb-leg"></div>
+          <div class="tw"><table class="tbl"><thead><tr><th class="l">Variante</th><th>Rendite</th><th>pro Jahr</th><th>Max. Rückgang</th><th>Sortino</th><th>Calmar</th><th>Liquidation</th></tr></thead><tbody>
+          ${Object.entries(st).map(([L, z]) => zeile("Nur Long " + zahl(+L, 2) + "×", z, z.liquidationen, L === "2.75")).join("")}
+          ${Object.entries(ha).map(([n, z]) => zeile(n.replace("Korb", "Korb (9 Coins)") + " halten", z, z.liquidiert)).join("")}
+          </tbody></table></div>
+          ${(HT.quartale || []).length ? `<div class="tw" style="margin-top:8px"><table class="tbl"><thead><tr><th class="l">Quartal</th><th>Nur Long 1×</th><th>Nur Long 2,75×</th><th>BTC halten</th><th>Korb halten</th></tr></thead><tbody>
+            ${HT.quartale.map(q => `<tr><td class="l">${esc(q.q)}</td>${["long_1", "long_275", "btc", "korb"].map(k => `<td class="${kl(q[k])}">${q[k] == null ? "–" : pct(q[k], 0)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
+          <p class="klein" style="margin:8px 0 0"><b>Gegenprobe für den Hebel auf 2020–24</b> (diese Jahre wurden bei der Hebel-Wahl nicht angeschaut): Liquidationen bei 2× ${zahl(en["liq_2.0"])}, bei 2,75× ${zahl(en["liq_2.75"])}, bei 4,25× ${zahl(en["liq_4.25"])}; höchster Hebel ohne Liquidation dort ${zahl(en.max_ohne_liquidation?.hebel, 2)}×. Zum Vergleich in diesen Jahren: BTC halten ${pct(en.btc_halten, 0)}, Korb halten ${pct(en.korb_halten, 0)}.<br>
+          Die Labor-Stufen ändern sich durch Hebel nicht: Hebel multipliziert jeden Gewinn und Verlust mit demselben Faktor – Profit-Faktor und Zufallstests bleiben gleich, solange keine Liquidation passiert (Profit-Faktor der Trades bei 2,75×: ${zahl(st["2.75"]?.pf_trades, 2)}).</p></div>`; })()}
         ${(hv.kurve || []).length ? `<div class="klein mute" style="margin-top:6px">Hebel-Kurve nur Long (Vorwärtstest)</div>` + svgHebel(hv.kurve, 900, 200, hv.empfehlung, hv.max_gewinn) : ""}`; })()}
     </div>` : ""}
 
@@ -348,6 +361,15 @@ const RENDER = {
         .map(([k, n, f, b]) => ({ name: n, farbe: f, breite: b, v: ts.map(t => { const w = wert(LT.varianten[k].kurve, t); return ok(w) ? w - 1 : null; }) }));
       if (VV.btc) ser.push({ name: "Bitcoin", farbe: "--s4", strich: true, v: VV.btc.map(x => ok(x) ? x - 1 : null) });
       linie($("#v9-lvs", el), ts, ser, v => pct(v, 0), 300);
+      const HT = LT.hebel_test;
+      if (HT && $("#v9-hb", el)) {
+        const s2 = [["1.0", "Nur Long 1×", "--s3", 1.8], ["2.75", "Nur Long 2,75×", "--s7", 2.6], ["4.25", "Nur Long 4,25×", "--s5", 1.4]].filter(([k]) => (HT.kurven || {})[k])
+          .map(([k, n, f, b]) => ({ name: n, farbe: f, breite: b, v: ts.map(t => { const w = wert(HT.kurven[k], t); return ok(w) ? w - 1 : null; }) }));
+        if (VV.btc) s2.push({ name: "BTC halten", farbe: "--s4", strich: true, v: VV.btc.map(x => ok(x) ? x - 1 : null) });
+        if (VV.korb_halten) s2.push({ name: "Korb halten", farbe: "--s2", strich: true, v: VV.korb_halten.map(x => ok(x) ? x - 1 : null) });
+        linie($("#v9-hb", el), ts, s2, v => pct(v, 0), 280);
+        $("#v9-hb-leg", el).innerHTML = s2.map(x => `<span><i style="background:var(${x.farbe})"></i>${esc(x.name)}</span>`).join("");
+      }
       $("#v9-lvs-leg", el).innerHTML = ser.map(x => `<span><i style="background:var(${x.farbe})"></i>${esc(x.name)}</span>`).join("");
       zeichneCharts();
     }

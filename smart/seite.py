@@ -211,6 +211,9 @@ def _v9(S):
     if LT:
         for v in (LT.get("varianten") or {}).values():
             v.pop("kurve_funding", None)
+        HT = LT.get("hebel_test") or {}
+        for k, K in (HT.get("kurven") or {}).items():
+            HT["kurven"][k] = K[::2] if len(K) > 600 else K
         B["long_test"] = LT
         LL = leistung._laden("v9_long_live.enc")
         B["long_live"] = {"start": LL.get("start"), "offen": LL.get("offen") or {}, "trades": LL.get("trades") or [], "summe": LL.get("summe") or {}} if LL else None
