@@ -26,6 +26,8 @@ import pivot as PV  # noqa: E402
 PASSWORT = os.environ.get("RADAR_PASSWORT", "")
 NTFY = os.environ.get("NTFY_THEMA", "")
 JOURNAL = os.path.join(WURZEL, "speicher", "v9_live.enc")
+JOURNAL_LONG = os.path.join(WURZEL, "speicher", "v9_long_live.enc")
+LONG_TEST = os.path.join(WURZEL, "speicher", "v9_long.enc")
 LABOR = os.path.join(WURZEL, "speicher", "labor.enc")
 STD4 = 4 * 3_600_000
 
@@ -61,6 +63,18 @@ def strategien():
     return out
 
 
+def strategien_long():
+    """Nur-Long-Variante (seit 06.12.2026 parallel im Papier-Test): letzte Walk-Forward-Wahl aus dem Long-Test, alle Korb-Coins."""
+    try:
+        V = (schutz.journal_laden(LONG_TEST, PASSWORT).get("varianten") or {}).get("long") or {}
+    except Exception:
+        V = {}
+    p = V.get("letzte_wahl")
+    if not p:
+        return {}
+    return {c: p for c in list(E.COINS) + list(E.GEGENPROBE)}
+
+
 def kerzen(coin, n=1500):
     ende = int(time.time() * 1000)
     roh = krypto._hl({"type": "candleSnapshot", "req": {"coin": coin, "interval": "4h", "startTime": ende - n * STD4, "endTime": ende}}) or []
@@ -70,13 +84,13 @@ def kerzen(coin, n=1500):
     return t, a("o"), a("h"), a("l"), a("c"), a("v")
 
 
-def stand(coin, p):
+def stand(coin, p, seite=0):
     t, o, h, l, c, v = kerzen(coin)
     if len(c) < 400:
         return None
     stunde = ((t // 3_600_000) % 24).astype(np.int64)
     aus, ren, rich, ein = PV.pivot_ausbruch(o, h, l, c, v, stunde, int(p["piv"]), int(p["best"]), int(p["ema"]), float(p["adx"]), float(p["vmult"]),
-                                            int(p["session"]), int(p["modus"]), 0, E.KOSTEN, float(p.get("k_stop", 1.5)), float(p.get("k_trail", 3.0)),
+                                            int(p["session"]), int(p["modus"]), seite, E.KOSTEN, float(p.get("k_stop", 1.5)), float(p.get("k_trail", 3.0)),
                                             float(p.get("squeeze", 0.0)), 1)
     offen = None
     if len(aus) and aus[-1] == -1:
@@ -86,15 +100,17 @@ def stand(coin, p):
     return {"kerze": int(t[-1]), "kurs": float(c[-1]), "offen": offen, "fertig": fertig}
 
 
-def main():
-    J = schutz.journal_laden(JOURNAL, PASSWORT) if os.path.exists(JOURNAL) and PASSWORT else {}
+def main(journal=JOURNAL, S=None, seite=0, titel="📊 Pivot-Ausbruch v9", melden=True):
+    J = schutz.journal_laden(journal, PASSWORT) if os.path.exists(journal) and PASSWORT else {}
     J.setdefault("start", int(time.time() * 1000))
-    S = strategien()
+    S = strategien() if S is None else S
+    if not S:
+        return
     J["strategien"] = S
     meld = []
     for coin, p in S.items():
         try:
-            st = stand(coin, p)
+            st = stand(coin, p, seite)
         except Exception as ex:
             print(coin, "Fehler:", type(ex).__name__, str(ex)[:120])
             continue
@@ -119,13 +135,15 @@ def main():
             J["offen"][coin]["jetzt"] = neu["jetzt"]
             J["offen"][coin]["ren"] = neu["ren"]
     J["stand"] = int(time.time() * 1000)
-    if meld:
-        push("\n".join(meld) + "\n(Papier-Test, keine Order)", "📊 Pivot-Ausbruch v9")
-    print("Strategien:", json.dumps(S)[:300])
+    if meld and melden:
+        push("\n".join(meld) + "\n(Papier-Test, keine Order)", titel)
+    print(titel, "Strategien:", json.dumps(S)[:300])
     print("Offen:", {c: (o["r"], round(o["ren"] * 100, 2)) for c, o in J.get("offen", {}).items()}, "Trades:", len(J.get("trades", [])), "Meldungen:", meld)
     if PASSWORT:
-        schutz.journal_speichern(J, JOURNAL, PASSWORT)
+        schutz.journal_speichern(J, journal, PASSWORT)
 
 
 if __name__ == "__main__":
     main()
+    # Nur-Long parallel, ohne Push (dieselben Long-Einstiege meldet schon v9) – Ergebnis im Reiter
+    main(JOURNAL_LONG, strategien_long(), 1, "📊 Pivot v9 · nur Long", melden=False)
