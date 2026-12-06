@@ -1,0 +1,53 @@
+name: Pivot v9 Bericht
+
+# Baut den Bericht für den v9-Reiter im Smart-Money-Radar: Trades, Kennzahlen, Vergleich, Hebel-Rechnung.
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_run:
+    workflows: ["Strategie-Labor"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v9-bericht
+  cancel-in-progress: false
+
+jobs:
+  bericht:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: v9-bericht
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42" "numpy>=1.26" "pandas>=2.1" "numba>=0.59"
+      - name: Kursarchiv aus dem Cache
+        uses: actions/cache@v4
+        with:
+          path: cache/krypto
+          key: v9-kurse-${{ github.run_id }}
+          restore-keys: |
+            v9-kurse-
+            labor-kurse-
+      - name: Bericht bauen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+        run: python -u labor/v9_bericht.py
+      - name: Speichern
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add speicher/v9_bericht.enc 2>/dev/null || true
+          git add speicher/zaehler 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Pivot v9 Bericht $(date -u +'%Y-%m-%d %H:%M')"
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs -q && git push -q && exit 0; sleep $((i*7)); done
+          exit 1
