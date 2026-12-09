@@ -1,5 +1,5 @@
 import os, requests, json
-H = {"freelancer-oauth-v1": os.environ.get("FREELANCER_TOKEN", "")}
+H = {"freelancer-oauth-v1": os.environ.get("FREELANCER_TOKEN", "").strip(), "User-Agent": "auftrags-radar (privat)"}
 u = "https://www.freelancer.com/api/projects/0.1/projects/active/?limit=20&user_details=true&user_reputation=true&user_employer_reputation=true&user_status=true&job_details=true&sort_field=time_updated"
 r = requests.get(u, headers=H, timeout=30)
 print("STATUS", r.status_code)
