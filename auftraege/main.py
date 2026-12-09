@@ -252,7 +252,7 @@ def main():
 
     # 3) Bounty-Details: Beträge nachladen, KI-Regeln der Projekte prüfen
     neue_bounties = [e for e in dieser_lauf.values() if e["art"] == "bounty" and "versuche" not in e]
-    neue_bounties.sort(key=lambda x: x.get("erstellt") or "", reverse=True)  # frische zuerst
+    neue_bounties.sort(key=lambda x: str(x.get("erstellt") or ""), reverse=True)  # frische zuerst
     Q.github_betraege_nachladen(neue_bounties)
     for e in neue_bounties:
         e.setdefault("versuche", e.get("versuche", 0))

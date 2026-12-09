@@ -291,7 +291,7 @@ def auto_bieten(J, push):
             grund = "Gewinnchance zu klein"
         elif (e.get("gebote") or 0) > max_konk:
             grund = "zu viel Konkurrenz"
-        elif e.get("alter_tage") is not None and e["alter_tage"] > E.AUTO_MAX_ALTER_TAGE:
+        elif e.get("alter_tage") is not None and e["alter_tage"] > (E.AUTO_START_MAX_ALTER_TAGE if start else E.AUTO_MAX_ALTER_TAGE):
             grund = "zu alt"
         elif (ki.get("leon_minuten") or 0) > E.AUTO_MAX_LEON_MIN:
             grund = "zu viel Aufwand für dich"
@@ -300,7 +300,7 @@ def auto_bieten(J, push):
             continue
         kand.append(e)
     A["abgelehnt"] = abgelehnt
-    kand.sort(key=lambda e: (not ist_sofort(e), not (e.get("kunde") or {}).get("zahlung_ok"), (e.get("gebote") or 0) // 5 if start else 0,
+    kand.sort(key=lambda e: (not ist_sofort(e), str(e.get("sprache") or "en").lower()[:2] != "de", (e.get("gebote") or 0) // 5 if start else 0,
                              -e.get("rang", 0) * (1.3 if (e.get("kunde") or {}).get("land") in E.AUTO_GUTE_LAENDER else 1)))
     n = 0
     for e in kand[:erlaubt]:

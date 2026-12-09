@@ -193,11 +193,12 @@ AUTO_MAX_LEON_MIN = 90      # Leons Aufwand bei Zuschlag (Abstimmung, Abliefern)
 AUTO_MIN_TEXT = 200         # Bewerbungstext muss fertig und ausreichend lang sein
 AUTO_KI_PRO_LAUF = 4        # Autopilot lässt so viele Kandidaten je Lauf zusätzlich von der KI prüfen (beste zuerst)
 AUTO_KI_PRO_TAG = 40        # eigene Kostenbremse dafür (ca. 1–3 Cent je Prüfung)
-AUTO_NUR_ZAHLUNG_OK = True  # nur Kunden mit bestätigter Zahlungsmethode
+AUTO_NUR_ZAHLUNG_OK = False  # 09.12.2026: freelancer.com liefert über die API keine Kundendaten mehr (owner_id fehlt) – Filter griff ins Leere
 AUTO_MIN_BUDGET_USD = 100   # Kleinstaufträge, um die meist Billiganbieter kämpfen, auslassen
 AUTO_GUTE_LAENDER = {"Germany", "Austria", "Switzerland", "United States", "United Kingdom", "Canada", "Australia", "Netherlands",
                      "Belgium", "Luxembourg", "Denmark", "Sweden", "Norway", "Finland", "Ireland", "France", "New Zealand", "Singapore"}
 AUTO_START_BIS_GEWONNEN = 3      # Startphase: bis zu den ersten 3 Zuschlägen (= erste Bewertungen) gezielt kleine, schnelle Aufträge
 AUTO_START_MIN_BUDGET_USD = 30
-AUTO_START_MAX_KONKURRENZ = 25
+AUTO_START_MAX_KONKURRENZ = 10   # 09.12.2026: 51 Gebote bei im Schnitt 32 Mitbietern brachten 0 Zuschläge → nur noch ganz frühe Gebote
+AUTO_START_MAX_ALTER_TAGE = 2 / 24   # Startphase: Auftrag höchstens 2 Std. alt (wer zuerst bietet, wird gelesen)
 AUTO_UEBERSCHUSS_AB = 6     # liegen mindestens so viele Gebote ungenutzt herum, dürfen auch Kunden ohne bestätigte Zahlung (bestätigte zuerst)
