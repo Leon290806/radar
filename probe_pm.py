@@ -1,15 +1,12 @@
-import requests, json
-import os
-H = {"User-Agent": "auftrags-radar (privat)", "Accept": "application/json", "freelancer-oauth-v1": os.environ.get("FREELANCER_TOKEN", "").strip()}
-B = "https://www.freelancer.com/api"
-r = requests.get(B + "/projects/0.1/projects/active/?query=python&limit=40&compact=true&sort_field=time_updated", headers=H, timeout=30).json()["result"]
-ids = sorted({p.get("owner_id") for p in r["projects"] if p.get("owner_id")})
-print("IDS", len(ids), "Projekt-Felder", sorted(r["projects"][0].keys())[:60] if r["projects"] else None)
-for pfad in ("/users/0.1/users/", "/users/0.1/users"):
-    for par in ("employer_reputation", "user_employer_reputation"):
-        pp = [("users[]", i) for i in ids[:30]] + [(par, "true"), ("status", "true")]
-        t = requests.get(B + pfad, params=pp, headers=H, timeout=30)
-        us = (t.json().get("result") or {}).get("users") or {} if t.status_code == 200 else {}
-        hist = [((x.get("employer_reputation") or {}).get("entire_history") or {}) for x in us.values()]
-        print("VAR", pfad, par, t.status_code, "users", len(us), "mit rep", sum(1 for x in us.values() if x.get("employer_reputation")), ">=1 abgeschl.", sum(1 for h in hist if (h.get("complete") or 0) >= 1),
-              "zahlung_ok", sum(1 for x in us.values() if (x.get("status") or {}).get("payment_verified")), t.text[:120] if t.status_code != 200 else json.dumps(hist[:2])[:200])
+import requests, json, os
+H = {"User-Agent": "LN-Automation-Auftragsradar/1.0 (+https://www.ln-automation.de)", "Accept": "application/json"}
+url = "https://www.freelancer.com/api/projects/0.1/projects/active/?query=python&limit=40&job_details=true&user_details=true&user_reputation=true&user_employer_reputation=true&user_status=true&sort_field=time_updated"
+r = requests.get(url, headers=H, timeout=30); res = r.json().get("result", {})
+ps = res.get("projects") or []; us = res.get("users") or {}
+print("A", r.status_code, "projekte", len(ps), "owner_id da", sum(1 for p in ps if p.get("owner_id")), "users", len(us))
+hist = [((us.get(str(p.get("owner_id"))) or {}).get("employer_reputation") or {}).get("entire_history") or {} for p in ps]
+zok = [bool(((us.get(str(p.get("owner_id"))) or {}).get("status") or {}).get("payment_verified")) for p in ps]
+print("B mit Historie >=1 abgeschlossen", sum(1 for h in hist if (h.get("complete") or 0) >= 1), "zahlung_ok", sum(zok), "Beispiel", json.dumps(hist[:2])[:250])
+import statistics
+bc = [(p.get("bid_stats") or {}).get("bid_count") or 0 for p in ps]
+print("C Gebote je Projekt median", statistics.median(bc) if bc else None)
