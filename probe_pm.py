@@ -6,7 +6,8 @@ ps = r.get("projects") or []; print("PS", len(ps))
 ids = list({p["owner_id"] for p in ps})
 q = "&".join(f"users[]={i}" for i in ids)
 for par in ("employer_reputation=true", "user_employer_reputation=true", "reputation=true&employer_reputation=true&compact=true"):
-    t = requests.get(B + f"/users/0.1/users/?{q}&{par}", headers=H, timeout=30)
+    pp = [("users[]", i) for i in ids] + [tuple(x.split("=")) for x in par.split("&")]
+    t = requests.get(B + "/users/0.1/users/", params=pp, headers=H, timeout=30)
     print("VAR", par, t.status_code, t.text[:180].replace(chr(10), " "))
     if t.status_code == 200 and "employer_reputation" in t.text:
         u = t
