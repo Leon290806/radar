@@ -5,7 +5,14 @@ r = requests.get(B + "/projects/0.1/projects/active/?limit=30&sort_field=time_up
 ps = r.get("projects") or []
 ids = list({p["owner_id"] for p in ps})
 q = "&".join(f"users[]={i}" for i in ids)
-u = requests.get(B + f"/users/0.1/users/?{q}&employer_reputation=true&reputation=true&status=true", headers=H, timeout=30)
+for par in ("employer_reputation=true", "user_employer_reputation=true", "reputation=true&employer_reputation=true&compact=true"):
+    t = requests.get(B + f"/users/0.1/users/?{q}&{par}", headers=H, timeout=30)
+    print("VAR", par, t.status_code, t.text[:180].replace(chr(10), " "))
+    if t.status_code == 200 and "employer_reputation" in t.text:
+        u = t
+        break
+else:
+    u = t
 print("STATUS", u.status_code)
 us = (u.json().get("result") or {}).get("users") or {}
 hist = []
