@@ -1,8 +1,8 @@
 import os, requests, json
 H = {"freelancer-oauth-v1": os.environ.get("FREELANCER_TOKEN", "").strip(), "User-Agent": "auftrags-radar (privat)"}
 B = "https://www.freelancer.com/api"
-r = requests.get(B + "/projects/0.1/projects/active/?limit=30&sort_field=time_updated", headers=H, timeout=30).json().get("result") or {}
-ps = r.get("projects") or []
+r = requests.get(B + "/projects/0.1/projects/active/?limit=30&job_details=true&user_details=true&sort_field=time_updated", headers=H, timeout=30).json().get("result") or {}
+ps = r.get("projects") or []; print("PS", len(ps))
 ids = list({p["owner_id"] for p in ps})
 q = "&".join(f"users[]={i}" for i in ids)
 for par in ("employer_reputation=true", "user_employer_reputation=true", "reputation=true&employer_reputation=true&compact=true"):
