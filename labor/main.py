@@ -224,6 +224,11 @@ def main():
             if c not in ("BTC", "ETH") and "ETH" in DS[tf]:            # ETH als Vorläufer der kleineren Alts
                 R_ = DS[tf]["ETH"]
                 D["eth_c"] = pd.Series(R_["c"], index=R_["t"]).reindex(D["t"]).ffill().to_numpy()
+    brauche = {ST.IDEEN[i].get("extra") for i in ST.IDEEN if ST.IDEEN[i].get("extra")}
+    if brauche:
+        import extra_daten
+        print("Zusatzdaten:", ", ".join(sorted(brauche)))
+        extra_daten.anreichern(DS, brauche)
     K15 = J.setdefault("k15", {"m": [], "cursor": None})
     try:
         neu = PM15.laden(K15, 900)

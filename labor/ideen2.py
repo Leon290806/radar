@@ -18,6 +18,12 @@ Ideen-Fabrik Runde 06.12.2026 (vorab festgelegt, Raster danach nicht mehr änder
   vorlauf_korb  BTC-Vorlauf als Portfolio: dieselbe Einstellung auf allen Alts zugleich (Korb-Test; BTC selbst flach).
   monatswechsel Monatswechsel-Effekt: nur in den letzten `vor` und ersten `nach` Tagen des Monats long.
   wochenende    Wochenend-Bewegung (Fr-Schluss bis So-Schluss) stark → ab Montag 0 Uhr UTC h Stunden dagegen bzw. mit.
+Ideen-Fabrik Runde 09.12.2026 (vorab festgelegt, Raster danach nicht mehr ändern):
+  cb_praemie       Coinbase-Prämie (Coinbase BTC-USD vs. Binance BTCUSDT) ungewöhnlich hoch/tief → mit oder gegen die US-Nachfrage.
+  basis_extrem     Abstand Future zu Spot extrem → Rückkehr (überhitzt → short, Abschlag → long).
+  stable_filter    Long nur, wenn das Stablecoin-Angebot wächst (frisches Geld im Markt), wahlweise nur über dem 50-Tage-Schnitt.
+  funding_wechsel  Funding kippt von stark positiv auf negativ → long (Euphorie vorbei, Shorts drängen rein); ls auch umgekehrt.
+  poc_rueck        Volumen-Profil: Kurs weit weg vom meistgehandelten Preis (Point of Control) → Rückkehr dorthin.
 Alle Positions-Ideen: pos[i] nutzt nur Daten bis zum Schluss von Kerze i.
 """
 import numpy as np
@@ -256,6 +262,112 @@ def wochenende(D, p):
     return _halten_n(sig, p["h"])
 
 
+# ------------------------------------------------------------------ Ideen-Fabrik 09.12.2026
+def _z(x, n):
+    s = pd.Series(x)
+    m, sd = s.rolling(n, min_periods=n).mean(), s.rolling(n, min_periods=n).std()
+    return ((s - m) / sd).to_numpy()
+
+
+def cb_praemie(D, p):
+    x = D.get("cb_praemie")
+    if x is None:
+        return np.zeros(len(D["c"]))
+    z = _z(x, p["n"])
+    with np.errstate(invalid="ignore"):
+        sig = np.where(z > p["k"], 1.0, np.where(z < -p["k"], -1.0, 0.0))
+    if p["art"] == "gegen":
+        sig = -sig
+    return _halten_n(np.nan_to_num(sig), p["h"])
+
+
+def basis_extrem(D, p):
+    x = D.get("basis")
+    if x is None:
+        return np.zeros(len(D["c"]))
+    z = _z(x, p["n"])
+    with np.errstate(invalid="ignore"):
+        sig = np.where(z < -p["k"], 1.0, np.where((z > p["k"]) & (p["modus"] == "ls"), -1.0, 0.0))
+    return _halten_n(np.nan_to_num(sig), p["h"])
+
+
+def stable_filter(D, p):
+    x = D.get("stable")
+    if x is None:
+        return np.zeros(len(D["c"]))
+    bt = D["bars_tag"]
+    s = pd.Series(x)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        wachs = (s / s.shift(p["n"] * bt) - 1).to_numpy()
+    pos = np.where(wachs > p["g"], 1.0, 0.0)
+    if p["trend"]:
+        sma = pd.Series(D["c"]).rolling(50 * bt, min_periods=50 * bt).mean().to_numpy()
+        pos = np.where(D["c"] > sma, pos, 0.0)
+    return np.nan_to_num(pos)
+
+
+def funding_wechsel(D, p):
+    f = pd.Series(np.nan_to_num(D["f"]))
+    summe = f.rolling(p["n"], min_periods=p["n"]).sum()
+    hoch = summe.rolling(180, min_periods=60).quantile(p["q"]).to_numpy()
+    tief = summe.rolling(180, min_periods=60).quantile(1 - p["q"]).to_numpy()
+    s = summe.to_numpy()
+    vor = np.r_[np.nan, s[:-1]]
+    vor_max = pd.Series(vor).rolling(p["n"], min_periods=1).max().to_numpy()
+    vor_min = pd.Series(vor).rolling(p["n"], min_periods=1).min().to_numpy()
+    with np.errstate(invalid="ignore"):
+        lang = (vor_max >= hoch) & (s < 0) & (vor >= 0)
+        kurz = (vor_min <= tief) & (s > 0) & (vor <= 0) & (p["modus"] == "ls")
+    sig = np.where(lang, 1.0, np.where(kurz, -1.0, 0.0))
+    return _halten_n(sig, p["h"])
+
+
+@njit(cache=True)
+def _poc_sig(h, l, c, v, atr, n, k, ls):
+    m = len(c)
+    sig = np.zeros(m)
+    gew = np.zeros(24)
+    for i in range(n, m):
+        a = atr[i]
+        if not (a > 0):
+            continue
+        lo, hi = l[i - n + 1], h[i - n + 1]
+        for j in range(i - n + 1, i + 1):
+            if l[j] < lo:
+                lo = l[j]
+            if h[j] > hi:
+                hi = h[j]
+        if hi <= lo:
+            continue
+        for b in range(24):
+            gew[b] = 0.0
+        for j in range(i - n + 1, i + 1):
+            b = int((c[j] - lo) / (hi - lo) * 24)
+            if b > 23:
+                b = 23
+            if b < 0:
+                b = 0
+            gew[b] += v[j]
+        bb = 0
+        for b in range(24):
+            if gew[b] > gew[bb]:
+                bb = b
+        poc = lo + (bb + 0.5) * (hi - lo) / 24
+        d = (c[i] - poc) / a
+        if d < -k:
+            sig[i] = 1.0
+        elif d > k and ls:
+            sig[i] = -1.0
+    return sig
+
+
+def poc_rueck(D, p):
+    atr = _atr_n(D["h"], D["l"], D["c"], 14)
+    sig = _poc_sig(np.asarray(D["h"], float), np.asarray(D["l"], float), np.asarray(D["c"], float), np.nan_to_num(np.asarray(D["v"], float)),
+                   atr, int(p["n"]), float(p["k"]), p["modus"] == "ls")
+    return _halten_n(sig, p["h"])
+
+
 IDEEN2 = {
     "struktur": {"name": "Marktstruktur (Break of Structure / Change of Character)", "fn": struktur,
                  "regel": "Swing-Hochs/-Tiefs (L Kerzen links, R rechts). Long, wenn der Kurs über das letzte Swing-Hoch schließt und die Struktur nicht fallend ist (Break of Structure); raus, sobald das letzte Swing-Tief bricht (Change of Character). Short spiegelbildlich.",
@@ -309,6 +421,30 @@ IDEEN2.update({
                    "regel": "Bewegung Freitag- bis Sonntag-Schluss (UTC) größer als k Tages-Schwankungen → ab Montag 0 Uhr h Stunden dagegen (art gegen) bzw. mit (art mit).",
                    "verlierer": "Wochenend-Händler in dünnen Märkten, deren Bewegung am Montag von Profis korrigiert – oder fortgesetzt – wird.",
                    "grid": {"k": [1.0, 2.0], "art": ["gegen", "mit"], "h": [12, 24, 48]}},
+})
+
+
+IDEEN2.update({
+    "cb_praemie": {"name": "Coinbase-Prämie (US-Nachfrage)", "fn": cb_praemie, "tf": "1h", "gegenprobe": True, "extra": "coinbase",
+                   "regel": "Abstand Coinbase BTC-USD zu Binance BTCUSDT als z-Wert über n Stunden. Über +k: h Stunden long (art mit) bzw. short (art gegen); unter −k umgekehrt. Gilt als Marktsignal für alle Coins.",
+                   "verlierer": "Wer gegen große US-Käufer (ETFs, Fonds über Coinbase) handelt – oder bei „gegen“: wer der US-Euphorie hinterherläuft.",
+                   "grid": {"n": [72, 168], "k": [1.5, 2.5], "h": [6, 24], "art": ["mit", "gegen"]}},
+    "basis_extrem": {"name": "Basis Future/Spot extrem", "fn": basis_extrem, "tf": "4h", "gegenprobe": True, "extra": "basis",
+                     "regel": "log(Future/Spot) als z-Wert über n Kerzen. Unter −k (Future mit Abschlag, Panik): h Kerzen long; im Modus ls über +k (Future überhitzt): short.",
+                     "verlierer": "Gehebelte Futures-Händler, die in Panik oder Gier den Future weit vom Spot wegdrücken.",
+                     "grid": {"n": [42, 180], "k": [2.0, 3.0], "h": [6, 18], "modus": ["long", "ls"]}},
+    "stable_filter": {"name": "Stablecoin-Angebot wächst → long", "fn": stable_filter, "tf": "4h", "gegenprobe": True, "extra": "stable",
+                      "regel": "Long, solange das gesamte Stablecoin-Angebot über n Tage um mehr als g gewachsen ist (Tageswert erst am Folgetag genutzt); trend 1: zusätzlich nur über dem 50-Tage-Schnitt.",
+                      "verlierer": "Keiner direkt – frisches Geld in Stablecoins sucht Anlage und hebt die Kurse.",
+                      "grid": {"n": [7, 30], "g": [0.0, 0.01], "trend": [0, 1]}},
+    "funding_wechsel": {"name": "Funding kippt", "fn": funding_wechsel, "tf": "4h", "gegenprobe": True,
+                        "regel": "Funding-Summe über n Kerzen war in den letzten n Kerzen im oberen q-Quantil (180 Kerzen) und kippt jetzt unter null → h Kerzen long; ls: auch umgekehrt short.",
+                        "verlierer": "Späte Shorts, die nach einer Euphorie einsteigen und dann ausgequetscht werden.",
+                        "grid": {"n": [6, 18], "q": [0.8, 0.9], "h": [6, 18], "modus": ["long", "ls"]}},
+    "poc_rueck": {"name": "Volumen-Profil: zurück zum Point of Control", "fn": poc_rueck, "tf": "4h", "gegenprobe": True,
+                  "regel": "Meistgehandelter Preis der letzten n Kerzen (24 Stufen, Volumen nach Schlusskurs). Kurs mehr als k ATR darunter → h Kerzen long; ls: darüber → short.",
+                  "verlierer": "Wer Ausreißer weg vom fairen Wert jagt, der dort zurückgekauft bzw. verkauft wird.",
+                  "grid": {"n": [60, 180], "k": [2.0, 3.0], "h": [6, 12], "modus": ["long", "ls"]}},
 })
 
 
