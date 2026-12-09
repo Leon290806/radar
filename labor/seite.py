@@ -44,7 +44,27 @@ def daten(J, daten_bis):
                        "wf_tage": E.WF_SCHRITT // E.BARS_TAG, "tf": E.TF, "start": E.START, "alle_tage": E.PRUEFUNG_ALLE_TAGE}}
 
 
+def _sauber(x):
+    """inf/NaN (z. B. Profit-Faktor ohne Verlust-Trade) → None, damit die Seite gültiges JSON bekommt."""
+    if isinstance(x, float):
+        return x if x == x and abs(x) != float("inf") else None
+    if isinstance(x, dict):
+        return {k: _sauber(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_sauber(v) for v in x]
+    try:
+        import numpy as _np
+        if isinstance(x, _np.floating):
+            return _sauber(float(x))
+        if isinstance(x, _np.integer):
+            return int(x)
+    except Exception:
+        pass
+    return x
+
+
 def erstelle(D):
+    D = _sauber(D)
     js = json.dumps(D, ensure_ascii=False, separators=(",", ":"), allow_nan=False, default=str).replace("</", "<\\/")
     lies = lambda *t: open(os.path.join(*t), encoding="utf-8").read()  # noqa: E731
     css = lies(E.REPO_WURZEL, "app.css") + "\n" + lies(E.BASIS, "web", "labor.css")
