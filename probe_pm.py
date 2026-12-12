@@ -19,6 +19,10 @@ for T in list((S.get("polymarket") or {}).values()) + list((S.get("pm_ruhend") o
         z = KV.setdefault(v, [0, 0.0, 0.0])
         z[0] += x.get("n", 0); z[1] += x.get("ein", 0); z[2] += x.get("erg", 0)
 print("PMVAR", {k: (v[0], round(v[2] / v[1], 3) if v[1] else None) for k, v in KV.items()})
+L2 = schutz.journal_laden("speicher/labor.enc", PW) if os.path.exists("speicher/labor.enc") else {}
+for k, v in (L2.get("papier") or {}).items():
+    if "vorlauf_korb" in k or "pivot_v9" in k:
+        print("LPAP", k[:40], {x: (round(y, 4) if isinstance(y, float) else y) for x, y in v.items() if isinstance(y, (int, float))})
 print("PM ruhend", len(R), "aktiv-trader", len(S.get("pm_trader") or S.get("pm_tracking") or {}))
 print("PM keys", [k for k in S.keys() if k.startswith("pm")])
 if os.path.exists("speicher/vorlauf_live.enc"):
