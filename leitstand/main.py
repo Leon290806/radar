@@ -479,6 +479,10 @@ def main():
         e = {k: R.get(k) for k in ("id", "name", "wf", "max_h", "takt", "werktags", "tagsueber")}
         e["link"] = BASIS_URL + R["link"] if R.get("link") is not None and (R["link"] or R["id"] == "aktien") else None
         e["laeufe"] = laeufe(R["wf"])
+        try:                                    # per „Radar-Schalter“ ausgeschaltet? → grau statt Fehler
+            e["aus"] = gh(f"actions/workflows/{R['wf']}").get("state") != "active"
+        except Exception:
+            e["aus"] = False
         try:
             if R["id"] == "sicherung":
                 e["kennzahlen"], a, e["stand"], e["dateien"] = sicherung()
@@ -496,6 +500,8 @@ def main():
                     e["meldungen"] = [p.get("text") if isinstance(p, dict) else str(p) for p in (J.get("protokoll") or [])[:4]]
         except Exception as ex:
             e["kennzahlen"], a = [], [["mittel", f"{R['name']}: Auswertung fehlgeschlagen ({type(ex).__name__})"]]
+        if e.get("aus"):
+            a = []
         e["auffaellig"] = a
         alle_a += a
         out.append(e)

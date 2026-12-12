@@ -60,6 +60,7 @@ const groesse = b => b > 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : 
 
 function bewerte(R) {
   const L = R.laeufe || [];
+  if (R.aus) return { laeuft: false, ok: null, letzt: null, fehler20: 0, stufe: "aus", text: "ausgeschaltet (Radar-Schalter) – kostet nichts", n: 0 };
   const laeuft = L.some(l => l.status === "in_progress" || l.status === "queued");
   const fertig = L.filter(l => l.status === "completed");
   const ok = fertig.find(l => l.ergebnis === "success"), letzt = fertig[0];
@@ -93,7 +94,7 @@ async function live() {
 
 function zeichne(liveOk) {
   const B = D.radare.map(R => [R, bewerte(R)]);
-  const probleme = B.filter(([, b]) => b.stufe !== "ok");
+  const probleme = B.filter(([, b]) => b.stufe !== "ok" && b.stufe !== "aus");
   const lauffehler = B.filter(([, b]) => b.stufe === "fehler").map(([R, b]) => ["hoch", `${R.name}: ${b.text}`]).concat(B.filter(([, b]) => b.stufe === "warn").map(([R, b]) => ["mittel", `${R.name}: ${b.text}`]));
   const auff = lauffehler.concat(D.auffaellig || []);
   const rang = { hoch: 0, mittel: 1, info: 2 };
@@ -112,7 +113,7 @@ function zeichne(liveOk) {
     ${ueberblick()}
     ${kostenKarte()}
     <div class="radare">${B.map(([R, b]) => `<div class="card radar ${b.stufe}">
-      <div class="ch"><div><h3 class="ct">${esc(R.name)} <span class="badge ${b.stufe === "ok" ? "b-kauf" : b.stufe === "warn" ? "b-warn" : "b-verk"}">${b.stufe === "ok" ? "OK" : b.stufe === "warn" ? "Warnung" : "Fehler"}</span>${b.laeuft ? ' <span class="badge b-neutral">läuft gerade</span>' : ""}</h3>
+      <div class="ch"><div><h3 class="ct">${esc(R.name)} <span class="badge ${b.stufe === "ok" ? "b-kauf" : b.stufe === "aus" ? "b-neutral" : b.stufe === "warn" ? "b-warn" : "b-verk"}">${b.stufe === "ok" ? "OK" : b.stufe === "aus" ? "Aus" : b.stufe === "warn" ? "Warnung" : "Fehler"}</span>${b.laeuft ? ' <span class="badge b-neutral">läuft gerade</span>' : ""}</h3>
         <div class="cs">${esc(b.text)} · Takt ${esc(R.takt)}</div></div>${R.link ? `<a class="knopf" href="${esc(R.link)}">öffnen</a>` : ""}</div>
       <div class="zeilen">
         <div><span>Letzter Erfolg</span><b>${b.ok ? esc(vor(b.ok.ende)) : "–"}</b></div>

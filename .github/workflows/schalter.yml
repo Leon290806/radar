@@ -1,0 +1,52 @@
+name: Radar-Schalter
+
+# Riegel zum Aus- und Wiederanschalten einzelner Radare, damit sie nichts kosten (keine Läufe, keine Claude-API-Aufrufe).
+# Bedienung: GitHub → Actions → „Radar-Schalter“ → „Run workflow“ → Radar und an/aus wählen → Run.
+# Gespeicherte Daten bleiben unverändert; beim Wiederanschalten läuft das Radar einfach weiter.
+
+on:
+  workflow_dispatch:
+    inputs:
+      radar:
+        description: "Welches Radar?"
+        type: choice
+        options:
+          - "Auftrags-Radar (inkl. Bounty-Löser)"
+          - "Prämien-Radar"
+          - "Preisfehler-Alarm"
+        default: "Auftrags-Radar (inkl. Bounty-Löser)"
+      zustand:
+        description: "an oder aus?"
+        type: choice
+        options: ["aus", "an"]
+        default: "aus"
+
+permissions:
+  actions: write
+
+jobs:
+  schalten:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Schalten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RADAR: ${{ inputs.radar }}
+          ZUSTAND: ${{ inputs.zustand }}
+        run: |
+          case "$RADAR" in
+            Auftrags*) WFS="auftraege.yml bounty-loeser.yml" ;;
+            Prämien*)  WFS="praemien.yml" ;;
+            Preisfehler*) WFS="preisfehler.yml" ;;
+          esac
+          for wf in $WFS; do
+            if [ "$ZUSTAND" = "aus" ]; then
+              gh workflow disable "$wf" --repo "$GITHUB_REPOSITORY" || true
+              for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --status in_progress --json databaseId -q '.[].databaseId'); do
+                gh run cancel "$id" --repo "$GITHUB_REPOSITORY" || true
+              done
+            else
+              gh workflow enable "$wf" --repo "$GITHUB_REPOSITORY"
+            fi
+            echo "$wf → $ZUSTAND"
+          done
