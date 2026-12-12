@@ -100,6 +100,30 @@ def stable_angebot():
         return pd.read_pickle(pfad) if os.path.exists(pfad) else None
 
 
+def nasdaq_tag():
+    """QQQ Tagesschluss (Yahoo). Index = Folgetag 00:00 UTC, weil der Schluss erst abends feststeht."""
+    pfad = krypto._c("yahoo_qqq_1d.pkl")
+    if os.path.exists(pfad) and time.time() - os.path.getmtime(pfad) < 20 * 3600:
+        return pd.read_pickle(pfad)
+    try:
+        r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/QQQ", params={"range": "10y", "interval": "1d"},
+                         headers={"User-Agent": "Mozilla/5.0 (radar, privat)"}, timeout=30).json()["chart"]["result"][0]
+        q = pd.Series(r["indicators"]["quote"][0]["close"], index=pd.to_datetime(r["timestamp"], unit="s").normalize() + pd.Timedelta(days=1)).dropna()
+        q = q[~q.index.duplicated()]
+        q.to_pickle(pfad)
+        return q
+    except Exception as ex:
+        print("  Nasdaq: nicht geladen", type(ex).__name__)
+        return pd.read_pickle(pfad) if os.path.exists(pfad) else None
+
+
+def _ruhe(D):
+    h, l, c = (np.asarray(D[k], float) for k in ("h", "l", "c"))
+    tr = np.maximum(h - l, np.maximum(np.abs(h - np.r_[c[0], c[:-1]]), np.abs(l - np.r_[c[0], c[:-1]])))
+    s = pd.Series(tr)
+    return (s.rolling(14).mean() / s.rolling(100).mean()).to_numpy()
+
+
 def anreichern(DS, brauche):
     """Hängt die Zusatzreihen an jede Kerzen-Tabelle D (dict tf → coin → D), je nachdem was die Ideen brauchen."""
     if "basis" in brauche:
@@ -125,6 +149,19 @@ def anreichern(DS, brauche):
             for c, D in X.items():
                 D["cb_praemie"] = praem.reindex(pd.DatetimeIndex(D["t"])).to_numpy()
             print(f"  Coinbase-Prämie {tf}: {np.isfinite(praem).mean():.0%} der Kerzen")
+    if "markt" in brauche:                      # marktweite Ruhe: Median über die Haupt-Coins von ATR14/ATR100
+        for tf, X in DS.items():
+            R = pd.DataFrame({c: pd.Series(_ruhe(D), index=pd.DatetimeIndex(D["t"])) for c, D in X.items() if c in E.COINS})
+            med = R.median(axis=1, skipna=True)
+            for c, D in X.items():
+                D["markt_ruhe"] = med.reindex(pd.DatetimeIndex(D["t"])).to_numpy()
+        print("  Marktweite Ruhe: ok")
+    if "nasdaq" in brauche:
+        q = nasdaq_tag()
+        for tf, X in DS.items():
+            for c, D in X.items():
+                D["qqq"] = q.reindex(pd.DatetimeIndex(D["t"]), method="ffill").to_numpy() if q is not None else np.full(len(D["c"]), np.nan)
+        print(f"  Nasdaq: {'ok' if q is not None else 'fehlt'}")
     if "stable" in brauche:
         st = stable_angebot()
         for tf, X in DS.items():

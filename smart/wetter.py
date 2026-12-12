@@ -233,6 +233,9 @@ VARIANTEN = {
     "favorit": "dem Markt folgen: Favoriten (größte Spanne) kaufen, wenn Preis ≤ 0,90 und das Modell zustimmt",
     "longshot_nein": "Außenseiter verkaufen: NEIN auf Spannen für 3–12 Cent, die das Modell unter 2 % sieht",
     "mix": "Markt und Modell mischen (70/30) und erst ab 8 Punkten Abstand handeln",
+    # Verbesserungsrunde 12.12.2026: alle Modell-Varianten verlieren → zwei Varianten ganz OHNE eigenes Modell
+    "nein_markt": "ohne Modell: NEIN auf jede Außenseiter-Spanne für 3–10 Cent (Außenseiter sind an Wettmärkten meist überteuert)",
+    "favorit_rein": "ohne Modell: Favoriten kaufen, wenn er 50–85 Cent kostet",
 }
 
 
@@ -258,6 +261,12 @@ def _var_kandidaten(name, zeilen, nowcast, stunden_rest):
         elif name == "longshot_nein":
             if bid and 0.03 <= bid <= 0.12 and p < 0.02:
                 kand = ("NEIN", z, bid - p, 1 - bid)
+        elif name == "nein_markt":
+            if bid and 0.03 <= bid <= 0.10:
+                kand = ("NEIN", z, 0.10 - bid + 0.001, 1 - bid)
+        elif name == "favorit_rein":
+            if mk is not None and mk == max((y["preis"] or 0) for y in zeilen) and ask and 0.50 <= ask <= 0.85:
+                kand = ("JA", z, 0.001, ask)
         elif name == "mix" and mk is not None:
             q = 0.7 * mk + 0.3 * p
             if ask and 0.02 <= ask <= 0.92 and q - ask >= 0.08:

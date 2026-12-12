@@ -24,6 +24,12 @@ Ideen-Fabrik Runde 09.12.2026 (vorab festgelegt, Raster danach nicht mehr änder
   stable_filter    Long nur, wenn das Stablecoin-Angebot wächst (frisches Geld im Markt), wahlweise nur über dem 50-Tage-Schnitt.
   funding_wechsel  Funding kippt von stark positiv auf negativ → long (Euphorie vorbei, Shorts drängen rein); ls auch umgekehrt.
   poc_rueck        Volumen-Profil: Kurs weit weg vom meistgehandelten Preis (Point of Control) → Rückkehr dorthin.
+Ideen-Fabrik Runde 12.12.2026 (vorab festgelegt):
+  verfall_freitag  Monatlicher Options-Verfall (letzter Freitag, 08:00 UTC, Deribit): vorher gegen die 3-Tage-Bewegung (Pinning),
+                   oder nachher mit dem Ausbruch; wahlweise nur Quartals-Verfall.
+  quartal          Quartalsanfang (neue Zuteilungen) bzw. Quartalsende (Bilanz-Kosmetik): nur dann long.
+  markt_ruhe       Ganzer Markt ruhig (Median ATR14/ATR100 der Haupt-Coins unter q) und der Coin bricht über sein n-Kerzen-Hoch → long.
+  nasdaq_bruch     Krypto entkoppelt sich vom Nasdaq (Korrelation über n Tage unter c) und hinkt 5 Tage hinterher → Aufholen.
 Alle Positions-Ideen: pos[i] nutzt nur Daten bis zum Schluss von Kerze i.
 """
 import numpy as np
@@ -368,6 +374,83 @@ def poc_rueck(D, p):
     return _halten_n(sig, p["h"])
 
 
+# ------------------------------------------------------------------ Ideen-Fabrik 12.12.2026
+def _verfall_zeiten(t):
+    """Letzter Freitag jedes Monats, 08:00 UTC."""
+    monate = pd.period_range(t.min().to_period("M"), t.max().to_period("M"), freq="M")
+    out = []
+    for m in monate:
+        letzter = m.end_time.normalize()
+        while letzter.dayofweek != 4:
+            letzter -= pd.Timedelta(days=1)
+        out.append(letzter + pd.Timedelta(hours=8))
+    return pd.DatetimeIndex(out)
+
+
+def verfall_freitag(D, p):
+    t = pd.DatetimeIndex(D["t"])
+    c = D["c"]
+    bt = D["bars_tag"]
+    dt_h = 24 // bt
+    pos = np.zeros(len(c))
+    for v in _verfall_zeiten(t):
+        if p["nur_quartal"] and v.month not in (3, 6, 9, 12):
+            continue
+        if p["art"] == "gegen_vor":
+            a = np.searchsorted(t.values, (v - pd.Timedelta(hours=p["h"])).to_datetime64())      # Signal-Kerze
+            e = np.searchsorted(t.values, (v - pd.Timedelta(hours=dt_h)).to_datetime64())          # letzte Kerze vor dem Verfall
+            if a < 3 * bt or a >= len(c):
+                continue
+            rich = -np.sign(c[a] / c[a - 3 * bt] - 1)
+            pos[a:min(e + 1, len(c))] = rich
+        else:
+            a = np.searchsorted(t.values, v.to_datetime64())
+            if a < 3 * bt or a >= len(c):
+                continue
+            rich = np.sign(c[a] / c[a - 1 * bt] - 1)          # Richtung der Bewegung in den 24 h bis zum Verfall
+            pos[a:min(a + max(1, p["h"] // dt_h), len(c))] = rich
+    return pos
+
+
+def quartal(D, p):
+    t = pd.DatetimeIndex(D["t"])
+    tag_q = (t - t.to_period("Q").start_time).days.to_numpy()
+    rest_q = (t.to_period("Q").end_time - t).days.to_numpy()
+    if p["art"] == "anfang":
+        return np.where(tag_q < p["n"], 1.0, 0.0)
+    return np.where(rest_q < p["n"], 1.0, 0.0)
+
+
+def markt_ruhe(D, p):
+    r = D.get("markt_ruhe")
+    if r is None:
+        return np.zeros(len(D["c"]))
+    c, h = D["c"], D["h"]
+    hoch = pd.Series(h).shift(1).rolling(p["n"], min_periods=p["n"]).max().to_numpy()
+    tief = pd.Series(D["l"]).shift(1).rolling(p["n"], min_periods=p["n"]).min().to_numpy()
+    ruhig = pd.Series(r).shift(1).to_numpy() < p["q"]
+    with np.errstate(invalid="ignore"):
+        sig = np.where(ruhig & (c > hoch), 1.0, np.where(ruhig & (c < tief) & (p["modus"] == "ls"), -1.0, 0.0))
+    return _halten_n(sig, p["h"])
+
+
+def nasdaq_bruch(D, p):
+    q = D.get("qqq")
+    if q is None:
+        return np.zeros(len(D["c"]))
+    bt = D["bars_tag"]
+    t = pd.DatetimeIndex(D["t"])
+    tag = pd.DataFrame({"c": D["c"], "q": q}, index=t).resample("1D").last().dropna()
+    rc, rq = np.log(tag["c"]).diff(), np.log(tag["q"]).diff()
+    korr = rc.rolling(p["n"], min_periods=p["n"]).corr(rq)
+    d5 = np.log(tag["c"]).diff(5) - np.log(tag["q"]).diff(5)
+    sig_t = pd.Series(np.where((korr < p["c"]) & (d5 < -0.05), 1.0, np.where((korr < p["c"]) & (d5 > 0.05) & (p["modus"] == "ls"), -1.0, 0.0)), index=tag.index)
+    sig_t.index = sig_t.index + pd.Timedelta(days=1)           # Tageswert erst am Folgetag handeln
+    sig = sig_t.reindex(t, method="ffill").fillna(0.0).to_numpy()
+    erste = np.r_[sig[:1], np.where(np.diff(t.normalize().values.astype("datetime64[D]").astype(np.int64)) != 0, sig[1:], 0.0)]
+    return _halten_n(erste, p["h"])
+
+
 IDEEN2 = {
     "struktur": {"name": "Marktstruktur (Break of Structure / Change of Character)", "fn": struktur,
                  "regel": "Swing-Hochs/-Tiefs (L Kerzen links, R rechts). Long, wenn der Kurs über das letzte Swing-Hoch schließt und die Struktur nicht fallend ist (Break of Structure); raus, sobald das letzte Swing-Tief bricht (Change of Character). Short spiegelbildlich.",
@@ -445,6 +528,26 @@ IDEEN2.update({
                   "regel": "Meistgehandelter Preis der letzten n Kerzen (24 Stufen, Volumen nach Schlusskurs). Kurs mehr als k ATR darunter → h Kerzen long; ls: darüber → short.",
                   "verlierer": "Wer Ausreißer weg vom fairen Wert jagt, der dort zurückgekauft bzw. verkauft wird.",
                   "grid": {"n": [60, 180], "k": [2.0, 3.0], "h": [6, 12], "modus": ["long", "ls"]}},
+})
+
+
+IDEEN2.update({
+    "verfall_freitag": {"name": "Options-Verfall am letzten Freitag", "fn": verfall_freitag, "tf": "1h", "gegenprobe": True,
+                        "regel": "gegen_vor: h Stunden vor dem Monatsverfall (letzter Freitag 08:00 UTC) gegen die 3-Tage-Bewegung bis zum Verfall (Pinning). mit_nach: ab Verfall h Stunden in Richtung der letzten 24 h. nur_quartal: nur März/Juni/Sep/Dez.",
+                        "verlierer": "Options-Händler, deren Absicherungs-Käufe/-Verkäufe den Kurs vor dem Verfall zum großen Strike ziehen und danach wegfallen.",
+                        "grid": {"art": ["gegen_vor", "mit_nach"], "h": [12, 24], "nur_quartal": [0, 1]}},
+    "quartal": {"name": "Quartalsanfang / Quartalsende", "fn": quartal, "tf": "4h", "gegenprobe": True,
+                "regel": "art anfang: nur in den ersten n Tagen eines Quartals long; art ende: nur in den letzten n Tagen.",
+                "verlierer": "Keiner direkt – Geldflüsse um Quartalswechsel (neue Zuteilungen, Bilanz-Kosmetik).",
+                "grid": {"n": [3, 7, 14], "art": ["anfang", "ende"]}},
+    "markt_ruhe": {"name": "Ganzer Markt ruhig, dann Ausbruch", "fn": markt_ruhe, "tf": "4h", "gegenprobe": True, "extra": "markt",
+                   "regel": "Median von ATR14/ATR100 über die 9 Haupt-Coins (Vorkerze) unter q und der Coin schließt über seinem n-Kerzen-Hoch → h Kerzen long; ls: unter dem Tief → short.",
+                   "verlierer": "Wer nach langer Ruhe auf weitere Seitwärtsphase setzt (Optionen verkauft, enge Stopps) und vom Ausbruch überrollt wird.",
+                   "grid": {"q": [0.6, 0.8], "n": [20, 50], "h": [12, 36], "modus": ["long", "ls"]}},
+    "nasdaq_bruch": {"name": "Krypto hinkt dem Nasdaq hinterher", "fn": nasdaq_bruch, "tf": "4h", "gegenprobe": True, "extra": "nasdaq",
+                     "regel": "Tageskorrelation Coin/QQQ über n Tage unter c und der Coin liegt 5 Tage mehr als 5 % hinter dem Nasdaq → am Folgetag h Kerzen long; ls: liegt er 5 % vorn → short.",
+                     "verlierer": "Wer Krypto nach schwachen Tagen abstößt, obwohl Aktien steigen – das Geld kommt mit Verzögerung nach.",
+                     "grid": {"n": [20, 60], "c": [0.0, 0.3], "h": [6, 18], "modus": ["long", "ls"]}},
 })
 
 
