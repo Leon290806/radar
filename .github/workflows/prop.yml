@@ -1,0 +1,38 @@
+name: Prop-Firm-Test
+
+# Wie oft hätte Pivot v9 eine Krypto-Prop-Challenge bestanden? (rollierende Starts, konservative Regeln)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prop
+  cancel-in-progress: false
+
+jobs:
+  bericht:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: prop
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42" "numpy>=1.26" "pandas>=2.1" "numba>=0.59"
+      - name: Kursarchiv aus dem Cache
+        uses: actions/cache@v4
+        with:
+          path: cache/krypto
+          key: prop-kurse-${{ github.run_id }}
+          restore-keys: |
+            v9-kurse-
+            labor-kurse-
+      - name: Bericht bauen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+        run: python -u labor/prop_test.py
