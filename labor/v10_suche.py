@@ -66,6 +66,8 @@ def _varianten():
     for b, (titel, werte) in BAUSTEINE.items():
         for w in werte:
             out.append(dict(BASIS_P, **{b: w}, _name=f"{titel}: {w}", _baustein=b))
+    # Nachtrag 15.12. (nach Blick auf den Bärenmarkt, daher nur Zusatzinfo): Long nur über, Short nur unter dem BTC-200-Tage-Schnitt
+    out.append(dict(BASIS_P, seite="beide", trend="btc_200t", _name="Nachtrag: beide Richtungen + BTC-Regime", _baustein="nachtrag"))
     return out
 
 
