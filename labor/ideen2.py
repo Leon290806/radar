@@ -35,6 +35,10 @@ Ideen-Fabrik Runde 15.12.2026 (vorab festgelegt):
   rotation          Jeden Montag 0 Uhr UTC: long, wenn der Coin unter allen Coins bei der n-Tage-Rendite auf Rang ≤ k liegt
                     (art mom) bzw. auf den letzten k Rängen (art rev, Rückkehr der Verlierer). Korb-Test.
   (pivot_v9_vol in strategien.py: v9 mit Positionsgröße nach Schwankung)
+  martingale        Leons Idee 15.12.: Nachkauf-Leiter. Nach einem Rücksetzer k_ein % unter das 20-Tage-Hoch 1 Einheit kaufen,
+                    bei jedem weiteren Minus von schritt % (vom letzten Kauf) die doppelte Menge nachkaufen, höchstens max_stufen
+                    Stufen. Alles verkaufen bei +tp % über dem Durchschnittspreis. Fällt der Kurs nach der letzten Stufe nochmal
+                    um schritt %: Stopp, alles raus. Rendite je Zyklus bezogen auf das GANZE dafür reservierte Geld (2^max−1 Einheiten).
 Alle Positions-Ideen: pos[i] nutzt nur Daten bis zum Schluss von Kerze i.
 """
 import numpy as np
@@ -491,6 +495,61 @@ def rotation(D, p):
     return pd.Series(sig).ffill().fillna(0.0).to_numpy()
 
 
+@njit(cache=True)
+def _martingale(c, hoch20, k_ein, schritt, tp, max_stufen, kosten):
+    m = len(c)
+    aus_l = [0]
+    ren_l = [0.0]
+    aus_l.pop()
+    ren_l.pop()
+    budget = 2.0 ** max_stufen - 1.0
+    i = 0
+    while i < m:
+        if not (hoch20[i] > 0) or c[i] > hoch20[i] * (1 - k_ein):
+            i += 1
+            continue
+        menge, wert, stufe, letzter = 1.0, c[i], 1, c[i]      # Einheiten (Geld), Summe Stück*Preis über Geld
+        stueck = 1.0 / c[i]
+        einsatz = 1.0
+        j = i + 1
+        ende = -1
+        erg = 0.0
+        while j < m:
+            schnitt = einsatz / stueck
+            if c[j] >= schnitt * (1 + tp):
+                erg = stueck * c[j] - einsatz
+                ende = j
+                break
+            if c[j] <= letzter * (1 - schritt):
+                if stufe < max_stufen:
+                    menge *= 2.0
+                    einsatz += menge
+                    stueck += menge / c[j]
+                    stufe += 1
+                    letzter = c[j]
+                else:
+                    erg = stueck * c[j] - einsatz
+                    ende = j
+                    break
+            j += 1
+        if ende < 0:
+            break
+        erg -= 2 * kosten * einsatz
+        aus_l.append(ende)
+        ren_l.append(erg / budget)
+        i = ende + 1
+    return aus_l, ren_l
+
+
+def martingale(D, p):
+    import einstellungen as E
+    c = np.asarray(D["c"], float)
+    bt = D["bars_tag"]
+    hoch20 = pd.Series(D["h"]).rolling(20 * bt, min_periods=20 * bt).max().to_numpy()
+    a, r = _martingale(c, np.nan_to_num(hoch20), p["k_ein"] / 100, p["schritt"] / 100, p["tp"] / 100, int(p["max_stufen"]), E.KOSTEN)
+    return list(zip(a, r))
+
+
 IDEEN2 = {
     "struktur": {"name": "Marktstruktur (Break of Structure / Change of Character)", "fn": struktur,
                  "regel": "Swing-Hochs/-Tiefs (L Kerzen links, R rechts). Long, wenn der Kurs über das letzte Swing-Hoch schließt und die Struktur nicht fallend ist (Break of Structure); raus, sobald das letzte Swing-Tief bricht (Change of Character). Short spiegelbildlich.",
@@ -600,6 +659,14 @@ IDEEN2.update({
                  "regel": "Jeden Montag 0 Uhr UTC: Rendite der letzten n Tage aller 15 Coins vergleichen. art mom: long, wenn der Coin auf Rang 1…k liegt; art rev: long, wenn er auf den letzten k Rängen liegt. Gehalten bis zum nächsten Montag.",
                  "verlierer": "mom: wer zu früh aus Gewinnern aussteigt; rev: wer Verlierer panisch verkauft.",
                  "grid": {"n": [7, 14, 28], "k": [1, 3], "art": ["mom", "rev"]}},
+})
+
+
+IDEEN2.update({
+    "martingale": {"name": "Martingale-Nachkauf-Leiter (Leons Idee)", "fn": martingale, "art": "trades", "tf": "4h", "gegenprobe": True, "korb": True,
+                   "regel": "Rücksetzer von k_ein % unter das 20-Tage-Hoch → 1 Einheit kaufen; je weitere −schritt % doppelte Menge nachkaufen (höchstens max_stufen Stufen); Verkauf bei +tp % über dem Durchschnittspreis; nach der letzten Stufe noch −schritt % → Stopp. Rendite bezogen auf das ganze reservierte Geld.",
+                   "verlierer": "Wer im Rücksetzer verkauft – solange der Markt zurückkommt. Kommt er nicht zurück, verliert die Leiter auf einen Schlag viel.",
+                   "grid": {"k_ein": [5, 10], "schritt": [3, 6], "tp": [2, 4], "max_stufen": [4, 6]}},
 })
 
 
