@@ -318,6 +318,8 @@ IDEEN.update(IDEEN2)
 
 
 def kombinationen(iid):
+    if IDEEN[iid].get("liste"):
+        return list(IDEEN[iid]["liste"])
     g = IDEEN[iid]["grid"]
     out = []
     for werte in itertools.product(*g.values()):
