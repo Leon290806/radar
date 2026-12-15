@@ -208,6 +208,29 @@ def pivot_bruch(D, p):
     return list(zip(aus_i.tolist(), ren.tolist()))
 
 
+def pivot_bruch_vol(D, p):
+    """Pivot v9, aber Positionsgröße nach Schwankung: Gewicht = typische ATR% (Median der letzten 500 Kerzen) / ATR% beim Einstieg,
+    begrenzt auf 0,5–2. Ruhige Phasen → größere Position, wilde Phasen → kleinere. (Ideen-Fabrik 15.12.2026, vorab festgelegt)"""
+    import pivot as PV
+    v = D.get("v")
+    if v is None:
+        v = np.ones(len(D["c"]))
+    aus_i, ren, _, ein_i = PV.pivot_ausbruch(D["o"], D["h"], D["l"], D["c"], np.nan_to_num(v), np.asarray(D["stunde"], np.int64),
+                                          int(p["piv"]), int(p["best"]), int(p["ema"]), float(p["adx"]), float(p["vmult"]),
+                                          int(p["session"]), int(p["modus"]), 0, E.KOSTEN,
+                                          float(p.get("k_stop", 1.5)), float(p.get("k_trail", 3.0)), float(p.get("squeeze", 0.0)))
+    c = np.asarray(D["c"], float)
+    vor = np.r_[c[0], c[:-1]]
+    tr = np.maximum(D["h"] - D["l"], np.maximum(np.abs(D["h"] - vor), np.abs(D["l"] - vor)))
+    atr_p = pd.Series(tr).rolling(14).mean().to_numpy() / c
+    typ = pd.Series(atr_p).rolling(500, min_periods=100).median().to_numpy()
+    out = []
+    for a, r, e in zip(aus_i.tolist(), ren.tolist(), ein_i.tolist()):
+        w = typ[e] / atr_p[e] if np.isfinite(typ[e]) and atr_p[e] > 0 else 1.0
+        out.append((a, r * float(min(2.0, max(0.5, w)))))
+    return out
+
+
 IDEEN = {
     "sma": {"name": "Kurs über Durchschnitt (SMA)", "fn": sma,
             "regel": "Long, solange der Schlusskurs über dem gleitenden Durchschnitt liegt – sonst flach bzw. short.",
@@ -274,6 +297,11 @@ IDEEN = {
                "verlierer": "Händler, die am alten Hoch/Tief auf Umkehr setzen und beim Ausbruch eingedeckt werden müssen; Gewinne entstehen in wenigen langen Trends.",
                "grid": {"piv": [10, 20, 30], "best": [0], "ema": [0], "adx": [0.0, 20.0], "vmult": [0.0, 1.5], "session": [0], "modus": [1],
                         "squeeze": [0.0, 0.9], "k_stop": [1.5, 2.5], "k_trail": [3.0, 5.0]}},
+    "pivot_v9_vol": {"name": "Pivot-Ausbruch v9 · Größe nach Schwankung", "fn": pivot_bruch_vol, "art": "trades", "tf": "4h", "gegenprobe": True, "korb": True,
+                     "regel": "Regeln exakt wie Pivot-Ausbruch v9 (gleiches Raster), aber jeder Trade wird mit typischer ATR% / ATR% beim Einstieg gewichtet (0,5–2). Vorab festgelegt am 15.12.2026.",
+                     "verlierer": "Wie v9; zusätzlich soll die Gewichtung die vielen kleinen Verluste in wilden Phasen dämpfen.",
+                     "grid": {"piv": [10, 20, 30], "best": [0], "ema": [0], "adx": [0.0, 20.0], "vmult": [0.0, 1.5], "session": [0], "modus": [1],
+                              "squeeze": [0.0, 0.9], "k_stop": [1.5, 2.5], "k_trail": [3.0, 5.0]}},
     "pivot_v9_long": {"name": "Pivot-Ausbruch v9 · nur Long", "fn": pivot_bruch, "art": "trades", "tf": "4h", "gegenprobe": True, "korb": True,
                       "regel": "Wie Pivot-Ausbruch v9, aber nur Ausbrüche nach oben (keine Shorts). Idee entstand NACH dem Vorwärtstest von v9 (Shorts dort Profit-Faktor 0,68) – deshalb zählt sie erst ab ihrem eigenen Live-Papier-Test als unabhängig bestätigt.",
                       "verlierer": "Wie v9: Händler, die am alten Hoch auf Umkehr setzen; dazu der Aufwärtsdrall von Krypto, gegen den Shorts dauernd ankämpfen.",

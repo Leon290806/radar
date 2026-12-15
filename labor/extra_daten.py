@@ -156,6 +156,15 @@ def anreichern(DS, brauche):
             for c, D in X.items():
                 D["markt_ruhe"] = med.reindex(pd.DatetimeIndex(D["t"])).to_numpy()
         print("  Marktweite Ruhe: ok")
+    if "rang" in brauche:                       # Rang der n-Tage-Rendite unter allen geladenen Coins (1 = stärkster)
+        for tf, X in DS.items():
+            C = pd.DataFrame({c: pd.Series(np.asarray(D["c"], float), index=pd.DatetimeIndex(D["t"])) for c, D in X.items()})
+            bt = next(iter(X.values()))["bars_tag"]
+            for n in (7, 14, 28):
+                rg = (C / C.shift(n * bt) - 1).rank(axis=1, ascending=False)
+                for c, D in X.items():
+                    D[f"rang_{n}"] = rg[c].reindex(pd.DatetimeIndex(D["t"])).to_numpy()
+        print("  Rangliste: ok")
     if "nasdaq" in brauche:
         q = nasdaq_tag()
         for tf, X in DS.items():

@@ -30,6 +30,11 @@ Ideen-Fabrik Runde 12.12.2026 (vorab festgelegt):
   quartal          Quartalsanfang (neue Zuteilungen) bzw. Quartalsende (Bilanz-Kosmetik): nur dann long.
   markt_ruhe       Ganzer Markt ruhig (Median ATR14/ATR100 der Haupt-Coins unter q) und der Coin bricht über sein n-Kerzen-Hoch → long.
   nasdaq_bruch     Krypto entkoppelt sich vom Nasdaq (Korrelation über n Tage unter c) und hinkt 5 Tage hinterher → Aufholen.
+Ideen-Fabrik Runde 15.12.2026 (vorab festgelegt):
+  wochenend_luecke  „CME-Lücke“: Kurs am Sonntag 23 Uhr UTC liegt k % weg vom Freitag-21-Uhr-Kurs → h Stunden Richtung Freitagskurs.
+  rotation          Jeden Montag 0 Uhr UTC: long, wenn der Coin unter allen Coins bei der n-Tage-Rendite auf Rang ≤ k liegt
+                    (art mom) bzw. auf den letzten k Rängen (art rev, Rückkehr der Verlierer). Korb-Test.
+  (pivot_v9_vol in strategien.py: v9 mit Positionsgröße nach Schwankung)
 Alle Positions-Ideen: pos[i] nutzt nur Daten bis zum Schluss von Kerze i.
 """
 import numpy as np
@@ -451,6 +456,41 @@ def nasdaq_bruch(D, p):
     return _halten_n(erste, p["h"])
 
 
+# ------------------------------------------------------------------ Ideen-Fabrik 15.12.2026
+def wochenend_luecke(D, p):
+    t = pd.DatetimeIndex(D["t"])
+    c = D["c"]
+    fr = np.where((t.dayofweek == 4) & (t.hour == 20))[0]          # Kerze 20–21 Uhr: Schluss = Freitag 21 Uhr (CME-Schluss)
+    pos = np.zeros(len(c))
+    for i in fr:
+        j = i + 50                                                   # Sonntag 22–23 Uhr Kerze (Schluss 23 Uhr, CME-Öffnung)
+        if j >= len(c) or not (t[j].dayofweek == 6 and t[j].hour == 22):
+            continue
+        abw = c[j] / c[i] - 1
+        if abw <= -p["k"] / 100:
+            rich = 1.0
+        elif abw >= p["k"] / 100 and p["modus"] == "ls":
+            rich = -1.0
+        else:
+            continue
+        pos[j:min(j + p["h"], len(c))] = rich
+    return pos
+
+
+def rotation(D, p):
+    rg = D.get(f"rang_{p['n']}")
+    if rg is None:
+        return np.zeros(len(D["c"]))
+    t = pd.DatetimeIndex(D["t"])
+    anz = np.nanmax(rg) if np.isfinite(rg).any() else 0
+    mon = (t.dayofweek == 0) & (t.hour == 0)
+    sig = np.full(len(rg), np.nan)
+    with np.errstate(invalid="ignore"):
+        drin = (rg <= p["k"]) if p["art"] == "mom" else (rg > anz - p["k"])
+    sig[mon] = np.where(drin[mon], 1.0, 0.0)
+    return pd.Series(sig).ffill().fillna(0.0).to_numpy()
+
+
 IDEEN2 = {
     "struktur": {"name": "Marktstruktur (Break of Structure / Change of Character)", "fn": struktur,
                  "regel": "Swing-Hochs/-Tiefs (L Kerzen links, R rechts). Long, wenn der Kurs über das letzte Swing-Hoch schließt und die Struktur nicht fallend ist (Break of Structure); raus, sobald das letzte Swing-Tief bricht (Change of Character). Short spiegelbildlich.",
@@ -548,6 +588,18 @@ IDEEN2.update({
                      "regel": "Tageskorrelation Coin/QQQ über n Tage unter c und der Coin liegt 5 Tage mehr als 5 % hinter dem Nasdaq → am Folgetag h Kerzen long; ls: liegt er 5 % vorn → short.",
                      "verlierer": "Wer Krypto nach schwachen Tagen abstößt, obwohl Aktien steigen – das Geld kommt mit Verzögerung nach.",
                      "grid": {"n": [20, 60], "c": [0.0, 0.3], "h": [6, 18], "modus": ["long", "ls"]}},
+})
+
+
+IDEEN2.update({
+    "wochenend_luecke": {"name": "Wochenend-Lücke („CME-Gap“) schließt sich", "fn": wochenend_luecke, "tf": "1h", "gegenprobe": True,
+                         "regel": "Schluss Sonntag 23 Uhr UTC liegt mindestens k % unter dem Schluss Freitag 21 Uhr → h Stunden long (Lücke schließt sich); ls: auch k % darüber → short.",
+                         "verlierer": "Wochenend-Händler in dünnen Märkten; Institutionelle gleichen die Lücke zur CME-Öffnung aus.",
+                         "grid": {"k": [1, 2, 3], "h": [24, 72], "modus": ["long", "ls"]}},
+    "rotation": {"name": "Wochen-Rotation in die stärksten (oder schwächsten) Coins", "fn": rotation, "tf": "4h", "gegenprobe": True, "korb": True, "extra": "rang",
+                 "regel": "Jeden Montag 0 Uhr UTC: Rendite der letzten n Tage aller 15 Coins vergleichen. art mom: long, wenn der Coin auf Rang 1…k liegt; art rev: long, wenn er auf den letzten k Rängen liegt. Gehalten bis zum nächsten Montag.",
+                 "verlierer": "mom: wer zu früh aus Gewinnern aussteigt; rev: wer Verlierer panisch verkauft.",
+                 "grid": {"n": [7, 14, 28], "k": [1, 3], "art": ["mom", "rev"]}},
 })
 
 
