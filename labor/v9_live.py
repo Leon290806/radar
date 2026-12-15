@@ -27,6 +27,8 @@ PASSWORT = os.environ.get("RADAR_PASSWORT", "")
 NTFY = os.environ.get("NTFY_THEMA", "")
 JOURNAL = os.path.join(WURZEL, "speicher", "v9_live.enc")
 JOURNAL_LONG = os.path.join(WURZEL, "speicher", "v9_long_live.enc")
+JOURNAL_BTCF = os.path.join(WURZEL, "speicher", "v9_btcfilter_live.enc")
+_BTC = {}
 LONG_TEST = os.path.join(WURZEL, "speicher", "v9_long.enc")
 LABOR = os.path.join(WURZEL, "speicher", "labor.enc")
 STD4 = 4 * 3_600_000
@@ -84,12 +86,30 @@ def kerzen(coin, n=1500):
     return t, a("o"), a("h"), a("l"), a("c"), a("v")
 
 
+def _btc_ueber_200t(t_coin):
+    """Maske: BTC-Schluss über seinem 200-Tage-Schnitt (1200 Kerzen à 4 h), auf die Kerzen des Coins gelegt."""
+    if "m" not in _BTC:
+        tb, _, _, _, cb, _ = kerzen("BTC", 1600)
+        sma = np.convolve(cb, np.ones(1200) / 1200, mode="full")[:len(cb)]
+        sma[:1199] = np.nan
+        _BTC["m"] = (tb, cb > sma)
+    tb, ok = _BTC["m"]
+    idx = np.searchsorted(tb, t_coin, side="right") - 1
+    return np.where(idx >= 0, ok[np.clip(idx, 0, len(ok) - 1)], False)
+
+
 def stand(coin, p, seite=0):
-    t, o, h, l, c, v = kerzen(coin)
+    t, o, h, l, c, v = kerzen(coin, 1600 if p.get("btc_200t") else 1500)
     if len(c) < 400:
         return None
     stunde = ((t // 3_600_000) % 24).astype(np.int64)
-    aus, ren, rich, ein = PV.pivot_ausbruch(o, h, l, c, v, stunde, int(p["piv"]), int(p["best"]), int(p["ema"]), float(p["adx"]), float(p["vmult"]),
+    if p.get("btc_200t"):
+        import pivot10 as P10
+        L = _btc_ueber_200t(t)
+        aus, ren, rich, ein = P10.pivot10(o, h, l, c, int(p["piv"]), float(p["adx"]), 1, E.KOSTEN, float(p["k_stop"]), float(p["k_trail"]),
+                                         L, np.zeros(len(c), bool), 0.0, 0.0, 0, 8, 1)
+    else:
+        aus, ren, rich, ein = PV.pivot_ausbruch(o, h, l, c, v, stunde, int(p["piv"]), int(p["best"]), int(p["ema"]), float(p["adx"]), float(p["vmult"]),
                                             int(p["session"]), int(p["modus"]), seite, E.KOSTEN, float(p.get("k_stop", 1.5)), float(p.get("k_trail", 3.0)),
                                             float(p.get("squeeze", 0.0)), 1)
     offen = None
@@ -147,3 +167,6 @@ if __name__ == "__main__":
     main()
     # Nur-Long parallel, ohne Push (dieselben Long-Einstiege meldet schon v9) – Ergebnis im Reiter
     main(JOURNAL_LONG, strategien_long(), 1, "📊 Pivot v9 · nur Long", melden=False)
+    # Seit 15.12.2026: nur Long + BTC über 200-Tage-Schnitt (bester Einzel-Baustein der v10-Suche), feste Einstellung, ohne Push
+    fest = {"piv": 30, "adx": 20.0, "k_stop": 2.5, "k_trail": 5.0, "btc_200t": True}
+    main(JOURNAL_BTCF, {c: fest for c in list(E.COINS) + list(E.GEGENPROBE)}, 1, "📊 Pivot v9 · Long + BTC-Filter", melden=False)
