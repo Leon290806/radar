@@ -127,7 +127,7 @@ def lauf(T, start, ende, R, art, r_max, funded_tage=180):
                 ausgezahlt += (real - 1.0) * 0.8
                 real, hoch_eod, letzte_ausz = 1.0, 1.0, tag
             if tag - t_best >= funded_tage * TAG:
-                return ("bestanden", (t_best - start) / TAG, ausgezahlt)
+                return ("bestanden", (t_best - start) / TAG, ausgezahlt + max(0.0, real - 1.0) * 0.8)
         tag = t_e
     return ("offen" if t_best is None else "bestanden_kurz", (tag - start) / TAG, ausgezahlt)
 
