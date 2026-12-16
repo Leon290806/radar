@@ -1,5 +1,6 @@
 import sys, os
 sys.path.insert(0, "labor"); sys.path.insert(0, ".")
+os.environ["PROP_DIAG"] = "1"
 import numpy as np, pandas as pd
 import prop_strategie as P, einstellungen as E, daten
 roh = daten.alles(("4h",))
@@ -9,12 +10,7 @@ ref = DS["BTC"]
 for D in DS.values():
     D["btc_c"] = pd.Series(ref["c"], index=ref["t"]).reindex(D["t"]).ffill().to_numpy()
 T = P.trades_tage(DS, P.SIGNALE["A Long + BTC-Filter (9 Coins)"][0])
-w = sorted(((min(v[0] for v in t["tage"].values()), t["coin"], pd.to_datetime(t["ein"], unit="ms").date(), round(t["r"], 2)) for t in T if t["tage"]))[:6]
-print("SCHLIMMSTE", w)
-# Gleichzeitig offene Trades: max Summe Tagestief
-tage = {}
-for t in T:
-    for d, (wo, sc) in t["tage"].items():
-        tage[d] = tage.get(d, 0) + wo
-s = sorted(tage.items(), key=lambda x: x[1])[:5]
-print("TAGE", [(pd.to_datetime(d, unit="ms").date(), round(v, 1)) for d, v in s])
+t_ref = ref["t"].values.astype("datetime64[ms]").astype(np.int64)
+s0 = int(t_ref[0]) + 210 * P.TAG
+for k in range(3):
+    print("LAUF", P.lauf(T, s0 + k * 70 * P.TAG, int(t_ref[-1]), P.REGELN["zwei_stufen"], "fest", 0.005))

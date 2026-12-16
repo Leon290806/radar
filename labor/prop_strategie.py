@@ -60,6 +60,8 @@ def trades_tage(DS, p):
             verlauf = {}
             for i in range(e + 1, a + 1):
                 schlimm = (l[i] / cc[e] - 1) if rr > 0 else -(h[i] / cc[e] - 1)
+                if i == a:                                   # Ausstiegskerze: tiefer als der Ausstiegskurs (Stopp) geht es nicht
+                    schlimm = max(schlimm, float(x) + 2 * E.KOSTEN)
                 schl = rr * (cc[i] / cc[e] - 1)
                 d = int(tag[i])
                 w, _ = verlauf.get(d, (np.inf, 0.0))
@@ -110,6 +112,9 @@ def lauf(T, start, ende, R, art, r_max, funded_tage=180):
             offen.remove((t, rk))
         eq_ende = real + mtm(tag)
         if tief < eq_start - R["tag"] * basis or tief < grenze or eq_ende < grenze:
+            if os.environ.get("PROP_DIAG"):
+                print("BRUCH", pd.to_datetime(tag, unit="ms").date(), "tief", round(tief, 4), "start", round(eq_start, 4), "ende", round(eq_ende, 4), "grenze", round(grenze, 4),
+                      "real", round(real, 4), "offen", [(t["coin"], round(rk, 4), t["tage"].get(tag)) for t, rk in offen][:4])
             return ("gebrochen" if t_best is None else "funded_gebrochen", (tag - start) / TAG, ausgezahlt)
         hoch_eod = max(hoch_eod, eq_ende)
         if t_best is None and stufe < len(ziele) and real >= basis * (1 + ziele[stufe]) and not offen:
