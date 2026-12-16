@@ -35,4 +35,4 @@ jobs:
       - name: Bericht bauen
         env:
           RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
-        run: python -u labor/prop_test.py
+        run: python -u labor/prop_strategie.py
