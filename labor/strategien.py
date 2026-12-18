@@ -231,6 +231,18 @@ def pivot_bruch_vol(D, p):
     return out
 
 
+def pivot_pyramide(D, p):
+    """v9 nur Long (fest: Pivot 30, ADX 20, Stopp 2,5, Trailing 5) mit Nachkäufen im Gewinn: bis zu pyr_n Mal eine weitere Einheit,
+    jeweils wenn der Kurs (Anzahl+1) × pyr_r × Anfangsrisiko im Plus liegt; alle Einheiten gehen mit dem gemeinsamen Trailing-Stopp raus.
+    filter btc_200t: nur Einstiege, wenn BTC über seinem 200-Tage-Schnitt liegt. (Ideen-Fabrik 18.12.2026, vorab festgelegt)"""
+    import v10_suche as V10
+    if p["filter"] == "btc_200t" and D.get("btc_c") is None:
+        D["btc_c"] = D["ref_c"] if D.get("ref_name") == "BTC" and D.get("ref_c") is not None else D["c"]
+    q = dict(V10.BASIS_P, trend=p["filter"], pyr_n=p["pyr_n"], pyr_r=p["pyr_r"])
+    aus_i, ren, _, _ = V10.v10_trades(D, q)
+    return list(zip(aus_i.tolist(), ren.tolist()))
+
+
 IDEEN = {
     "sma": {"name": "Kurs über Durchschnitt (SMA)", "fn": sma,
             "regel": "Long, solange der Schlusskurs über dem gleitenden Durchschnitt liegt – sonst flach bzw. short.",
@@ -297,6 +309,10 @@ IDEEN = {
                "verlierer": "Händler, die am alten Hoch/Tief auf Umkehr setzen und beim Ausbruch eingedeckt werden müssen; Gewinne entstehen in wenigen langen Trends.",
                "grid": {"piv": [10, 20, 30], "best": [0], "ema": [0], "adx": [0.0, 20.0], "vmult": [0.0, 1.5], "session": [0], "modus": [1],
                         "squeeze": [0.0, 0.9], "k_stop": [1.5, 2.5], "k_trail": [3.0, 5.0]}},
+    "pivot_pyramide": {"name": "Pivot v9 nur Long · Nachkauf im Gewinn (Pyramide)", "fn": pivot_pyramide, "art": "trades", "tf": "4h", "gegenprobe": True, "korb": True,
+                       "regel": "v9 nur Long mit fester Einstellung; bis zu pyr_n weitere Einheiten, sobald der Kurs je pyr_r × Anfangsrisiko weiter im Plus liegt; gemeinsamer Ausstieg. Wahlweise nur bei BTC über 200-Tage-Schnitt.",
+                       "verlierer": "Wie v9 – die Pyramide setzt mehr auf die seltenen großen Trends, aus denen der Gewinn kommt.",
+                       "grid": {"pyr_n": [1, 2], "pyr_r": [1.0, 2.0], "filter": ["aus", "btc_200t"]}},
     "pivot_v9_vol": {"name": "Pivot-Ausbruch v9 · Größe nach Schwankung", "fn": pivot_bruch_vol, "art": "trades", "tf": "4h", "gegenprobe": True, "korb": True,
                      "regel": "Regeln exakt wie Pivot-Ausbruch v9 (gleiches Raster), aber jeder Trade wird mit typischer ATR% / ATR% beim Einstieg gewichtet (0,5–2). Vorab festgelegt am 15.12.2026.",
                      "verlierer": "Wie v9; zusätzlich soll die Gewichtung die vielen kleinen Verluste in wilden Phasen dämpfen.",

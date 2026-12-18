@@ -27,14 +27,17 @@ from pivot import _adx
 
 
 @njit(cache=True)
-def pivot10(o, h, l, c, piv, adx_min, seite, kosten, k_stop, k_trail, erlaubt_l, erlaubt_s, tp_r, be_r, max_bars, pause, offen_lassen=0):
+def pivot10(o, h, l, c, piv, adx_min, seite, kosten, k_stop, k_trail, erlaubt_l, erlaubt_s, tp_r, be_r, max_bars, pause, offen_lassen=0, pyr_n=0, pyr_r=1.0):
     n = len(c)
     adx = _adx(h, l, c, 14)
     atr = _atr(h, l, c, 14)
-    aus_i = np.empty(n, np.int64)
-    ren = np.empty(n)
-    rich = np.empty(n)
-    ein_i = np.empty(n, np.int64)
+    aus_i = np.empty(4 * n, np.int64)
+    ren = np.empty(4 * n)
+    rich = np.empty(4 * n)
+    ein_i = np.empty(4 * n, np.int64)
+    zu_px = np.zeros(4)            # Nachkäufe im Gewinn (Pyramide): Einstiegskurse
+    zu_i = np.zeros(4, np.int64)
+    n_zu = 0
     e_i = 0
     k = 0
     last_hi = np.nan
@@ -79,6 +82,13 @@ def pivot10(o, h, l, c, piv, adx_min, seite, kosten, k_stop, k_trail, erlaubt_l,
                 rich[k] = pos
                 ein_i[k] = e_i
                 k += 1
+                for z in range(n_zu):
+                    aus_i[k] = i
+                    ren[k] = pos * (px / zu_px[z] - 1.0) - 2 * kosten
+                    rich[k] = pos
+                    ein_i[k] = zu_i[z]
+                    k += 1
+                n_zu = 0
                 if r < 0:
                     verlust_bar = i
                 pos = 0
@@ -95,6 +105,10 @@ def pivot10(o, h, l, c, piv, adx_min, seite, kosten, k_stop, k_trail, erlaubt_l,
                         stop = min(stop, bestes + k_trail * a)
                         if be_r > 0 and c[i] <= ein - be_r * risiko:
                             stop = min(stop, ein)
+                if pyr_n > 0 and n_zu < pyr_n and pos * (c[i] - ein) >= (n_zu + 1) * pyr_r * risiko:
+                    zu_px[n_zu] = c[i]
+                    zu_i[n_zu] = i
+                    n_zu += 1
         ueber = (not np.isnan(last_hi)) and i > hi_ab and o[i] > last_hi and c[i] > last_hi
         unter = (not np.isnan(last_lo)) and i > lo_ab and o[i] < last_lo and c[i] < last_lo
         filt = True
@@ -119,6 +133,13 @@ def pivot10(o, h, l, c, piv, adx_min, seite, kosten, k_stop, k_trail, erlaubt_l,
                     rich[k] = pos
                     ein_i[k] = e_i
                     k += 1
+                    for z in range(n_zu):
+                        aus_i[k] = i
+                        ren[k] = pos * (c[i] / zu_px[z] - 1.0) - 2 * kosten
+                        rich[k] = pos
+                        ein_i[k] = zu_i[z]
+                        k += 1
+                    n_zu = 0
                     if r < 0:
                         verlust_bar = i
                 pos = d
@@ -155,4 +176,10 @@ def pivot10(o, h, l, c, piv, adx_min, seite, kosten, k_stop, k_trail, erlaubt_l,
         rich[k] = pos
         ein_i[k] = e_i
         k += 1
+        for z in range(n_zu):
+            aus_i[k] = -1 if offen_lassen == 1 else n - 1
+            ren[k] = pos * (c[n - 1] / zu_px[z] - 1.0) - 2 * kosten
+            rich[k] = pos
+            ein_i[k] = zu_i[z]
+            k += 1
     return aus_i[:k], ren[:k], rich[:k], ein_i[:k]

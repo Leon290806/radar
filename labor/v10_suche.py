@@ -158,7 +158,7 @@ def v10_trades(D, p, offen_lassen=0):
     return P10.pivot10(np.asarray(D["o"], float), np.asarray(D["h"], float), np.asarray(D["l"], float), np.asarray(D["c"], float),
                        int(p["piv"]), float(p["adx"]), {"beide": 0, "long": 1, "short": -1}[p["seite"]], E.KOSTEN,
                        float(p["k_stop"]), float(p["k_trail"]), L, S, float(p["tp_r"]), float(p["be_r"]), int(p["max_bars"]),
-                       int(p["pause"]), offen_lassen)
+                       int(p["pause"]), offen_lassen, int(p.get("pyr_n", 0)), float(p.get("pyr_r", 1.0)))
 
 
 def pivot_v10(D, p):

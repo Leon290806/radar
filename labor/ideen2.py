@@ -35,6 +35,10 @@ Ideen-Fabrik Runde 15.12.2026 (vorab festgelegt):
   rotation          Jeden Montag 0 Uhr UTC: long, wenn der Coin unter allen Coins bei der n-Tage-Rendite auf Rang ≤ k liegt
                     (art mom) bzw. auf den letzten k Rängen (art rev, Rückkehr der Verlierer). Korb-Test.
   (pivot_v9_vol in strategien.py: v9 mit Positionsgröße nach Schwankung)
+  ath_ausbruch      Ideen-Fabrik 18.12.: Schluss über dem Hoch der letzten n Tage (n = 365 ≈ Allzeit-/Jahreshoch) → long,
+                    raus beim Schluss unter dem Tief der letzten m Tage.
+  halving           Ideen-Fabrik 18.12.: BTC-Halving-Zyklus als Zeitfenster – long von (Halving + versatz) für dauer Monate,
+                    wahlweise nur über dem 200-Tage-Schnitt des eigenen Coins.
   martingale        Leons Idee 15.12.: Nachkauf-Leiter. Nach einem Rücksetzer k_ein % unter das 20-Tage-Hoch 1 Einheit kaufen,
                     bei jedem weiteren Minus von schritt % (vom letzten Kauf) die doppelte Menge nachkaufen, höchstens max_stufen
                     Stufen. Alles verkaufen bei +tp % über dem Durchschnittspreis. Fällt der Kurs nach der letzten Stufe nochmal
@@ -550,6 +554,51 @@ def martingale(D, p):
     return list(zip(a, r))
 
 
+@njit(cache=True)
+def _ath(h, l, c, n, m):
+    k = len(c)
+    pos = np.zeros(k)
+    drin = False
+    for i in range(n, k):
+        hoch = h[i - n]
+        for j in range(i - n, i):
+            if h[j] > hoch:
+                hoch = h[j]
+        tief = l[i - m]
+        for j in range(i - m, i):
+            if l[j] < tief:
+                tief = l[j]
+        if not drin and c[i] > hoch:
+            drin = True
+        elif drin and c[i] < tief:
+            drin = False
+        pos[i] = 1.0 if drin else 0.0
+    return pos
+
+
+def ath_ausbruch(D, p):
+    bt = D["bars_tag"]
+    return _ath(np.asarray(D["h"], float), np.asarray(D["l"], float), np.asarray(D["c"], float), int(p["n"] * bt), int(p["m"] * bt))
+
+
+HALVINGS = ["2016-07-09", "2020-05-11", "2024-04-20", "2028-04-15"]
+
+
+def halving(D, p):
+    t = pd.DatetimeIndex(D["t"])
+    pos = np.zeros(len(t))
+    for hv in HALVINGS:
+        a = pd.Timestamp(hv) + pd.DateOffset(months=p["versatz"])
+        b = a + pd.DateOffset(months=p["dauer"])
+        pos[(t >= a) & (t < b)] = 1.0
+    if p["trend"]:
+        bt = D["bars_tag"]
+        sma = pd.Series(D["c"]).rolling(200 * bt, min_periods=100 * bt).mean().to_numpy()
+        with np.errstate(invalid="ignore"):
+            pos = np.where(D["c"] > sma, pos, 0.0)
+    return np.nan_to_num(pos)
+
+
 IDEEN2 = {
     "struktur": {"name": "Marktstruktur (Break of Structure / Change of Character)", "fn": struktur,
                  "regel": "Swing-Hochs/-Tiefs (L Kerzen links, R rechts). Long, wenn der Kurs über das letzte Swing-Hoch schließt und die Struktur nicht fallend ist (Break of Structure); raus, sobald das letzte Swing-Tief bricht (Change of Character). Short spiegelbildlich.",
@@ -663,6 +712,14 @@ IDEEN2.update({
 
 
 IDEEN2.update({
+    "ath_ausbruch": {"name": "Ausbruch über das Jahreshoch", "fn": ath_ausbruch, "tf": "4h", "gegenprobe": True, "korb": True,
+                     "regel": "Schluss über dem Hoch der letzten n Tage → long; raus, wenn ein Schluss unter dem Tief der letzten m Tage liegt.",
+                     "verlierer": "Wer am Hoch Gewinne mitnimmt oder short geht und vom neuen Trend überrollt wird.",
+                     "grid": {"n": [90, 365], "m": [20, 50]}},
+    "halving": {"name": "BTC-Halving-Zyklus als Zeitfenster", "fn": halving, "tf": "4h", "gegenprobe": True,
+                "regel": "Long nur von (Halving + versatz Monate) für dauer Monate; trend 1: zusätzlich nur über dem eigenen 200-Tage-Schnitt.",
+                "verlierer": "Keiner direkt – das Angebot an neuen BTC halbiert sich, Zyklen der Vergangenheit stiegen danach.",
+                "grid": {"versatz": [0, 6], "dauer": [12, 18], "trend": [0, 1]}},
     "martingale": {"name": "Martingale-Nachkauf-Leiter (Leons Idee)", "fn": martingale, "art": "trades", "tf": "4h", "gegenprobe": True, "korb": True,
                    "regel": "Rücksetzer von k_ein % unter das 20-Tage-Hoch → 1 Einheit kaufen; je weitere −schritt % doppelte Menge nachkaufen (höchstens max_stufen Stufen); Verkauf bei +tp % über dem Durchschnittspreis; nach der letzten Stufe noch −schritt % → Stopp. Rendite bezogen auf das ganze reservierte Geld.",
                    "verlierer": "Wer im Rücksetzer verkauft – solange der Markt zurückkommt. Kommt er nicht zurück, verliert die Leiter auf einen Schlag viel.",
