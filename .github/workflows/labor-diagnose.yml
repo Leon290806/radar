@@ -1,0 +1,42 @@
+name: Labor-Diagnose (Deckel)
+
+# Stufen 2–4 für eine Idee rechnen, die nur am Deckel „verdächtig perfekt“ scheitert (nur Information).
+on:
+  workflow_dispatch:
+    inputs:
+      idee:
+        description: Ideen-Kürzel
+        default: pivot_pyramide
+
+permissions:
+  contents: write
+
+concurrency:
+  group: diagnose
+  cancel-in-progress: false
+
+jobs:
+  bericht:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}/zaehler
+      RADAR_ZAEHLER: diagnose
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "requests>=2.31" "cryptography>=42" "numpy>=1.26" "pandas>=2.1" "numba>=0.59"
+      - name: Kursarchiv aus dem Cache
+        uses: actions/cache@v4
+        with:
+          path: cache/krypto
+          key: prop-kurse-${{ github.run_id }}
+          restore-keys: |
+            v9-kurse-
+            labor-kurse-
+      - name: Bericht bauen
+        env:
+          RADAR_PASSWORT: ${{ secrets.RADAR_PASSWORT }}
+        run: IDEE=${{ inputs.idee }} python -u labor/diagnose_deckel.py
