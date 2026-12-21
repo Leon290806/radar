@@ -39,6 +39,10 @@ Ideen-Fabrik Runde 15.12.2026 (vorab festgelegt):
                     raus beim Schluss unter dem Tief der letzten m Tage.
   halving           Ideen-Fabrik 18.12.: BTC-Halving-Zyklus als Zeitfenster – long von (Halving + versatz) für dauer Monate,
                     wahlweise nur über dem 200-Tage-Schnitt des eigenen Coins.
+  rest_rueck        Ideen-Fabrik 21.12.: Bewegung des Coins, die NICHT durch BTC erklärt ist (Rest nach Beta), über k Tage
+                    ungewöhnlich stark → h Kerzen dagegen.
+  oi_ausbruch       Ideen-Fabrik 21.12.: Open Interest in 24 h stark gestiegen, Kurs bricht aus der 24-h-Spanne aus → mit.
+  sitzung           Ideen-Fabrik 21.12.: Tageszeit-Effekt – nur in einem festen UTC-Zeitfenster long (Asien/Europa/USA).
   martingale        Leons Idee 15.12.: Nachkauf-Leiter. Nach einem Rücksetzer k_ein % unter das 20-Tage-Hoch 1 Einheit kaufen,
                     bei jedem weiteren Minus von schritt % (vom letzten Kauf) die doppelte Menge nachkaufen, höchstens max_stufen
                     Stufen. Alles verkaufen bei +tp % über dem Durchschnittspreis. Fällt der Kurs nach der letzten Stufe nochmal
@@ -599,6 +603,47 @@ def halving(D, p):
     return np.nan_to_num(pos)
 
 
+# ------------------------------------------------------------------ Ideen-Fabrik 21.12.2026
+def rest_rueck(D, p):
+    ref = D.get("ref_c")
+    if ref is None:
+        return np.zeros(len(D["c"]))
+    bt = D["bars_tag"]
+    lc, lb = pd.Series(np.log(D["c"])).diff(), pd.Series(np.log(ref)).diff()
+    beta = lc.rolling(60 * bt, min_periods=20 * bt).cov(lb) / lb.rolling(60 * bt, min_periods=20 * bt).var()
+    rest = (lc - beta * lb).rolling(p["k"] * bt).sum()
+    sd = rest.rolling(120 * bt, min_periods=40 * bt).std()
+    z = (rest / sd).to_numpy()
+    with np.errstate(invalid="ignore"):
+        sig = np.where(z < -p["z"], 1.0, np.where((z > p["z"]) & (p["modus"] == "ls"), -1.0, 0.0))
+    return _halten_n(np.nan_to_num(sig), p["h"])
+
+
+def oi_ausbruch(D, p):
+    oi = D.get("oi")
+    if oi is None:
+        return np.zeros(len(D["c"]))
+    bt = D["bars_tag"]
+    o = pd.Series(oi).ffill()
+    anstieg = (o / o.shift(bt) - 1).to_numpy()
+    hoch = pd.Series(D["h"]).shift(1).rolling(bt).max().to_numpy()
+    tief = pd.Series(D["l"]).shift(1).rolling(bt).min().to_numpy()
+    c = D["c"]
+    with np.errstate(invalid="ignore"):
+        voll = anstieg > p["oi"]
+        sig = np.where(voll & (c > hoch), 1.0, np.where(voll & (c < tief) & (p["modus"] == "ls"), -1.0, 0.0))
+    return _halten_n(np.nan_to_num(sig), p["h"])
+
+
+def sitzung(D, p):
+    st = pd.DatetimeIndex(D["t"]).hour.to_numpy()
+    a, b = {"asien": (0, 8), "europa": (7, 15), "usa": (13, 21), "nacht_usa": (20, 24)}[p["fenster"]]
+    pos = np.where((st >= a) & (st < b), 1.0, 0.0)
+    if p["wochentage"]:
+        pos = np.where(pd.DatetimeIndex(D["t"]).dayofweek.to_numpy() < 5, pos, 0.0)
+    return pos
+
+
 IDEEN2 = {
     "struktur": {"name": "Marktstruktur (Break of Structure / Change of Character)", "fn": struktur,
                  "regel": "Swing-Hochs/-Tiefs (L Kerzen links, R rechts). Long, wenn der Kurs über das letzte Swing-Hoch schließt und die Struktur nicht fallend ist (Break of Structure); raus, sobald das letzte Swing-Tief bricht (Change of Character). Short spiegelbildlich.",
@@ -720,6 +765,18 @@ IDEEN2.update({
                 "regel": "Long nur von (Halving + versatz Monate) für dauer Monate; trend 1: zusätzlich nur über dem eigenen 200-Tage-Schnitt.",
                 "verlierer": "Keiner direkt – das Angebot an neuen BTC halbiert sich, Zyklen der Vergangenheit stiegen danach.",
                 "grid": {"versatz": [0, 6], "dauer": [12, 18], "trend": [0, 1]}},
+    "rest_rueck": {"name": "Eigenbewegung ohne BTC kehrt zurück", "fn": rest_rueck, "tf": "4h", "gegenprobe": True,
+                   "regel": "Rendite des Coins minus Beta × BTC-Rendite über k Tage, als z-Wert (120 Tage). Unter −z → h Kerzen long; ls: über +z → short.",
+                   "verlierer": "Wer einen Coin wegen einer Einzelnachricht übertrieben verkauft oder jagt.",
+                   "grid": {"k": [1, 3], "z": [2.0, 3.0], "h": [6, 18], "modus": ["long", "ls"]}},
+    "oi_ausbruch": {"name": "Open Interest baut sich auf, dann Ausbruch", "fn": oi_ausbruch, "tf": "1h", "oi": True,
+                    "regel": "Open Interest in 24 h um mehr als oi gestiegen und der Kurs schließt über (unter) der 24-h-Spanne → h Stunden mit.",
+                    "verlierer": "Die frisch aufgebauten gehebelten Positionen auf der falschen Seite, die beim Ausbruch liquidiert werden.",
+                    "grid": {"oi": [0.05, 0.10], "h": [6, 24], "modus": ["long", "ls"]}},
+    "sitzung": {"name": "Tageszeit-Effekt (Handelssitzungen)", "fn": sitzung, "tf": "1h", "gegenprobe": True,
+                "regel": "Nur im UTC-Fenster long: asien 0–8, europa 7–15, usa 13–21, nacht_usa 20–24; wochentage 1: nur Mo–Fr.",
+                "verlierer": "Keiner direkt – Kapitalflüsse einzelner Regionen zu festen Uhrzeiten.",
+                "grid": {"fenster": ["asien", "europa", "usa", "nacht_usa"], "wochentage": [0, 1]}},
     "martingale": {"name": "Martingale-Nachkauf-Leiter (Leons Idee)", "fn": martingale, "art": "trades", "tf": "4h", "gegenprobe": True, "korb": True,
                    "regel": "Rücksetzer von k_ein % unter das 20-Tage-Hoch → 1 Einheit kaufen; je weitere −schritt % doppelte Menge nachkaufen (höchstens max_stufen Stufen); Verkauf bei +tp % über dem Durchschnittspreis; nach der letzten Stufe noch −schritt % → Stopp. Rendite bezogen auf das ganze reservierte Geld.",
                    "verlierer": "Wer im Rücksetzer verkauft – solange der Markt zurückkommt. Kommt er nicht zurück, verliert die Leiter auf einen Schlag viel.",
