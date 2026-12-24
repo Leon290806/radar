@@ -165,6 +165,16 @@ def anreichern(DS, brauche):
                 for c, D in X.items():
                     D[f"rang_{n}"] = rg[c].reindex(pd.DatetimeIndex(D["t"])).to_numpy()
         print("  Rangliste: ok")
+    if "dominanz" in brauche:                   # Alt-Index (gleich gewichtet, ohne BTC) geteilt durch BTC – Spiegel der BTC-Dominanz
+        for tf, X in DS.items():
+            C = pd.DataFrame({c: pd.Series(np.log(np.asarray(D["c"], float)), index=pd.DatetimeIndex(D["t"])).diff()
+                              for c, D in X.items() if c in E.COINS and c != "BTC"})
+            alt = C.mean(axis=1, skipna=True).cumsum()
+            b = pd.Series(np.log(np.asarray(X["BTC"]["c"], float)), index=pd.DatetimeIndex(X["BTC"]["t"]))
+            verh = (alt - b.reindex(alt.index)).ffill()
+            for c, D in X.items():
+                D["alt_btc"] = verh.reindex(pd.DatetimeIndex(D["t"])).to_numpy()
+        print("  Alt/BTC-Verhältnis: ok")
     if "nasdaq" in brauche:
         q = nasdaq_tag()
         for tf, X in DS.items():

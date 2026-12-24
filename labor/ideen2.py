@@ -43,6 +43,8 @@ Ideen-Fabrik Runde 15.12.2026 (vorab festgelegt):
                     ungewöhnlich stark → h Kerzen dagegen.
   oi_ausbruch       Ideen-Fabrik 21.12.: Open Interest in 24 h stark gestiegen, Kurs bricht aus der 24-h-Spanne aus → mit.
   sitzung           Ideen-Fabrik 21.12.: Tageszeit-Effekt – nur in einem festen UTC-Zeitfenster long (Asien/Europa/USA).
+  dominanz          Ideen-Fabrik 24.12.: BTC-Dominanz-Wechsel – Verhältnis Alt-Index/BTC über seinem n-Tage-Schnitt
+                    (Alts laufen besser) → Alts long, BTC flach; darunter → BTC long, Alts flach (art trend; art gegen umgekehrt).
   martingale        Leons Idee 15.12.: Nachkauf-Leiter. Nach einem Rücksetzer k_ein % unter das 20-Tage-Hoch 1 Einheit kaufen,
                     bei jedem weiteren Minus von schritt % (vom letzten Kauf) die doppelte Menge nachkaufen, höchstens max_stufen
                     Stufen. Alles verkaufen bei +tp % über dem Durchschnittspreis. Fällt der Kurs nach der letzten Stufe nochmal
@@ -644,6 +646,20 @@ def sitzung(D, p):
     return pos
 
 
+def dominanz(D, p):
+    v = D.get("alt_btc")
+    if v is None:
+        return np.zeros(len(D["c"]))
+    bt = D["bars_tag"]
+    s = pd.Series(v)
+    ueber = (s > s.rolling(p["n"] * bt, min_periods=p["n"] * bt).mean()).to_numpy()
+    ist_btc = D.get("ref_name") == "ETH"            # BTC bekommt ETH als Referenz → so erkennbar
+    alt_lauf = ueber if p["art"] == "trend" else ~ueber
+    pos = np.where(alt_lauf, 0.0 if ist_btc else 1.0, 1.0 if ist_btc else 0.0)
+    pos[~np.isfinite(v)] = 0.0
+    return pos
+
+
 IDEEN2 = {
     "struktur": {"name": "Marktstruktur (Break of Structure / Change of Character)", "fn": struktur,
                  "regel": "Swing-Hochs/-Tiefs (L Kerzen links, R rechts). Long, wenn der Kurs über das letzte Swing-Hoch schließt und die Struktur nicht fallend ist (Break of Structure); raus, sobald das letzte Swing-Tief bricht (Change of Character). Short spiegelbildlich.",
@@ -777,6 +793,10 @@ IDEEN2.update({
                 "regel": "Nur im UTC-Fenster long: asien 0–8, europa 7–15, usa 13–21, nacht_usa 20–24; wochentage 1: nur Mo–Fr.",
                 "verlierer": "Keiner direkt – Kapitalflüsse einzelner Regionen zu festen Uhrzeiten.",
                 "grid": {"fenster": ["asien", "europa", "usa", "nacht_usa"], "wochentage": [0, 1]}},
+    "dominanz": {"name": "BTC-Dominanz-Wechsel (Alts oder BTC)", "fn": dominanz, "tf": "4h", "korb": True, "extra": "dominanz",
+                 "regel": "Alt-Index (8 Alts gleich gewichtet) geteilt durch BTC; über seinem n-Tage-Schnitt: Alts long, BTC flach; darunter: BTC long, Alts flach (art gegen: umgekehrt).",
+                 "verlierer": "Wer zu spät zwischen BTC und Alts umschichtet.",
+                 "grid": {"n": [20, 50, 100], "art": ["trend", "gegen"]}},
     "martingale": {"name": "Martingale-Nachkauf-Leiter (Leons Idee)", "fn": martingale, "art": "trades", "tf": "4h", "gegenprobe": True, "korb": True,
                    "regel": "Rücksetzer von k_ein % unter das 20-Tage-Hoch → 1 Einheit kaufen; je weitere −schritt % doppelte Menge nachkaufen (höchstens max_stufen Stufen); Verkauf bei +tp % über dem Durchschnittspreis; nach der letzten Stufe noch −schritt % → Stopp. Rendite bezogen auf das ganze reservierte Geld.",
                    "verlierer": "Wer im Rücksetzer verkauft – solange der Markt zurückkommt. Kommt er nicht zurück, verliert die Leiter auf einen Schlag viel.",
